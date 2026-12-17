@@ -1,0 +1,33 @@
+/*
+ * Builds a Portfolio from CSV tables and rejects anything inconsistent:
+ * unknown accounts or categories, duplicate holdings, and rows that are
+ * neither a clean shares-and-price position nor a clean value-only holding.
+ * The cost_basis column is optional.
+ *
+ * A data directory holds categories.csv, accounts.csv and
+ * snapshots/YYYY-MM-DD.csv, one holdings file per snapshot date.
+ */
+#pragma once
+
+#include "core/csv.hpp"
+#include "core/date.hpp"
+#include "oop/category_scheme.hpp"
+#include "oop/portfolio.hpp"
+
+#include <expected>
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace portfolio::oop {
+
+std::expected<CategoryScheme, std::string> load_categories(const CsvTable& categories);
+std::expected<Portfolio, std::string> load_portfolio(const CsvTable& accounts, const CsvTable& holdings,
+                                                     const CategoryScheme& scheme, Date as_of);
+
+std::expected<CategoryScheme, std::string> read_categories(const std::filesystem::path& data_dir);
+std::expected<std::vector<Date>, std::string> list_snapshots(const std::filesystem::path& data_dir);
+std::expected<Portfolio, std::string> read_snapshot(const std::filesystem::path& data_dir,
+                                                    const CategoryScheme& scheme, Date as_of);
+
+}

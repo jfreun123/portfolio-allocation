@@ -1,0 +1,62 @@
+cmake_minimum_required(VERSION 3.28)
+project(portfolio LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+add_library(portfolio_core
+    src/app/service.cpp
+    src/capi/json.cpp
+    src/capi/portfolio_c.cpp
+    src/core/csv.cpp
+    src/core/date.cpp
+    src/core/money.cpp
+    src/core/tax_type.cpp
+    src/dod/convert.cpp
+    src/dod/ops.cpp
+    src/dod/universe.cpp
+    src/import/fidelity.cpp
+    src/import/positions.cpp
+    src/import/schwab.cpp
+    src/oop/account.cpp
+    src/oop/allocation.cpp
+    src/oop/category_scheme.cpp
+    src/oop/diff.cpp
+    src/oop/holding.cpp
+    src/oop/import.cpp
+    src/oop/loader.cpp
+    src/oop/portfolio.cpp
+    src/oop/reconcile.cpp
+    src/synthetic/generate.cpp
+)
+target_include_directories(portfolio_core PUBLIC src src/capi/include)
+target_compile_options(portfolio_core PUBLIC -Wall -Wextra)
+
+add_executable(portfolio src/cli/main.cpp)
+target_link_libraries(portfolio PRIVATE portfolio_core)
+
+add_executable(portfolio_bench src/bench/main.cpp)
+target_link_libraries(portfolio_bench PRIVATE portfolio_core)
+
+include(FetchContent)
+FetchContent_Declare(
+    Catch2
+    GIT_REPOSITORY https://github.com/catchorg/Catch2.git
+    GIT_TAG v3.8.1
+    GIT_SHALLOW TRUE
+)
+FetchContent_MakeAvailable(Catch2)
+
+enable_testing()
+add_executable(portfolio_tests
+    tests/test_capi.cpp
+    tests/test_core.cpp
+    tests/test_dod.cpp
+    tests/test_import.cpp
+    tests/test_oop.cpp
+)
+target_link_libraries(portfolio_tests PRIVATE portfolio_core Catch2::Catch2WithMain)
+add_test(NAME portfolio_tests COMMAND portfolio_tests)
+target_compile_definitions(portfolio_tests PRIVATE PORTFOLIO_SAMPLES_DIR="${CMAKE_SOURCE_DIR}/samples")

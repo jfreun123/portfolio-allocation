@@ -1,0 +1,255 @@
+/*
+ * Command-line front end for the engine.
+ *
+ *   portfolio snapshots <data_dir>
+ *   portfolio show <data_dir> [YYYY-MM-DD]
+ *   portfolio diff <data_dir> [FROM TO]
+ *   portfolio reconcile <data_dir> [FROM TO]
+ *   portfolio import <data_dir> <schwab_or_fidelity_positions.csv>
+ *
+ * show defaults to the latest snapshot; diff and reconcile default to the
+ * latest two.
+ */
+#include "app/service.hpp"
+#include "core/date.hpp"
+#include "core/money.hpp"
+#include "oop/allocation.hpp"
+#include "oop/diff.hpp"
+#include "oop/loader.hpp"
+#include "oop/reconcile.hpp"
+
+#include <cstdio>
+#include <filesystem>
+#include <format>
+#include <memory>
+#include <optional>
+#include <print>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace {
+
+using namespace portfolio;
+
+int fail(std::string_view message) {
+    std::println(stderr, "error: {}", message);
+    return 1;
+}
+
+int usage() {
+    std::println(stderr, "usage: portfolio snapshots <data_dir>");
+    std::println(stderr, "       portfolio show <data_dir> [YYYY-MM-DD]");
+    std::println(stderr, "       portfolio diff <data_dir> [FROM TO]");
+    std::println(stderr, "       portfolio reconcile <data_dir> [FROM TO]");
+    std::println(stderr, "       portfolio import <data_dir> <schwab_or_fidelity_positions.csv>");
+    return 2;
+}
+
+void print_slices(std::string_view title, const std::vector<oop::Slice>& slices, Money total) {
+    std::println("\n{}", title);
+    for (const oop::Slice& slice : slices) {
+        std::println("  {:<38}{:>16}{:>8}", slice.label, format_money(slice.value),
+                     format_percent(slice.value, total));
+    }
+}
+
+void print_holdings(const oop::Portfolio& portfolio) {
+    const Money total = portfolio.value();
+    for (const oop::Account& account : portfolio.accounts()) {
+        const std::string heading =
+            std::format("{} / {} ({})", account.broker(), account.name(), to_string(account.tax_type()));
+        std::println("\n{:<70}{:>16}{:>8}", heading, format_money(account.value()),
+                     format_percent(account.value(), total));
+        for (const std::unique_ptr<oop::Holding>& holding : account.holdings()) {
+            const std::string shares = holding->shares() ? format_quantity(*holding->shares()) : "";
+            const std::string price = holding->price() ? format_price(*holding->price()) : "";
+            const std::string gain =
+                holding->cost_basis() ? format_signed_money(holding->value() - *holding->cost_basis()) : "";
+            std::println("  {:<8}{:<38}{:>12}{:>10}{:>16}{:>8}{:>14}  {}", holding->symbol(), holding->category(),
+                         shares, price, format_money(holding->value()), format_percent(holding->value(), total),
+                         gain, holding->note());
+        }
+    }
+}
+
+int show(const std::filesystem::path& data_dir, const oop::CategoryScheme& scheme, const std::vector<Date>& dates,
+         Date date) {
+    const auto portfolio = oop::read_snapshot(data_dir, scheme, date);
+    if (!portfolio) {
+        return fail(portfolio.error());
+    }
+    const Money total = portfolio->value();
+
+    std::println("Portfolio as of {}: {}", format_date(date), format_money(total));
+    const std::optional<Date> previous = app::previous_snapshot(dates, date);
+    if (previous) {
+        const auto comparison = app::compare(data_dir, scheme, *previous, date);
+        if (!comparison) {
+            return fail(comparison.error());
+        }
+        if (comparison->report.reconciled()) {
+            std::println("Reconciled against {}", format_date(*previous));
+        } else {
+            std::println("NOT RECONCILED: {} changes since {} still need explaining ({} outstanding)",
+                         comparison->report.open_items + comparison->report.unmatched.size(),
+                         format_date(*previous), format_money(comparison->report.outstanding));
+        }
+    }
+    print_holdings(*portfolio);
+    print_slices("By category", oop::by_category(*portfolio, scheme), total);
+    print_slices("By group", oop::by_group(*portfolio, scheme), total);
+    print_slices("By asset class", oop::by_asset_class(*portfolio, scheme), total);
+    print_slices("By account", oop::by_account(*portfolio), total);
+    print_slices("By tax type", oop::by_tax_type(*portfolio), total);
+    return 0;
+}
+
+int import_export(const std::filesystem::path& data_dir, const std::filesystem::path& export_path) {
+    const auto summary = app::import_file(data_dir, export_path);
+    if (!summary) {
+        return fail(summary.error());
+    }
+    std::println("Imported {} {} accounts as of {}: {}", summary->account_count, summary->source,
+                 format_date(summary->as_of), format_money(summary->total));
+    for (const std::string& account : summary->carried_forward) {
+        if (summary->merged) {
+            std::println("  kept from the existing {} snapshot: {}", format_date(summary->as_of), account);
+        } else {
+            std::println("  carried forward unchanged from {}: {}", format_date(*summary->base_date), account);
+        }
+    }
+    for (const std::string& warning : summary->warnings) {
+        std::println("  warning: {}", warning);
+    }
+    std::println("{} {}", summary->merged ? "Updated" : "Wrote", summary->written.string());
+    return 0;
+}
+
+int show_reconcile(const std::filesystem::path& data_dir, const oop::CategoryScheme& scheme, Date from, Date to) {
+    const auto comparison = app::compare(data_dir, scheme, from, to);
+    if (!comparison) {
+        return fail(comparison.error());
+    }
+    const oop::ReconcileReport& report = comparison->report;
+
+    std::println("Reconciling {} against {}", format_date(to), format_date(from));
+    std::println("\n  {:<24}{:<8}{:<16}{:>14}{:>14}{:>14}", "account", "symbol", "change", "needs", "explained",
+                 "remaining");
+    for (const oop::ReconcileItem& item : report.items) {
+        std::println("  {:<24}{:<8}{:<16}{:>14}{:>14}{:>14}", item.account, item.symbol, oop::to_string(item.kind),
+                     format_signed_money(item.needed), format_signed_money(item.explained),
+                     format_signed_money(item.remaining()));
+    }
+    for (const oop::Explanation& explanation : report.unmatched) {
+        std::println("  explanation matches no change: {} {} {} {}", explanation.account, explanation.symbol,
+                     oop::to_string(explanation.reason), format_signed_money(explanation.amount));
+    }
+    if (report.reconciled()) {
+        std::println("\nReconciled.");
+        return 0;
+    }
+    std::println("\nNot reconciled: {} open, {} outstanding.", report.open_items + report.unmatched.size(),
+                 format_money(report.outstanding));
+    return 1;
+}
+
+int show_diff(const std::filesystem::path& data_dir, const oop::CategoryScheme& scheme, Date from, Date to) {
+    const auto comparison = app::compare(data_dir, scheme, from, to);
+    if (!comparison) {
+        return fail(comparison.error());
+    }
+    const oop::PortfolioDiff& result = comparison->changes;
+
+    std::println("Changes from {} to {}", format_date(result.from), format_date(result.to));
+    std::println("  {:<20}{:>16}", "Before", format_money(result.old_total));
+    std::println("  {:<20}{:>16}", "After", format_money(result.new_total));
+    std::println("  {:<20}{:>16}", "Market movement", format_signed_money(result.market_total));
+    std::println("  {:<20}{:>16}", "Activity", format_signed_money(result.activity_total));
+    std::println("  {:<20}{:>16}", "Unattributed", format_signed_money(result.unattributed_total));
+
+    std::println("\n  {:<24}{:<8}{:<16}{:<34}{:>14}{:>14}{:>14}", "account", "symbol", "change", "detail", "market",
+                 "activity", "unattributed");
+    for (const oop::Change& change : result.changes) {
+        std::println("  {:<24}{:<8}{:<16}{:<34}{:>14}{:>14}{:>14}", change.account, change.symbol,
+                     oop::to_string(change.kind), app::describe(change), format_signed_money(change.market_effect),
+                     format_signed_money(change.activity_effect), format_signed_money(change.unattributed_effect));
+    }
+    return 0;
+}
+
+}
+
+int main(int argc, char** argv) {
+    const std::vector<std::string> args(argv + 1, argv + argc);
+    if (args.size() < 2) {
+        return usage();
+    }
+    const std::string& command = args[0];
+    const std::filesystem::path data_dir = args[1];
+
+    if (command == "import" && args.size() == 3) {
+        return import_export(data_dir, args[2]);
+    }
+
+    const auto dates = oop::list_snapshots(data_dir);
+    if (!dates) {
+        return fail(dates.error());
+    }
+
+    if (command == "snapshots" && args.size() == 2) {
+        for (Date date : *dates) {
+            std::println("{}", format_date(date));
+        }
+        return 0;
+    }
+
+    const auto scheme = oop::read_categories(data_dir);
+    if (!scheme) {
+        return fail(scheme.error());
+    }
+
+    if (command == "show" && args.size() <= 3) {
+        if (args.size() == 3) {
+            const auto date = parse_date(args[2]);
+            return date ? show(data_dir, *scheme, *dates, *date) : fail(date.error());
+        }
+        if (dates->empty()) {
+            return fail("no snapshots found");
+        }
+        return show(data_dir, *scheme, *dates, dates->back());
+    }
+
+    const bool is_diff = command == "diff";
+    if (!is_diff && command != "reconcile") {
+        return usage();
+    }
+
+    Date from;
+    Date to;
+    if (args.size() == 4) {
+        const auto parsed_from = parse_date(args[2]);
+        if (!parsed_from) {
+            return fail(parsed_from.error());
+        }
+        const auto parsed_to = parse_date(args[3]);
+        if (!parsed_to) {
+            return fail(parsed_to.error());
+        }
+        from = *parsed_from;
+        to = *parsed_to;
+    } else if (args.size() == 2) {
+        if (dates->size() < 2) {
+            return fail("need at least two snapshots to compare");
+        }
+        from = (*dates)[dates->size() - 2];
+        to = dates->back();
+    } else {
+        return usage();
+    }
+
+    if (is_diff) {
+        return show_diff(data_dir, *scheme, from, to);
+    }
+    return show_reconcile(data_dir, *scheme, from, to);
+}
