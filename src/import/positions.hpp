@@ -29,6 +29,7 @@ struct Position {
 
 struct Account {
     std::string name;
+    std::string broker;
     std::vector<Position> positions;
     std::optional<Money> reported_total;
 };

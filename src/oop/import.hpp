@@ -9,7 +9,8 @@
  *
  * An export's account label is matched against the account column of
  * accounts.csv, or against its optional import_name column when the broker
- * uses a different label. Categories and notes come from securities.csv
+ * uses a different label; import_name may hold several labels separated by
+ * a vertical bar. Categories and notes come from securities.csv
  * (symbol, category, note); the import refuses to proceed until every symbol
  * in the export has a row there. Cash is the symbol CASH. The optional
  * formerly column records a ticker's previous symbol.
@@ -51,6 +52,8 @@ std::expected<std::vector<SecurityInfo>, std::string> read_securities(const std:
 std::expected<ImportOutcome, std::string> import_positions(const broker::Export& exported, const CsvTable& accounts,
                                                            const std::vector<SecurityInfo>& securities,
                                                            const CategoryScheme& scheme, const Portfolio* base);
+
+std::string resolve_account(const CsvTable& accounts, const std::string& label);
 
 std::string to_holdings_csv(const Portfolio& portfolio);
 

@@ -185,92 +185,148 @@ struct StatTile: View {
     }
 }
 
-struct ChangeRow: View {
-    let account: String
-    let symbol: String
-    let kind: String
-    let detail: String
-    let market: String
-    let activity: String
-    let other: String
-    var isHeading = false
+struct ReviewRow: View {
+    let item: ReviewItem
+    @EnvironmentObject private var store: Store
+    @State private var isNoting = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(account).frame(width: 150, alignment: .leading).lineLimit(1)
-            Text(symbol).frame(width: 64, alignment: .leading).fontWeight(isHeading ? .regular : .medium)
-            Text(kind).frame(width: 104, alignment: .leading)
-            Text(detail).frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
-            Text(market).frame(width: 92, alignment: .trailing)
-            Text(activity).frame(width: 92, alignment: .trailing)
-            Text(other).frame(width: 92, alignment: .trailing)
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: item.reviewed ? "checkmark.circle.fill" : "circle")
+                .foregroundStyle(item.reviewed ? Palette.good : Color.secondary)
+                .frame(width: 18)
+            Menu(EventName.title(item.event)) {
+                ForEach(EventName.all, id: \.self) { event in
+                    Button(EventName.title(event)) {
+                        store.review(item, event: event, note: item.note)
+                    }
+                }
+            }
+            .menuStyle(.borderlessButton)
+            .fixedSize()
+            .frame(width: 160, alignment: .leading)
+            .help("Change what this was. Choosing an entry also marks it reviewed.")
+            Text(item.account).frame(width: 150, alignment: .leading).lineLimit(1)
+            Text(item.symbol).frame(width: 64, alignment: .leading).fontWeight(.medium)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.summary)
+                if !item.priceDetail.isEmpty, !item.summary.hasPrefix(item.priceDetail) {
+                    Text("Price \(item.priceDetail)").font(.caption).foregroundStyle(.secondary)
+                }
+                if !item.note.isEmpty {
+                    Text(item.note).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(Format.money(item.oldValue)).frame(width: 100, alignment: .trailing)
+            Text(Format.money(item.newValue)).frame(width: 100, alignment: .trailing)
+            Text(Format.signed(item.impact)).frame(width: 100, alignment: .trailing).fontWeight(.semibold)
+            Button(item.reviewed ? "Note…" : "Confirm") {
+                if item.reviewed || EventName.wantsNote(item.event) {
+                    isNoting = true
+                } else {
+                    store.review(item, event: item.event, note: item.note)
+                }
+            }
+            .frame(width: 84)
         }
         .monospacedDigit()
-        .font(isHeading ? .caption : .body)
-        .foregroundStyle(isHeading ? .secondary : .primary)
+        .opacity(item.reviewed ? 0.55 : 1)
+        .sheet(isPresented: $isNoting) {
+            NoteSheet(item: item)
+        }
+    }
+}
+
+struct ReviewList: View {
+    let reconcile: Reconcile
+    @EnvironmentObject private var store: Store
+
+    var body: some View {
+        let reviewed = reconcile.items.filter(\.reviewed).count
+        let openPrices = reconcile.items.filter { !$0.reviewed && $0.event == "price change" }.count
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(reviewed) of \(reconcile.totalItems) reviewed. Smallest first, so the biggest changes come last.")
+                    .foregroundStyle(.secondary)
+                Spacer()
+                if openPrices > 0 {
+                    Button("Confirm all \(openPrices) price changes") {
+                        store.confirmAll(event: "price change")
+                    }
+                }
+            }
+            HStack(spacing: 12) {
+                Text("").frame(width: 18)
+                Text("What it was").frame(width: 160, alignment: .leading)
+                Text("Account").frame(width: 150, alignment: .leading)
+                Text("Symbol").frame(width: 64, alignment: .leading)
+                Text("What happened").frame(maxWidth: .infinity, alignment: .leading)
+                Text("Value then").frame(width: 100, alignment: .trailing)
+                Text("Value now").frame(width: 100, alignment: .trailing)
+                Text("Change").frame(width: 100, alignment: .trailing)
+                Text("").frame(width: 84)
+            }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            Divider()
+            ForEach(reconcile.items) { item in
+                ReviewRow(item: item)
+            }
+        }
     }
 }
 
 struct ChangesScreen: View {
     let overview: Overview
     var scrolls = true
-    @State private var explaining: ReconcileItem?
-
-    private func amount(_ cents: Int) -> String {
-        cents == 0 ? "" : Format.signed(cents)
-    }
+    @State private var showsList = false
 
     var body: some View {
         MaybeScroll(enabled: scrolls) {
             if let diff = overview.diff, let reconcile = overview.reconcile {
                 VStack(alignment: .leading, spacing: 24) {
-                    Text("Since \(diff.from)").font(.headline)
-                    HStack(spacing: 16) {
-                        StatTile(title: "Before", value: Format.money(diff.oldTotal))
-                        StatTile(title: "Now", value: Format.money(diff.newTotal))
-                        StatTile(title: "Market movement", value: Format.signed(diff.market))
-                        StatTile(title: "Activity", value: Format.signed(diff.activity))
-                        StatTile(title: "Cash and other", value: Format.signed(diff.unattributed))
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("What happened between \(diff.from) and \(diff.to)").font(.headline)
+                        Text("\(Format.money(diff.oldTotal)) then, \(Format.money(diff.newTotal)) now")
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
-
-                    let open = reconcile.items.filter { $0.remaining != 0 }
-                    if !open.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Needs explaining").font(.headline)
-                            ForEach(open) { item in
-                                HStack(spacing: 12) {
-                                    Text(item.account).frame(width: 150, alignment: .leading).lineLimit(1)
-                                    Text(item.symbol).frame(width: 64, alignment: .leading).fontWeight(.medium)
-                                    Text(item.kind).frame(maxWidth: .infinity, alignment: .leading)
-                                    Text("\(Format.signed(item.remaining)) left of a \(Format.signed(item.needed)) change")
-                                        .monospacedDigit()
-                                    Button("Explain…") { explaining = item }
-                                }
-                            }
+                    HStack(spacing: 16) {
+                        StatTile(title: "Bought", value: Format.signed(diff.bought))
+                        StatTile(title: "Sold", value: Format.signed(diff.sold))
+                        StatTile(title: "Reinvested dividends", value: Format.signed(diff.dividends))
+                        StatTile(title: "Price changes", value: Format.signed(diff.price))
+                        StatTile(title: "Cash moved", value: Format.signed(diff.cash))
+                        if diff.other != 0 {
+                            StatTile(title: "Other", value: Format.signed(diff.other))
                         }
                     }
+
+                    HStack {
+                        Text("Review each change").font(.headline)
+                        Spacer()
+                        Picker("View", selection: $showsList) {
+                            Text("One at a time").tag(false)
+                            Text("List").tag(true)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+
+                    if showsList {
+                        ReviewList(reconcile: reconcile)
+                    } else {
+                        ReviewDeck(items: reconcile.items.filter { !$0.reviewed }, total: reconcile.totalItems)
+                    }
+
                     if !reconcile.unmatched.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
-                            Text("Explanations that match no change").font(.headline)
+                            Text("Reviews that match no change").font(.headline)
                             ForEach(reconcile.unmatched) { entry in
-                                Text(
-                                    "\(entry.account) · \(entry.symbol) · \(entry.reason) · "
-                                        + Format.signed(entry.amount))
+                                Text("\(entry.account) · \(entry.symbol) · \(EventName.title(entry.event))")
                             }
-                        }
-                    }
-
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("All changes").font(.headline)
-                        ChangeRow(
-                            account: "Account", symbol: "Symbol", kind: "Change", detail: "Detail",
-                            market: "Market", activity: "Activity", other: "Other", isHeading: true)
-                        Divider()
-                        ForEach(diff.changes) { change in
-                            ChangeRow(
-                                account: change.account, symbol: change.symbol, kind: change.kind,
-                                detail: change.detail, market: amount(change.market),
-                                activity: amount(change.activity), other: amount(change.unattributed))
                         }
                     }
                 }
@@ -281,57 +337,34 @@ struct ChangesScreen: View {
                     .padding(20)
             }
         }
-        .sheet(item: $explaining) { item in
-            ExplainSheet(item: item)
-        }
     }
 }
 
-struct ExplainSheet: View {
-    let item: ReconcileItem
+struct NoteSheet: View {
+    let item: ReviewItem
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
-    @State private var reason = "contribution"
-    @State private var amount = ""
     @State private var note = ""
-    @State private var problem: String?
-
-    private let reasons = [
-        "contribution", "withdrawal", "buy", "sell", "dividend", "interest", "fee", "transfer", "market", "other",
-    ]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Explain \(item.symbol) in \(item.account)").font(.headline)
-            Text("\(Format.signed(item.remaining)) is still unexplained.")
+            Text("\(item.symbol) in \(item.account)").font(.headline)
+            Text("\(item.summary), a change of \(Format.signed(item.impact)).")
                 .foregroundStyle(.secondary)
-            Form {
-                Picker("Reason", selection: $reason) {
-                    ForEach(reasons, id: \.self) { Text($0.capitalized).tag($0) }
-                }
-                TextField("Amount", text: $amount)
-                TextField("Note", text: $note)
-            }
-            if let problem {
-                Text(problem).foregroundStyle(Palette.critical)
-            }
+            TextField("What was this? For example: deposit, paid for a purchase", text: $note)
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
                 Button("Save") {
-                    problem = store.explain(item, reason: reason, amount: amount, note: note)
-                    if problem == nil {
-                        dismiss()
-                    }
+                    store.review(item, event: item.event, note: note)
+                    dismiss()
                 }
                 .keyboardShortcut(.defaultAction)
             }
         }
         .padding(20)
-        .frame(width: 420)
-        .onAppear {
-            amount = String(format: "%.2f", Double(item.remaining) / 100)
-        }
+        .frame(width: 460)
+        .onAppear { note = item.note }
     }
 }

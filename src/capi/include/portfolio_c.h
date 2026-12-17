@@ -14,8 +14,8 @@ extern "C" {
 
 char* pf_overview(const char* data_dir, const char* date);
 char* pf_import(const char* data_dir, const char* export_path);
-char* pf_add_explanation(const char* data_dir, const char* date, const char* account, const char* symbol,
-                         const char* reason, const char* amount, const char* note);
+char* pf_review(const char* data_dir, const char* date, const char* account, const char* symbol, const char* event,
+                const char* note);
 void pf_free(char* text);
 
 #ifdef __cplusplus

@@ -146,7 +146,7 @@ std::expected<broker::Export, std::string> parse_positions(std::string_view text
     for (std::size_t i = 1; i < records.size(); ++i) {
         const std::vector<std::string>& record = records[i];
         if (record.size() == 1) {
-            result.accounts.push_back(Account{clean_account_name(record[0]), {}, std::nullopt});
+            result.accounts.push_back(Account{clean_account_name(record[0]), "", {}, std::nullopt});
             have_header = false;
             continue;
         }

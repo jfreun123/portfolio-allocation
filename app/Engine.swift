@@ -34,54 +34,56 @@ struct Account: Decodable, Identifiable {
     var id: String { name }
 }
 
-struct Change: Decodable, Identifiable {
-    let account: String
-    let symbol: String
-    let kind: String
-    let detail: String
-    let oldValue: Int
-    let newValue: Int
-    let market: Int
-    let activity: Int
-    let unattributed: Int
-    var id: String { "\(account)|\(symbol)|\(kind)" }
-}
-
 struct Diff: Decodable {
     let from: String
     let to: String
     let oldTotal: Int
     let newTotal: Int
-    let market: Int
-    let activity: Int
-    let unattributed: Int
-    let changes: [Change]
+    let bought: Int
+    let sold: Int
+    let dividends: Int
+    let price: Int
+    let cash: Int
+    let other: Int
 }
 
-struct ReconcileItem: Decodable, Identifiable {
+struct ReviewItem: Decodable, Identifiable {
     let account: String
     let symbol: String
-    let kind: String
-    let needed: Int
-    let explained: Int
-    let remaining: Int
+    let event: String
+    let suggested: String
+    let reviewed: Bool
+    let note: String
+    let summary: String
+    let priceDetail: String
+    let oldShares: String
+    let newShares: String
+    let sharesChange: String
+    let oldPrice: String
+    let newPrice: String
+    let priceChange: String
+    let fromPrice: Int
+    let fromShares: Int
+    let oldValue: Int
+    let newValue: Int
+    let impact: Int
     var id: String { "\(account)|\(symbol)" }
 }
 
-struct UnmatchedExplanation: Decodable, Identifiable {
+struct UnmatchedReview: Decodable, Identifiable {
     let account: String
     let symbol: String
-    let reason: String
-    let amount: Int
-    var id: String { "\(account)|\(symbol)|\(reason)|\(amount)" }
+    let event: String
+    var id: String { "\(account)|\(symbol)|\(event)" }
 }
 
 struct Reconcile: Decodable {
     let reconciled: Bool
     let openItems: Int
     let outstanding: Int
-    let items: [ReconcileItem]
-    let unmatched: [UnmatchedExplanation]
+    let totalItems: Int
+    let items: [ReviewItem]
+    let unmatched: [UnmatchedReview]
 }
 
 struct Overview: Decodable {
@@ -108,6 +110,8 @@ struct ImportResult: Decodable {
     let baseDate: String
     let carriedForward: [String]
     let warnings: [String]
+    let addedAccounts: [String]
+    let addedSecurities: [String]
 }
 
 enum Engine {
@@ -141,10 +145,9 @@ enum Engine {
         try decode(pf_import(dataDirectory, path))
     }
 
-    static func addExplanation(
-        dataDirectory: String, date: String, account: String, symbol: String, reason: String, amount: String,
-        note: String
+    static func review(
+        dataDirectory: String, date: String, account: String, symbol: String, event: String, note: String
     ) throws {
-        let _: Empty = try decode(pf_add_explanation(dataDirectory, date, account, symbol, reason, amount, note))
+        let _: Empty = try decode(pf_review(dataDirectory, date, account, symbol, event, note))
     }
 }

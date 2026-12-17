@@ -7,7 +7,7 @@ enum Report {
     enum Line: Identifiable {
         case account(Account)
         case holding(Holding, String)
-        case change(Change)
+        case change(ReviewItem)
 
         var id: String {
             switch self {
@@ -40,14 +40,14 @@ enum Report {
             holdingLines.append(.account(account))
             holdingLines.append(contentsOf: account.holdings.map { .holding($0, account.name) })
         }
-        let changeLines = (overview.diff?.changes ?? []).map { Line.change($0) }
+        let changeLines = (overview.reconcile?.items ?? []).map { Line.change($0) }
 
         var bodies: [AnyView] = [AnyView(ReportSummary(overview: overview))]
         for chunk in chunks(holdingLines) {
             bodies.append(AnyView(ReportLines(title: "Holdings", overview: overview, lines: chunk)))
         }
         if let diff = overview.diff {
-            let title = "Changes since snapshot \(overview.version - 1) (\(diff.from))"
+            let title = "What changed since snapshot \(overview.version - 1) (\(diff.from)), smallest first"
             for chunk in chunks(changeLines) {
                 bodies.append(AnyView(ReportLines(title: title, overview: overview, lines: chunk)))
             }
@@ -167,10 +167,9 @@ struct ReportSummary: View {
             return "First snapshot."
         }
         if reconcile.reconciled {
-            return "Every change since \(diff.from) has been reviewed and explained."
+            return "Every change since \(diff.from) has been reviewed."
         }
-        return "\(reconcile.openItems) changes since \(diff.from) are not yet explained "
-            + "(\(Format.money(reconcile.outstanding)))."
+        return "\(reconcile.openItems) of \(reconcile.totalItems) changes since \(diff.from) are not yet reviewed."
     }
 
     var body: some View {
@@ -184,14 +183,20 @@ struct ReportSummary: View {
 
             if let diff = overview.diff {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Since snapshot \(overview.version - 1) (\(diff.from))")
-                        .font(.system(size: 10, weight: .semibold))
+                    Text(
+                        "Since snapshot \(overview.version - 1) (\(diff.from)): "
+                            + "\(Format.money(diff.oldTotal)) then, \(Format.money(diff.newTotal)) now"
+                    )
+                    .font(.system(size: 10, weight: .semibold))
                     HStack(alignment: .top, spacing: 0) {
-                        ReportStat(title: "Before", value: Format.money(diff.oldTotal))
-                        ReportStat(title: "Now", value: Format.money(diff.newTotal))
-                        ReportStat(title: "Market movement", value: Format.signed(diff.market))
-                        ReportStat(title: "Activity", value: Format.signed(diff.activity))
-                        ReportStat(title: "Cash and other", value: Format.signed(diff.unattributed))
+                        ReportStat(title: "Bought", value: Format.signed(diff.bought))
+                        ReportStat(title: "Sold", value: Format.signed(diff.sold))
+                        ReportStat(title: "Reinvested dividends", value: Format.signed(diff.dividends))
+                        ReportStat(title: "Price changes", value: Format.signed(diff.price))
+                        ReportStat(title: "Cash moved", value: Format.signed(diff.cash))
+                        if diff.other != 0 {
+                            ReportStat(title: "Other", value: Format.signed(diff.other))
+                        }
                     }
                 }
             }
@@ -235,10 +240,6 @@ struct ReportLines: View {
     let overview: Overview
     let lines: [Report.Line]
 
-    private func amount(_ cents: Int) -> String {
-        cents == 0 ? "" : Format.signed(cents)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 3.5) {
             Text(title).font(.system(size: 12, weight: .semibold)).padding(.bottom, 6)
@@ -263,12 +264,13 @@ struct ReportLines: View {
                         Text(Format.money(holding.value)).frame(width: 72, alignment: .trailing)
                         Text(Format.percent(holding.value, of: overview.total)).frame(width: 36, alignment: .trailing)
                     }
-                case .change(let change):
+                case .change(let item):
                     HStack(spacing: 6) {
-                        Text(change.account).frame(width: 104, alignment: .leading).lineLimit(1)
-                        Text(change.symbol).frame(width: 44, alignment: .leading)
-                        Text(change.detail).frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
-                        Text(Format.signed(change.newValue - change.oldValue)).frame(width: 72, alignment: .trailing)
+                        Text(EventName.title(item.event)).frame(width: 92, alignment: .leading).lineLimit(1)
+                        Text(item.account).frame(width: 104, alignment: .leading).lineLimit(1)
+                        Text(item.symbol).frame(width: 44, alignment: .leading)
+                        Text(item.summary).frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
+                        Text(Format.signed(item.impact)).frame(width: 72, alignment: .trailing)
                     }
                 }
             }

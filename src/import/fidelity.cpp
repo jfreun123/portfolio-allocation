@@ -46,7 +46,7 @@ Account& account_named(std::vector<Account>& accounts, const std::string& name) 
             return account;
         }
     }
-    accounts.push_back(Account{name, {}, std::nullopt});
+    accounts.push_back(Account{name, "", {}, std::nullopt});
     return accounts.back();
 }
 

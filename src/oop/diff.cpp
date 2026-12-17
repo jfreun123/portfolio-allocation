@@ -1,5 +1,7 @@
 #include "oop/diff.hpp"
 
+#include <cstdint>
+#include <format>
 #include <memory>
 
 namespace portfolio::oop {
@@ -112,6 +114,58 @@ std::string_view to_string(ChangeKind kind) {
         return "value changed";
     }
     return "value changed";
+}
+
+std::string_view to_string(Event event) {
+    switch (event) {
+    case Event::Bought:
+        return "bought";
+    case Event::Sold:
+        return "sold";
+    case Event::ReinvestedDividend:
+        return "reinvested dividend";
+    case Event::PriceChange:
+        return "price change";
+    case Event::CashMoved:
+        return "cash";
+    case Event::Other:
+        return "other";
+    }
+    return "other";
+}
+
+std::expected<Event, std::string> parse_event(std::string_view text) {
+    const Event events[] = {Event::Bought,      Event::Sold,      Event::ReinvestedDividend,
+                            Event::PriceChange, Event::CashMoved, Event::Other};
+    for (Event event : events) {
+        if (to_string(event) == text) {
+            return event;
+        }
+    }
+    return std::unexpected(std::format("'{}' is not an event", text));
+}
+
+Event classify(const Change& change) {
+    switch (change.kind) {
+    case ChangeKind::Added:
+        return Event::Bought;
+    case ChangeKind::Removed:
+        return Event::Sold;
+    case ChangeKind::PriceChanged:
+        return Event::PriceChange;
+    case ChangeKind::SharesChanged: {
+        const std::int64_t before = change.old_shares->ten_thousandths;
+        const std::int64_t after = change.new_shares->ten_thousandths;
+        if (after < before) {
+            return Event::Sold;
+        }
+        const bool is_small = (after - before) * 100 <= before * reinvestment_limit_percent;
+        return is_small ? Event::ReinvestedDividend : Event::Bought;
+    }
+    case ChangeKind::ValueChanged:
+        return change.symbol == "CASH" ? Event::CashMoved : Event::Other;
+    }
+    return Event::Other;
 }
 
 PortfolioDiff diff(const Portfolio& before, const Portfolio& after, const std::vector<Rename>& renames) {

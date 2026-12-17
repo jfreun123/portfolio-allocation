@@ -1,7 +1,12 @@
 /*
+ * An import never stops on something new. An account the data folder has
+ * not seen is added to accounts.csv with an unknown tax type, and a symbol
+ * it has not seen is added to securities.csv under the Uncategorized
+ * category; both are reported so the owner can fill them in afterwards.
+ *
  * The operations a front end needs, shared by the command-line tool and the
  * Mac app: compare two snapshots, import a broker export, record an
- * explanation.
+ * review.
  */
 #pragma once
 
@@ -34,6 +39,8 @@ struct ImportSummary {
     std::optional<Date> base_date;
     std::vector<std::string> carried_forward;
     std::vector<std::string> warnings;
+    std::vector<std::string> added_accounts;
+    std::vector<std::string> added_securities;
     std::filesystem::path written;
 };
 
@@ -45,9 +52,11 @@ std::expected<Comparison, std::string> compare(const std::filesystem::path& data
 std::expected<ImportSummary, std::string> import_file(const std::filesystem::path& data_dir,
                                                       const std::filesystem::path& export_path);
 
-std::expected<void, std::string> add_explanation(const std::filesystem::path& data_dir, Date snapshot,
-                                                 const oop::Explanation& explanation);
+std::expected<void, std::string> add_review(const std::filesystem::path& data_dir, Date snapshot,
+                                            const oop::Review& review);
 
 std::string describe(const oop::Change& change);
+std::string summarize(const oop::Change& change);
+std::string describe_price(const oop::Change& change);
 
 }

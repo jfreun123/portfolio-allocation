@@ -204,60 +204,85 @@ TEST_CASE("a price-only move is all market") {
     CHECK(result.activity_total == Money{0});
 }
 
-TEST_CASE("reconciliation needs every non-market dollar explained") {
+TEST_CASE("reconciliation reviews every change, largest last") {
     const oop::Portfolio before = load(january_csv, "2026-01-01").value();
     const oop::Portfolio after = load(february_csv, "2026-02-01").value();
     const oop::PortfolioDiff changes = oop::diff(before, after);
 
     const oop::ReconcileReport untouched = oop::reconcile(changes, {});
-    CHECK(untouched.items.size() == 5);
+    REQUIRE(untouched.items.size() == 5);
+    CHECK(untouched.items[0].symbol == "CCC");
+    CHECK(untouched.items[0].impact == Money{5000});
+    CHECK(untouched.items[3].symbol == "CASH");
+    CHECK(untouched.items[3].impact == Money{-20000});
+    CHECK(untouched.items[4].symbol == "AAA");
+    CHECK(untouched.items[4].impact == Money{32000});
+    CHECK(untouched.items[4].suggested == oop::Event::Bought);
     CHECK(untouched.open_items == 5);
-    CHECK(untouched.outstanding == Money{67000});
+    CHECK(untouched.outstanding == Money{77000});
     CHECK_FALSE(untouched.reconciled());
 
     const std::string partial_csv =
-        "account,symbol,reason,amount,note\n"
-        "Brokerage,AAA,buy,220.00,\n"
-        "Brokerage,BBB,sell,-100.00,\n"
-        "Brokerage,CCC,buy,50.00,\n"
-        "Brokerage,CASH,buy,-270.00,\n"
-        "Brokerage,CASH,sell,100.00,\n"
-        "Plan,FUND,contribution,60.00,\n";
-    const std::vector<oop::Explanation> partial = oop::load_explanations(parse_csv(partial_csv).value()).value();
+        "account,symbol,event,note\n"
+        "Brokerage,AAA,bought,\n"
+        "Brokerage,BBB,sold,\n"
+        "Brokerage,CCC,reinvested dividend,\n"
+        "Brokerage,CCC,bought,\"second thoughts, it was a purchase\"\n";
+    const std::vector<oop::Review> partial = oop::load_reviews(parse_csv(partial_csv).value()).value();
     const oop::ReconcileReport mostly = oop::reconcile(changes, partial);
     CHECK(mostly.open_items == 2);
-    CHECK(mostly.outstanding == Money{7000});
+    CHECK(mostly.outstanding == Money{30000});
+    CHECK(mostly.items[0].reviewed);
+    CHECK(mostly.items[0].event == oop::Event::Bought);
+    CHECK(mostly.items[0].note == "second thoughts, it was a purchase");
     CHECK_FALSE(mostly.reconciled());
 
-    const std::string rest_csv =
-        "account,symbol,reason,amount,note\n"
-        "Brokerage,CASH,withdrawal,-30.00,\n"
-        "Plan,FUND,market,40.00,\n";
-    std::vector<oop::Explanation> all = partial;
-    for (const oop::Explanation& explanation : oop::load_explanations(parse_csv(rest_csv).value()).value()) {
-        all.push_back(explanation);
-    }
+    std::vector<oop::Review> all = partial;
+    all.push_back(oop::Review{"Brokerage", "CASH", oop::Event::CashMoved, "paid for the purchases"});
+    all.push_back(oop::Review{"Plan", "FUND", oop::Event::Other, ""});
     const oop::ReconcileReport done = oop::reconcile(changes, all);
     CHECK(done.open_items == 0);
     CHECK(done.outstanding == Money{0});
     CHECK(done.reconciled());
 }
 
-TEST_CASE("reconciliation flags explanations that match nothing and bad rows") {
+TEST_CASE("reconciliation flags reviews that match nothing and bad rows") {
     const oop::Portfolio before = load(january_csv, "2026-01-01").value();
     const oop::PortfolioDiff unchanged = oop::diff(before, before);
     CHECK(oop::reconcile(unchanged, {}).reconciled());
 
-    const std::string stray_csv = "account,symbol,reason,amount,note\nBrokerage,ZZZ,buy,5.00,\n";
     const oop::ReconcileReport stray =
-        oop::reconcile(unchanged, oop::load_explanations(parse_csv(stray_csv).value()).value());
+        oop::reconcile(unchanged, {oop::Review{"Brokerage", "ZZZ", oop::Event::Bought, ""}});
     CHECK(stray.unmatched.size() == 1);
     CHECK_FALSE(stray.reconciled());
 
-    const std::string bad_reason = "account,symbol,reason,amount,note\nBrokerage,AAA,guess,5.00,\n";
-    CHECK_FALSE(oop::load_explanations(parse_csv(bad_reason).value()).has_value());
-    const std::string bad_amount = "account,symbol,reason,amount,note\nBrokerage,AAA,buy,lots,\n";
-    CHECK_FALSE(oop::load_explanations(parse_csv(bad_amount).value()).has_value());
+    const std::string bad_event = "account,symbol,event,note\nBrokerage,AAA,guess,\n";
+    CHECK_FALSE(oop::load_reviews(parse_csv(bad_event).value()).has_value());
+    CHECK(oop::parse_event("reinvested dividend").value() == oop::Event::ReinvestedDividend);
+}
+
+TEST_CASE("changes are classified as bought, sold, dividend, price or cash") {
+    const oop::Portfolio before = load(january_csv, "2026-01-01").value();
+    const oop::Portfolio after = load(february_csv, "2026-02-01").value();
+    const oop::PortfolioDiff changes = oop::diff(before, after);
+
+    CHECK(oop::classify(change_for(changes, "AAA")) == oop::Event::Bought);
+    CHECK(oop::classify(change_for(changes, "BBB")) == oop::Event::Sold);
+    CHECK(oop::classify(change_for(changes, "CCC")) == oop::Event::Bought);
+    CHECK(oop::classify(change_for(changes, "CASH")) == oop::Event::CashMoved);
+    CHECK(oop::classify(change_for(changes, "FUND")) == oop::Event::Other);
+
+    const oop::Portfolio start = load(with_row("Brokerage,AAA,,U.S. Growth,100,10.00,,"), "2026-01-01").value();
+    const oop::Portfolio drip = load(with_row("Brokerage,AAA,,U.S. Growth,101.5,10.00,,"), "2026-02-01").value();
+    const oop::Portfolio edge = load(with_row("Brokerage,AAA,,U.S. Growth,110,10.00,,"), "2026-02-01").value();
+    const oop::Portfolio more = load(with_row("Brokerage,AAA,,U.S. Growth,110.0001,10.00,,"), "2026-02-01").value();
+    const oop::Portfolio less = load(with_row("Brokerage,AAA,,U.S. Growth,99,10.00,,"), "2026-02-01").value();
+    const oop::Portfolio moved = load(with_row("Brokerage,AAA,,U.S. Growth,100,11.00,,"), "2026-02-01").value();
+    CHECK(oop::classify(oop::diff(start, drip).changes[0]) == oop::Event::ReinvestedDividend);
+    CHECK(oop::classify(oop::diff(start, edge).changes[0]) == oop::Event::ReinvestedDividend);
+    CHECK(oop::classify(oop::diff(start, more).changes[0]) == oop::Event::Bought);
+    CHECK(oop::classify(oop::diff(start, less).changes[0]) == oop::Event::Sold);
+    CHECK(oop::classify(oop::diff(start, moved).changes[0]) == oop::Event::PriceChange);
 }
 
 TEST_CASE("a renamed ticker is followed instead of sold and rebought") {

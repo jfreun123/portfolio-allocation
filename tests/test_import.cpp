@@ -213,3 +213,39 @@ TEST_CASE("unrecognised files are rejected") {
     CHECK_FALSE(broker::parse_export("symbol,shares\nAAA,1\n").has_value());
     CHECK_FALSE(broker::parse_export("Account number,Account name,Symbol\n1,A,B\n").has_value());
 }
+
+TEST_CASE("the neutral positions format imports like any broker export") {
+    const std::string_view positions_csv =
+        "date,account,symbol,description,shares,price,value,cost_basis\n"
+        "2026-03-05,Brokerage,AAA,Alpha Corp,12,115.00,,1250.00\n"
+        "2026-03-05,Brokerage,CASH,Cash,,,350.00,\n"
+        "2026-03-05,Plan,FUND,Plan Fund,,,1150.00,\n";
+    const auto exported = broker::parse_export(positions_csv);
+    REQUIRE(exported.has_value());
+    CHECK(format_date(exported->as_of) == "2026-03-05");
+    REQUIRE(exported->accounts.size() == 2);
+    CHECK(exported->accounts[0].positions[0].market_value == Money{138000});
+    CHECK(exported->accounts[0].positions[0].cost_basis.value() == Money{125000});
+    CHECK(exported->accounts[0].positions[1].is_cash);
+    CHECK(exported->accounts[1].positions[0].market_value == Money{115000});
+
+    const oop::CategoryScheme categories = scheme();
+    const auto securities = oop::load_securities(
+                                parse_csv("symbol,category,note\nAAA,U.S. Growth,\nFUND,U.S. Growth,\n"
+                                          "CASH,Cash & Substitutes,\n")
+                                    .value())
+                                .value();
+    const auto outcome =
+        oop::import_positions(*exported, parse_csv(accounts_csv).value(), securities, categories, nullptr);
+    REQUIRE(outcome.has_value());
+    CHECK(outcome->portfolio.value() == Money{288000});
+
+    const std::string_view mixed_dates =
+        "date,account,symbol,description,shares,price,value,cost_basis\n"
+        "2026-03-05,Brokerage,AAA,,1,1.00,,\n"
+        "2026-03-06,Brokerage,BBB,,1,1.00,,\n";
+    CHECK_FALSE(broker::parse_export(mixed_dates).has_value());
+    const std::string_view empty_row =
+        "date,account,symbol,description,shares,price,value,cost_basis\n2026-03-05,Brokerage,AAA,,,,,\n";
+    CHECK_FALSE(broker::parse_export(empty_row).has_value());
+}

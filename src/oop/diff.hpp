@@ -10,6 +10,13 @@
  * market_total + activity_total + unattributed_total always equals
  * new_total - old_total.
  *
+ * classify names what happened in everyday terms. A position that appears
+ * or grows was bought, unless it grew by no more than
+ * reinvestment_limit_percent of its previous share count, which is read as a
+ * reinvested dividend. A position that shrinks or disappears was sold. An
+ * unchanged share count at a new price is a price change. A change in the
+ * CASH holding is cash moving; any other value-only change is Other.
+ *
  * A Rename says a symbol changed its ticker. The holding is then followed
  * across the change instead of showing as one removal and one addition, and
  * the Change records the symbol it used to have.
@@ -20,6 +27,7 @@
 #include "core/money.hpp"
 #include "oop/portfolio.hpp"
 
+#include <expected>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -30,6 +38,13 @@ namespace portfolio::oop {
 enum class ChangeKind { Added, Removed, SharesChanged, PriceChanged, ValueChanged };
 
 std::string_view to_string(ChangeKind kind);
+
+enum class Event { Bought, Sold, ReinvestedDividend, PriceChange, CashMoved, Other };
+
+inline constexpr int reinvestment_limit_percent = 10;
+
+std::string_view to_string(Event event);
+std::expected<Event, std::string> parse_event(std::string_view text);
 
 struct Rename {
     std::string from;
@@ -62,6 +77,8 @@ struct PortfolioDiff {
     Money unattributed_total;
     std::vector<Change> changes;
 };
+
+Event classify(const Change& change);
 
 PortfolioDiff diff(const Portfolio& before, const Portfolio& after, const std::vector<Rename>& renames = {});
 

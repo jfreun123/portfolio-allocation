@@ -34,19 +34,6 @@ bool differs_by_more_than(Money a, Money b, std::int64_t cents) {
     return gap.cents > cents;
 }
 
-std::string resolve_account(const CsvTable& accounts, const std::string& label) {
-    const auto name_column = accounts.column("account");
-    const auto alias_column = accounts.column("import_name");
-    if (!name_column || !alias_column) {
-        return label;
-    }
-    for (const std::vector<std::string>& cells : accounts.rows) {
-        if (cells[*alias_column] == label) {
-            return cells[*name_column];
-        }
-    }
-    return label;
-}
 
 }
 
@@ -177,6 +164,29 @@ std::vector<Rename> renames_from(const std::vector<SecurityInfo>& securities) {
         }
     }
     return renames;
+}
+
+std::string resolve_account(const CsvTable& accounts, const std::string& label) {
+    const auto name_column = accounts.column("account");
+    const auto alias_column = accounts.column("import_name");
+    if (!name_column || !alias_column) {
+        return label;
+    }
+    for (const std::vector<std::string>& cells : accounts.rows) {
+        const std::string& aliases = cells[*alias_column];
+        std::size_t start = 0;
+        while (start <= aliases.size()) {
+            std::size_t end = aliases.find('|', start);
+            if (end == std::string::npos) {
+                end = aliases.size();
+            }
+            if (end > start && aliases.compare(start, end - start, label) == 0) {
+                return cells[*name_column];
+            }
+            start = end + 1;
+        }
+    }
+    return label;
 }
 
 std::string to_holdings_csv(const Portfolio& portfolio) {

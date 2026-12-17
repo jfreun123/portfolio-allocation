@@ -8,6 +8,9 @@ final class Store: ObservableObject {
     @Published var errorMessage: String?
     @Published var notice: String?
     @Published var pdfURL: URL?
+    @Published var screen: Screen? = .holdings
+    @Published var showsConnections = false
+    @Published var isSyncing = false
 
     private static let directoryKey = "dataDirectory"
 
@@ -59,23 +62,81 @@ final class Store: ObservableObject {
                         + result.carriedForward.joined(separator: ", ") + ".")
             }
             lines.append(contentsOf: result.warnings.map { "Warning: \($0)" })
+            if !result.addedAccounts.isEmpty {
+                lines.append(
+                    "New accounts added with an unknown tax type (set it in accounts.csv): "
+                        + result.addedAccounts.joined(separator: ", ") + ".")
+            }
+            if !result.addedSecurities.isEmpty {
+                lines.append(
+                    "New symbols filed as Uncategorized (set a category in securities.csv): "
+                        + result.addedSecurities.joined(separator: ", ") + ".")
+            }
             notice = lines.joined(separator: "\n")
             load(date: result.date)
+            if overview?.diff != nil {
+                screen = .changes
+            }
         } catch {
             notice = "Import failed: \(error.localizedDescription)"
         }
     }
 
-    func explain(_ item: ReconcileItem, reason: String, amount: String, note: String) -> String? {
-        guard let date = overview?.date else { return "No snapshot is loaded." }
-        do {
-            try Engine.addExplanation(
-                dataDirectory: dataDirectory, date: date, account: item.account, symbol: item.symbol,
-                reason: reason, amount: amount, note: note)
-            reload()
-            return nil
-        } catch {
-            return error.localizedDescription
+    func sync() {
+        guard let credentials = SnapTradeCredentials.load() else {
+            showsConnections = true
+            return
         }
+        let mapping = SnapTrade.mapping
+        isSyncing = true
+        Task {
+            do {
+                let fetch = SnapTrade.liveFetch(credentials)
+                let accounts = try await SnapTrade.accounts(fetch)
+                if accounts.contains(where: { (mapping[$0.id] ?? "").isEmpty }) {
+                    isSyncing = false
+                    showsConnections = true
+                    return
+                }
+                let formatter = DateFormatter()
+                formatter.dateFormat = "yyyy-MM-dd"
+                formatter.locale = Locale(identifier: "en_US_POSIX")
+                let date = formatter.string(from: Date())
+                let csv = try await SnapTrade.positionsCSV(fetch, date: date, mapping: mapping)
+                let file = FileManager.default.temporaryDirectory.appendingPathComponent("snaptrade-\(date).csv")
+                try csv.write(to: file, atomically: true, encoding: .utf8)
+                importFile(file)
+                try? FileManager.default.removeItem(at: file)
+            } catch {
+                notice = "Sync failed: \(error.localizedDescription)"
+            }
+            isSyncing = false
+        }
+    }
+
+    func review(_ item: ReviewItem, event: String, note: String) {
+        guard let date = overview?.date else { return }
+        do {
+            try Engine.review(
+                dataDirectory: dataDirectory, date: date, account: item.account, symbol: item.symbol, event: event,
+                note: note)
+            reload()
+        } catch {
+            notice = "Could not save the review: \(error.localizedDescription)"
+        }
+    }
+
+    func confirmAll(event: String) {
+        guard let date = overview?.date, let items = overview?.reconcile?.items else { return }
+        do {
+            for item in items where !item.reviewed && item.event == event {
+                try Engine.review(
+                    dataDirectory: dataDirectory, date: date, account: item.account, symbol: item.symbol,
+                    event: event, note: item.note)
+            }
+        } catch {
+            notice = "Could not save the review: \(error.localizedDescription)"
+        }
+        reload()
     }
 }

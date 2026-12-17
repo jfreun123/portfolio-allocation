@@ -91,9 +91,9 @@ int show(const std::filesystem::path& data_dir, const oop::CategoryScheme& schem
         if (comparison->report.reconciled()) {
             std::println("Reconciled against {}", format_date(*previous));
         } else {
-            std::println("NOT RECONCILED: {} changes since {} still need explaining ({} outstanding)",
+            std::println("NOT RECONCILED: {} of {} changes since {} still to review",
                          comparison->report.open_items + comparison->report.unmatched.size(),
-                         format_date(*previous), format_money(comparison->report.outstanding));
+                         comparison->report.items.size(), format_date(*previous));
         }
     }
     print_holdings(*portfolio);
@@ -122,6 +122,12 @@ int import_export(const std::filesystem::path& data_dir, const std::filesystem::
     for (const std::string& warning : summary->warnings) {
         std::println("  warning: {}", warning);
     }
+    for (const std::string& account : summary->added_accounts) {
+        std::println("  new account added to accounts.csv with an unknown tax type: {}", account);
+    }
+    for (const std::string& symbol : summary->added_securities) {
+        std::println("  new symbol added to securities.csv as Uncategorized: {}", symbol);
+    }
     std::println("{} {}", summary->merged ? "Updated" : "Wrote", summary->written.string());
     return 0;
 }
@@ -133,23 +139,25 @@ int show_reconcile(const std::filesystem::path& data_dir, const oop::CategorySch
     }
     const oop::ReconcileReport& report = comparison->report;
 
-    std::println("Reconciling {} against {}", format_date(to), format_date(from));
-    std::println("\n  {:<24}{:<8}{:<16}{:>14}{:>14}{:>14}", "account", "symbol", "change", "needs", "explained",
-                 "remaining");
-    for (const oop::ReconcileItem& item : report.items) {
-        std::println("  {:<24}{:<8}{:<16}{:>14}{:>14}{:>14}", item.account, item.symbol, oop::to_string(item.kind),
-                     format_signed_money(item.needed), format_signed_money(item.explained),
-                     format_signed_money(item.remaining()));
+    std::println("Reviewing {} against {}, smallest change first", format_date(to), format_date(from));
+    std::println("\n  {:<10}{:<22}{:<24}{:<8}{:<44}{:>14}", "", "event", "account", "symbol", "what happened",
+                 "change");
+    for (const oop::ReviewItem& item : report.items) {
+        const oop::Change& change = comparison->changes.changes[item.change_index];
+        std::println("  {:<10}{:<22}{:<24}{:<8}{:<44}{:>14}", item.reviewed ? "reviewed" : "to review",
+                     oop::to_string(item.event), item.account, item.symbol, app::summarize(change),
+                     format_signed_money(item.impact));
     }
-    for (const oop::Explanation& explanation : report.unmatched) {
-        std::println("  explanation matches no change: {} {} {} {}", explanation.account, explanation.symbol,
-                     oop::to_string(explanation.reason), format_signed_money(explanation.amount));
+    for (const oop::Review& review : report.unmatched) {
+        std::println("  review matches no change: {} {} {}", review.account, review.symbol,
+                     oop::to_string(review.event));
     }
     if (report.reconciled()) {
         std::println("\nReconciled.");
         return 0;
     }
-    std::println("\nNot reconciled: {} open, {} outstanding.", report.open_items + report.unmatched.size(),
+    std::println("\nNot reconciled: {} of {} still to review, {} of change among them.",
+                 report.open_items + report.unmatched.size(), report.items.size(),
                  format_money(report.outstanding));
     return 1;
 }

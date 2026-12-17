@@ -10,7 +10,9 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <cstdint>
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -89,62 +91,125 @@ void write_accounts(Json& json, const oop::Portfolio& portfolio) {
     json.end_array();
 }
 
+std::string shares_change(const oop::Change& change) {
+    if (!change.old_shares || !change.new_shares) {
+        return "";
+    }
+    const std::int64_t moved = change.new_shares->ten_thousandths - change.old_shares->ten_thousandths;
+    if (moved == 0) {
+        return "no change";
+    }
+    const std::string_view sign = moved > 0 ? "+" : "-";
+    return std::string{sign} + format_quantity(Quantity{moved > 0 ? moved : -moved});
+}
+
+std::string price_change(const oop::Change& change) {
+    if (!change.old_price || !change.new_price) {
+        return "";
+    }
+    const std::int64_t before = change.old_price->ten_thousandths;
+    const std::int64_t moved = change.new_price->ten_thousandths - before;
+    if (moved == 0) {
+        return "no change";
+    }
+    const std::string_view sign = moved > 0 ? "+" : "-";
+    const std::string amount = format_price(Price{moved > 0 ? moved : -moved});
+    if (before == 0) {
+        return std::string{sign} + amount;
+    }
+    const double percent = 100.0 * moved / before;
+    return std::format("{}{} ({:+.1f}%)", sign, amount, percent);
+}
+
 void write_comparison(Json& json, const app::Comparison& comparison) {
     const oop::PortfolioDiff& changes = comparison.changes;
+    const oop::ReconcileReport& report = comparison.report;
+
+    Money bought;
+    Money sold;
+    Money dividends;
+    Money price = changes.market_total;
+    Money cash;
+    Money other;
+    for (const oop::ReviewItem& item : report.items) {
+        const oop::Change& change = changes.changes[item.change_index];
+        const Money moved = change.activity_effect + change.unattributed_effect;
+        switch (item.event) {
+        case oop::Event::Bought:
+            bought += moved;
+            break;
+        case oop::Event::Sold:
+            sold += moved;
+            break;
+        case oop::Event::ReinvestedDividend:
+            dividends += moved;
+            break;
+        case oop::Event::PriceChange:
+            price += moved;
+            break;
+        case oop::Event::CashMoved:
+            cash += moved;
+            break;
+        case oop::Event::Other:
+            other += moved;
+            break;
+        }
+    }
+
     json.key("diff");
     json.begin_object();
     json.member("from", format_date(changes.from));
     json.member("to", format_date(changes.to));
     json.member_number("old_total", changes.old_total.cents);
     json.member_number("new_total", changes.new_total.cents);
-    json.member_number("market", changes.market_total.cents);
-    json.member_number("activity", changes.activity_total.cents);
-    json.member_number("unattributed", changes.unattributed_total.cents);
-    json.key("changes");
-    json.begin_array();
-    for (const oop::Change& change : changes.changes) {
-        json.begin_object();
-        json.member("account", change.account);
-        json.member("symbol", change.symbol);
-        json.member("kind", oop::to_string(change.kind));
-        json.member("detail", app::describe(change));
-        json.member_number("old_value", change.old_value.cents);
-        json.member_number("new_value", change.new_value.cents);
-        json.member_number("market", change.market_effect.cents);
-        json.member_number("activity", change.activity_effect.cents);
-        json.member_number("unattributed", change.unattributed_effect.cents);
-        json.end_object();
-    }
-    json.end_array();
+    json.member_number("bought", bought.cents);
+    json.member_number("sold", sold.cents);
+    json.member_number("dividends", dividends.cents);
+    json.member_number("price", price.cents);
+    json.member_number("cash", cash.cents);
+    json.member_number("other", other.cents);
     json.end_object();
 
-    const oop::ReconcileReport& report = comparison.report;
     json.key("reconcile");
     json.begin_object();
     json.member_boolean("reconciled", report.reconciled());
     json.member_number("open_items", report.open_items + report.unmatched.size());
     json.member_number("outstanding", report.outstanding.cents);
+    json.member_number("total_items", report.items.size());
     json.key("items");
     json.begin_array();
-    for (const oop::ReconcileItem& item : report.items) {
+    for (const oop::ReviewItem& item : report.items) {
+        const oop::Change& change = changes.changes[item.change_index];
         json.begin_object();
         json.member("account", item.account);
         json.member("symbol", item.symbol);
-        json.member("kind", oop::to_string(item.kind));
-        json.member_number("needed", item.needed.cents);
-        json.member_number("explained", item.explained.cents);
-        json.member_number("remaining", item.remaining().cents);
+        json.member("event", oop::to_string(item.event));
+        json.member("suggested", oop::to_string(item.suggested));
+        json.member_boolean("reviewed", item.reviewed);
+        json.member("note", item.note);
+        json.member("summary", app::summarize(change));
+        json.member("price_detail", app::describe_price(change));
+        json.member("old_shares", change.old_shares ? format_quantity(*change.old_shares) : "");
+        json.member("new_shares", change.new_shares ? format_quantity(*change.new_shares) : "");
+        json.member("shares_change", shares_change(change));
+        json.member("old_price", change.old_price ? format_price(*change.old_price) : "");
+        json.member("new_price", change.new_price ? format_price(*change.new_price) : "");
+        json.member("price_change", price_change(change));
+        json.member_number("from_price", change.market_effect.cents);
+        json.member_number("from_shares", change.activity_effect.cents);
+        json.member_number("old_value", change.old_value.cents);
+        json.member_number("new_value", change.new_value.cents);
+        json.member_number("impact", item.impact.cents);
         json.end_object();
     }
     json.end_array();
     json.key("unmatched");
     json.begin_array();
-    for (const oop::Explanation& explanation : report.unmatched) {
+    for (const oop::Review& review : report.unmatched) {
         json.begin_object();
-        json.member("account", explanation.account);
-        json.member("symbol", explanation.symbol);
-        json.member("reason", oop::to_string(explanation.reason));
-        json.member_number("amount", explanation.amount.cents);
+        json.member("account", review.account);
+        json.member("symbol", review.symbol);
+        json.member("event", oop::to_string(review.event));
         json.end_object();
     }
     json.end_array();
@@ -245,27 +310,35 @@ char* pf_import(const char* data_dir_text, const char* export_path_text) {
         json.string(warning);
     }
     json.end_array();
+    json.key("added_accounts");
+    json.begin_array();
+    for (const std::string& account : summary->added_accounts) {
+        json.string(account);
+    }
+    json.end_array();
+    json.key("added_securities");
+    json.begin_array();
+    for (const std::string& symbol : summary->added_securities) {
+        json.string(symbol);
+    }
+    json.end_array();
     json.end_object();
     return duplicate(json.text());
 }
 
-char* pf_add_explanation(const char* data_dir_text, const char* date_text, const char* account, const char* symbol,
-                         const char* reason_text, const char* amount_text, const char* note) {
+char* pf_review(const char* data_dir_text, const char* date_text, const char* account, const char* symbol,
+                const char* event_text, const char* note) {
     const auto date = parse_date(or_empty(date_text));
     if (!date) {
         return failure(date.error());
     }
-    const auto reason = oop::parse_reason(or_empty(reason_text));
-    if (!reason) {
-        return failure(reason.error());
+    const auto event = oop::parse_event(or_empty(event_text));
+    if (!event) {
+        return failure(event.error());
     }
-    const auto amount = parse_money(or_empty(amount_text));
-    if (!amount) {
-        return failure(amount.error());
-    }
-    const oop::Explanation explanation{std::string{or_empty(account)}, std::string{or_empty(symbol)}, *reason, *amount,
-                                       std::string{or_empty(note)}};
-    const auto added = app::add_explanation(std::filesystem::path{or_empty(data_dir_text)}, *date, explanation);
+    const oop::Review review{std::string{or_empty(account)}, std::string{or_empty(symbol)}, *event,
+                             std::string{or_empty(note)}};
+    const auto added = app::add_review(std::filesystem::path{or_empty(data_dir_text)}, *date, review);
     if (!added) {
         return failure(added.error());
     }

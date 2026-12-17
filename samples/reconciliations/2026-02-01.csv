@@ -1,7 +1,4 @@
-account,symbol,reason,amount,note
-Brokerage,AAA,buy,220.00,Added two shares
-Brokerage,BBB,sell,-100.00,Closed the position
-Brokerage,CCC,buy,50.00,
-Brokerage,CASH,buy,-270.00,Paid for AAA and CCC
-Brokerage,CASH,sell,100.00,Proceeds from BBB
-Plan,FUND,contribution,60.00,Paycheck deferral
+account,symbol,event,note
+Brokerage,AAA,bought,Added two shares
+Brokerage,BBB,sold,Closed the position
+Brokerage,CCC,bought,

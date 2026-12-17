@@ -33,6 +33,25 @@ enum Format {
     }
 }
 
+enum EventName {
+    static let all = ["bought", "sold", "reinvested dividend", "price change", "cash", "other"]
+
+    static func title(_ event: String) -> String {
+        switch event {
+        case "bought": return "Bought"
+        case "sold": return "Sold"
+        case "reinvested dividend": return "Reinvested dividend"
+        case "price change": return "Price change"
+        case "cash": return "Cash moved"
+        default: return "Other"
+        }
+    }
+
+    static func wantsNote(_ event: String) -> Bool {
+        event == "cash" || event == "other"
+    }
+}
+
 enum Palette {
     static func series(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 0x33 / 255, green: 0x8c / 255, blue: 0xed / 255)
@@ -53,8 +72,7 @@ struct ReconcileBadge: View {
                     .foregroundStyle(Palette.good)
             } else {
                 Label(
-                    "\(reconcile.openItems) changes since \(diff.from) need explaining "
-                        + "(\(Format.money(reconcile.outstanding)))",
+                    "\(reconcile.openItems) of \(reconcile.totalItems) changes since \(diff.from) to review",
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .foregroundStyle(Palette.critical)

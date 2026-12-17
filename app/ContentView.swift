@@ -27,7 +27,6 @@ enum Screen: String, CaseIterable, Identifiable {
 
 struct ContentView: View {
     @EnvironmentObject private var store: Store
-    @State private var screen: Screen? = .holdings
     @State private var isImporting = false
 
     private var selectedDate: Binding<String> {
@@ -39,7 +38,7 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(Screen.allCases, selection: $screen) { item in
+            List(Screen.allCases, selection: $store.screen) { item in
                 Label(item.title, systemImage: item.icon).tag(item)
             }
             .navigationSplitViewColumnWidth(170)
@@ -57,7 +56,7 @@ struct ContentView: View {
                 if let overview = store.overview {
                     SummaryHeader(overview: overview)
                     Divider()
-                    switch screen ?? .holdings {
+                    switch store.screen ?? .holdings {
                     case .holdings: HoldingsScreen(overview: overview)
                     case .allocation: AllocationScreen(overview: overview)
                     case .changes: ChangesScreen(overview: overview)
@@ -81,6 +80,19 @@ struct ContentView: View {
                         ForEach(overview.dates, id: \.self) { Text($0).tag($0) }
                     }
                 }
+                Button {
+                    store.sync()
+                } label: {
+                    Label("Sync", systemImage: "arrow.triangle.2.circlepath")
+                }
+                .disabled(store.isSyncing)
+                .help("Fetch current positions from your connected brokerages")
+                Button {
+                    store.showsConnections = true
+                } label: {
+                    Label("Connections", systemImage: "link")
+                }
+                .help("Set up or change the SnapTrade connection")
                 Button {
                     isImporting = true
                 } label: {
@@ -111,6 +123,9 @@ struct ContentView: View {
                 store.importFile(url)
             }
             return !urls.isEmpty
+        }
+        .sheet(isPresented: $store.showsConnections) {
+            ConnectionsSheet()
         }
         .frame(minWidth: 980, minHeight: 620)
     }

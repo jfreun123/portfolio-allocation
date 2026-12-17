@@ -44,7 +44,8 @@ enum Main {
                 Divider()
                 screen
             }
-            .frame(width: 1000, height: 1500, alignment: .top)
+            .environmentObject(Store(dataDirectory: ""))
+            .frame(width: 1280, height: 900, alignment: .top)
             .background(Color.white)
             .environment(\.colorScheme, .light)
             let renderer = ImageRenderer(content: content)
@@ -79,8 +80,37 @@ enum Main {
         }
     }
 
+    static func runSnapTradeCheck() async -> Int32 {
+        let arguments = CommandLine.arguments
+        if let index = arguments.firstIndex(of: "--snaptrade-sign"), index + 3 < arguments.count {
+            print(
+                SnapTrade.signature(
+                    consumerKey: arguments[index + 1], path: arguments[index + 2], query: arguments[index + 3]))
+            return 0
+        }
+        guard let directory = value(after: "--snaptrade-fixture") else { return 2 }
+        do {
+            let fetch = SnapTrade.fixtureFetch(URL(fileURLWithPath: directory))
+            print(try await SnapTrade.positionsCSV(fetch, date: value(after: "--date") ?? "2026-01-01", mapping: [:]), terminator: "")
+            return 0
+        } catch {
+            FileHandle.standardError.write(Data("error: \(error.localizedDescription)\n".utf8))
+            return 1
+        }
+    }
+
     static func main() {
         let arguments = CommandLine.arguments
+        if arguments.contains("--snaptrade-sign") || arguments.contains("--snaptrade-fixture") {
+            let done = DispatchSemaphore(value: 0)
+            var status: Int32 = 0
+            Task.detached {
+                status = await runSnapTradeCheck()
+                done.signal()
+            }
+            done.wait()
+            exit(status)
+        }
         if arguments.contains("--export-pdf") || arguments.contains("--render-screens") {
             let status = MainActor.assumeIsolated { runHeadless() }
             exit(status)

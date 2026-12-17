@@ -18,6 +18,7 @@ add_library(portfolio_core
     src/dod/ops.cpp
     src/dod/universe.cpp
     src/import/fidelity.cpp
+    src/import/generic.cpp
     src/import/positions.cpp
     src/import/schwab.cpp
     src/oop/account.cpp
