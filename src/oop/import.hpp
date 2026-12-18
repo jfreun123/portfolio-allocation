@@ -13,7 +13,9 @@
  * a vertical bar. Categories and notes come from securities.csv
  * (symbol, category, note); the import refuses to proceed until every symbol
  * in the export has a row there. Cash is the symbol CASH. The optional
- * formerly column records a ticker's previous symbol.
+ * formerly column records a ticker's previous symbol, and the optional
+ * import_symbol column lists other symbols a source uses for the same
+ * security, separated by a vertical bar; those are stored under symbol.
  *
  * Warnings flag places where shares times price disagrees with the market
  * value or account total the broker reported.
@@ -38,6 +40,7 @@ struct SecurityInfo {
     std::string category;
     std::string note;
     std::string formerly;
+    std::string import_symbol;
 };
 
 struct ImportOutcome {
@@ -54,6 +57,7 @@ std::expected<ImportOutcome, std::string> import_positions(const broker::Export&
                                                            const CategoryScheme& scheme, const Portfolio* base);
 
 std::string resolve_account(const CsvTable& accounts, const std::string& label);
+const SecurityInfo* find_security(const std::vector<SecurityInfo>& securities, std::string_view symbol);
 
 std::string to_holdings_csv(const Portfolio& portfolio);
 

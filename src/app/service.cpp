@@ -1,10 +1,14 @@
 #include "app/service.hpp"
 
+#include "app/audit.hpp"
+
 #include "core/csv.hpp"
 #include "import/positions.hpp"
 #include "oop/import.hpp"
 #include "oop/loader.hpp"
 
+#include <algorithm>
+#include <ctime>
 #include <format>
 #include <fstream>
 #include <system_error>
@@ -120,22 +124,44 @@ std::expected<void, std::string> add_what_is_new(const std::filesystem::path& da
     if (!securities) {
         return std::unexpected(securities.error());
     }
-    const auto symbol_column = securities->column("symbol");
-    if (!symbol_column) {
-        return std::unexpected("securities: " + symbol_column.error());
+    const auto known = oop::load_securities(*securities);
+    if (!known) {
+        return std::unexpected(known.error());
     }
+    std::vector<std::pair<std::string, std::string>> earlier_labels;
+    const auto dates = oop::list_snapshots(data_dir);
+    if (dates && !dates->empty()) {
+        const auto latest = read_csv(data_dir / "snapshots" / (format_date(dates->back()) + ".csv"));
+        if (latest) {
+            const auto columns = latest->columns({"symbol", "category"});
+            if (columns) {
+                for (const std::vector<std::string>& cells : latest->rows) {
+                    earlier_labels.emplace_back(cells[(*columns)[0]], cells[(*columns)[1]]);
+                }
+            }
+        }
+    }
+    std::vector<std::string> handled;
     for (const broker::Account& source : exported.accounts) {
         for (const broker::Position& position : source.positions) {
             const std::string symbol = position.is_cash ? "CASH" : position.symbol;
-            if (has_value(*securities, *symbol_column, symbol) || contains(summary.added_securities, symbol)) {
+            if (oop::find_security(*known, symbol) != nullptr || contains(handled, symbol)) {
                 continue;
             }
-            const auto added =
-                append_row(securities_path, *securities, {{"symbol", symbol}, {"category", std::string{uncategorized}}});
+            handled.push_back(symbol);
+            std::string label{uncategorized};
+            for (const auto& [earlier_symbol, earlier_label] : earlier_labels) {
+                if (earlier_symbol == symbol && !earlier_label.empty()) {
+                    label = earlier_label;
+                }
+            }
+            const auto added = append_row(securities_path, *securities, {{"symbol", symbol}, {"category", label}});
             if (!added) {
                 return std::unexpected(added.error());
             }
-            summary.added_securities.push_back(symbol);
+            if (label == uncategorized) {
+                summary.added_securities.push_back(symbol);
+            }
         }
     }
     if (summary.added_securities.empty()) {
@@ -159,6 +185,142 @@ std::expected<void, std::string> add_what_is_new(const std::filesystem::path& da
 
 }
 
+EventTotals event_totals(const Comparison& comparison) {
+    EventTotals totals;
+    totals.price = comparison.changes.market_total;
+    for (const oop::ReviewItem& item : comparison.report.items) {
+        const Money moved = item.total.activity_effect + item.total.unattributed_effect;
+        switch (item.event) {
+        case oop::Event::Bought:
+            totals.bought += moved;
+            break;
+        case oop::Event::Sold:
+            totals.sold += moved;
+            break;
+        case oop::Event::ReinvestedDividend:
+            totals.dividends += moved;
+            break;
+        case oop::Event::PriceChange:
+            totals.price += moved;
+            break;
+        case oop::Event::CashMoved:
+            totals.cash += moved;
+            break;
+        case oop::Event::Other:
+            totals.other += moved;
+            break;
+        }
+    }
+    return totals;
+}
+
+std::expected<std::filesystem::path, std::string> backup(const std::filesystem::path& data_dir,
+                                                         const std::filesystem::path& destination,
+                                                         std::string_view label) {
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    localtime_r(&now, &local);
+    char stamp[32] = {};
+    std::strftime(stamp, sizeof stamp, "%Y-%m-%d-%H%M%S", &local);
+    const std::string name = std::string{stamp} + "-" + std::string{label};
+    const std::filesystem::path target = destination / name;
+
+    std::error_code error;
+    std::filesystem::create_directories(target, error);
+    if (error) {
+        return std::unexpected(std::format("cannot create {}: {}", target.string(), error.message()));
+    }
+    const auto options =
+        std::filesystem::copy_options::recursive | std::filesystem::copy_options::overwrite_existing;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{data_dir, error}) {
+        const std::string name = entry.path().filename().string();
+        const bool is_data_file = entry.is_regular_file() && entry.path().extension() == ".csv";
+        const bool is_data_folder =
+            entry.is_directory() && (name == "snapshots" || name == "reconciliations" || name == "sources");
+        if (is_data_file || is_data_folder) {
+            std::filesystem::copy(entry.path(), target / name, options, error);
+            if (error) {
+                return std::unexpected(std::format("cannot copy {}: {}", entry.path().string(), error.message()));
+            }
+        }
+    }
+
+    std::vector<std::filesystem::path> existing;
+    for (const std::filesystem::directory_entry& entry : std::filesystem::directory_iterator{destination, error}) {
+        if (entry.is_directory()) {
+            existing.push_back(entry.path());
+        }
+    }
+    std::sort(existing.begin(), existing.end());
+    for (std::size_t i = 0; i + backups_to_keep < existing.size(); ++i) {
+        std::filesystem::remove_all(existing[i], error);
+    }
+    return target;
+}
+
+std::expected<void, std::string> set_category(const std::filesystem::path& data_dir, const std::string& symbol,
+                                              const std::string& category) {
+    if (symbol.empty() || category.empty()) {
+        return std::unexpected("a symbol and a label are both required");
+    }
+    const std::filesystem::path categories_path = data_dir / "categories.csv";
+    const auto categories = read_csv(categories_path);
+    if (!categories) {
+        return std::unexpected(categories.error());
+    }
+    const auto category_column = categories->column("category");
+    if (!category_column) {
+        return std::unexpected("categories: " + category_column.error());
+    }
+    if (!has_value(*categories, *category_column, category)) {
+        const auto added = append_row(categories_path, *categories, {{"category", category}});
+        if (!added) {
+            return std::unexpected(added.error());
+        }
+    }
+
+    const std::filesystem::path securities_path = data_dir / "securities.csv";
+    if (!std::filesystem::exists(securities_path)) {
+        std::ofstream file{securities_path};
+        file << "symbol,category,note,formerly\n";
+    }
+    auto securities = read_csv(securities_path);
+    if (!securities) {
+        return std::unexpected(securities.error());
+    }
+    const auto columns = securities->columns({"symbol", "category"});
+    if (!columns) {
+        return std::unexpected("securities: " + columns.error());
+    }
+    for (std::vector<std::string>& cells : securities->rows) {
+        if (cells[(*columns)[0]] == symbol) {
+            cells[(*columns)[1]] = category;
+            return write_csv(securities_path, *securities);
+        }
+    }
+    return append_row(securities_path, *securities, {{"symbol", symbol}, {"category", category}});
+}
+
+std::expected<void, std::string> set_tax_type(const std::filesystem::path& data_dir, const std::string& account,
+                                              TaxType tax_type) {
+    const std::filesystem::path path = data_dir / "accounts.csv";
+    auto accounts = read_csv(path);
+    if (!accounts) {
+        return std::unexpected(accounts.error());
+    }
+    const auto columns = accounts->columns({"account", "tax_type"});
+    if (!columns) {
+        return std::unexpected("accounts: " + columns.error());
+    }
+    for (std::vector<std::string>& cells : accounts->rows) {
+        if (cells[(*columns)[0]] == account) {
+            cells[(*columns)[1]] = std::string{to_string(tax_type)};
+            return write_csv(path, *accounts);
+        }
+    }
+    return std::unexpected(std::format("there is no account named '{}'", account));
+}
+
 std::optional<Date> previous_snapshot(const std::vector<Date>& dates, Date date) {
     std::optional<Date> previous;
     for (Date candidate : dates) {
@@ -170,7 +332,8 @@ std::optional<Date> previous_snapshot(const std::vector<Date>& dates, Date date)
 }
 
 std::expected<Comparison, std::string> compare(const std::filesystem::path& data_dir,
-                                               const oop::CategoryScheme& scheme, Date from, Date to) {
+                                               const oop::CategoryScheme& scheme, Date from, Date to,
+                                               bool with_reviews) {
     const auto before = oop::read_snapshot(data_dir, scheme, from);
     if (!before) {
         return std::unexpected(before.error());
@@ -179,9 +342,12 @@ std::expected<Comparison, std::string> compare(const std::filesystem::path& data
     if (!after) {
         return std::unexpected(after.error());
     }
-    const auto reviews = oop::read_reviews(data_dir, to);
+    auto reviews = oop::read_reviews(data_dir, to);
     if (!reviews) {
         return std::unexpected(reviews.error());
+    }
+    if (!with_reviews) {
+        reviews->clear();
     }
     std::vector<oop::Rename> renames;
     if (std::filesystem::exists(data_dir / "securities.csv")) {
@@ -206,6 +372,10 @@ std::expected<ImportSummary, std::string> import_file(const std::filesystem::pat
     const auto exported = broker::parse_export(*text);
     if (!exported) {
         return std::unexpected(exported.error());
+    }
+    const auto saved = backup(data_dir, data_dir / "backups", "before-import");
+    if (!saved) {
+        return std::unexpected(saved.error());
     }
     ImportSummary summary;
     const auto prepared = add_what_is_new(data_dir, *exported, summary);
@@ -255,6 +425,38 @@ std::expected<ImportSummary, std::string> import_file(const std::filesystem::pat
     file.close();
     if (!file) {
         return std::unexpected(std::format("cannot write {}", summary.written.string()));
+    }
+
+    const std::vector<SourceRow> base_rows =
+        summary.base_date ? read_sources(data_dir, *summary.base_date) : std::vector<SourceRow>{};
+    std::vector<SourceRow> rows;
+    for (const oop::Account& account : outcome->portfolio.accounts()) {
+        if (account.holdings().empty()) {
+            continue;
+        }
+        const broker::Account* imported = nullptr;
+        for (const broker::Account& source : exported->accounts) {
+            if (oop::resolve_account(*accounts, source.name) == account.name()) {
+                imported = &source;
+            }
+        }
+        if (imported != nullptr) {
+            rows.push_back(SourceRow{account.name(), exported->source, imported->reported_total,
+                                     format_date(summary.as_of)});
+            continue;
+        }
+        SourceRow carried{account.name(), "unknown", std::nullopt,
+                          summary.base_date ? format_date(*summary.base_date) : ""};
+        for (const SourceRow& row : base_rows) {
+            if (row.account == account.name()) {
+                carried = row;
+            }
+        }
+        rows.push_back(carried);
+    }
+    const auto recorded = write_sources(data_dir, summary.as_of, rows);
+    if (!recorded) {
+        return std::unexpected(recorded.error());
     }
 
     summary.total = outcome->portfolio.value();

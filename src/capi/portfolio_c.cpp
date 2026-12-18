@@ -1,21 +1,26 @@
 #include "portfolio_c.h"
 
+#include "app/audit.hpp"
 #include "app/service.hpp"
 #include "capi/json.hpp"
+#include "core/csv.hpp"
 #include "core/date.hpp"
 #include "core/money.hpp"
 #include "oop/allocation.hpp"
+#include "oop/import.hpp"
 #include "oop/loader.hpp"
 #include "oop/reconcile.hpp"
 
 #include <cstdlib>
 #include <cstring>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -121,40 +126,28 @@ std::string price_change(const oop::Change& change) {
     return std::format("{}{} ({:+.1f}%)", sign, amount, percent);
 }
 
-void write_comparison(Json& json, const app::Comparison& comparison) {
+const oop::Holding* find_holding(const oop::Portfolio& portfolio, std::string_view symbol) {
+    for (const oop::Account& account : portfolio.accounts()) {
+        const oop::Holding* holding = account.find(symbol);
+        if (holding != nullptr) {
+            return holding;
+        }
+    }
+    return nullptr;
+}
+
+void write_comparison(Json& json, const app::Comparison& comparison, const oop::Portfolio& now,
+                      const oop::Portfolio* then, const oop::CategoryScheme& scheme, bool reviewable) {
     const oop::PortfolioDiff& changes = comparison.changes;
     const oop::ReconcileReport& report = comparison.report;
 
-    Money bought;
-    Money sold;
-    Money dividends;
-    Money price = changes.market_total;
-    Money cash;
-    Money other;
-    for (const oop::ReviewItem& item : report.items) {
-        const oop::Change& change = changes.changes[item.change_index];
-        const Money moved = change.activity_effect + change.unattributed_effect;
-        switch (item.event) {
-        case oop::Event::Bought:
-            bought += moved;
-            break;
-        case oop::Event::Sold:
-            sold += moved;
-            break;
-        case oop::Event::ReinvestedDividend:
-            dividends += moved;
-            break;
-        case oop::Event::PriceChange:
-            price += moved;
-            break;
-        case oop::Event::CashMoved:
-            cash += moved;
-            break;
-        case oop::Event::Other:
-            other += moved;
-            break;
-        }
-    }
+    const app::EventTotals totals = app::event_totals(comparison);
+    const Money bought = totals.bought;
+    const Money sold = totals.sold;
+    const Money dividends = totals.dividends;
+    const Money price = totals.price;
+    const Money cash = totals.cash;
+    const Money other = totals.other;
 
     json.key("diff");
     json.begin_object();
@@ -168,6 +161,20 @@ void write_comparison(Json& json, const app::Comparison& comparison) {
     json.member_number("price", price.cents);
     json.member_number("cash", cash.cents);
     json.member_number("other", other.cents);
+    json.key("allocation");
+    json.begin_array();
+    if (then != nullptr) {
+        const std::vector<oop::Slice> before = oop::by_category(*then, scheme);
+        const std::vector<oop::Slice> after = oop::by_category(now, scheme);
+        for (std::size_t i = 0; i < after.size() && i < before.size(); ++i) {
+            json.begin_object();
+            json.member("label", after[i].label);
+            json.member_number("old_value", before[i].value.cents);
+            json.member_number("new_value", after[i].value.cents);
+            json.end_object();
+        }
+    }
+    json.end_array();
     json.end_object();
 
     json.key("reconcile");
@@ -176,17 +183,25 @@ void write_comparison(Json& json, const app::Comparison& comparison) {
     json.member_number("open_items", report.open_items + report.unmatched.size());
     json.member_number("outstanding", report.outstanding.cents);
     json.member_number("total_items", report.items.size());
+    json.member_boolean("reviewable", reviewable);
     json.key("items");
     json.begin_array();
     for (const oop::ReviewItem& item : report.items) {
-        const oop::Change& change = changes.changes[item.change_index];
+        const oop::Change& change = item.total;
         json.begin_object();
-        json.member("account", item.account);
+        json.member("account", item.parts.size() == 1 ? change.account
+                                                      : std::format("{} accounts", item.parts.size()));
         json.member("symbol", item.symbol);
         json.member("event", oop::to_string(item.event));
         json.member("suggested", oop::to_string(item.suggested));
         json.member_boolean("reviewed", item.reviewed);
         json.member("note", item.note);
+        const oop::Holding* holding = find_holding(now, item.symbol);
+        if (holding == nullptr && then != nullptr) {
+            holding = find_holding(*then, item.symbol);
+        }
+        json.member("name", holding != nullptr ? holding->name() : "");
+        json.member("category", holding != nullptr ? holding->category() : "");
         json.member("summary", app::summarize(change));
         json.member("price_detail", app::describe_price(change));
         json.member("old_shares", change.old_shares ? format_quantity(*change.old_shares) : "");
@@ -200,6 +215,21 @@ void write_comparison(Json& json, const app::Comparison& comparison) {
         json.member_number("old_value", change.old_value.cents);
         json.member_number("new_value", change.new_value.cents);
         json.member_number("impact", item.impact.cents);
+        json.key("parts");
+        json.begin_array();
+        for (std::size_t index : item.parts) {
+            const oop::Change& part = changes.changes[index];
+            json.begin_object();
+            json.member("account", part.account);
+            json.member("old_shares", part.old_shares ? format_quantity(*part.old_shares) : "");
+            json.member("new_shares", part.new_shares ? format_quantity(*part.new_shares) : "");
+            json.member("shares_change", shares_change(part));
+            json.member_number("old_value", part.old_value.cents);
+            json.member_number("new_value", part.new_value.cents);
+            json.member_number("impact", (part.new_value - part.old_value).cents);
+            json.end_object();
+        }
+        json.end_array();
         json.end_object();
     }
     json.end_array();
@@ -218,7 +248,138 @@ void write_comparison(Json& json, const app::Comparison& comparison) {
 
 }
 
-char* pf_overview(const char* data_dir_text, const char* date_text) {
+namespace {
+
+void add_point(std::vector<std::string>& labels, std::vector<std::vector<std::int64_t>>& values,
+               const std::string& label, std::size_t index, std::size_t count, Money value) {
+    for (std::size_t i = 0; i < labels.size(); ++i) {
+        if (labels[i] == label) {
+            values[i][index] += value.cents;
+            return;
+        }
+    }
+    labels.push_back(label);
+    values.push_back(std::vector<std::int64_t>(count, 0));
+    values.back()[index] = value.cents;
+}
+
+struct Dimension {
+    std::string name;
+    std::vector<std::string> labels;
+    std::vector<std::vector<std::int64_t>> values;
+};
+
+}
+
+char* pf_history(const char* data_dir_text) {
+    const std::filesystem::path data_dir{or_empty(data_dir_text)};
+    const auto dates = oop::list_snapshots(data_dir);
+    if (!dates) {
+        return failure(dates.error());
+    }
+    const auto scheme = oop::read_categories(data_dir);
+    if (!scheme) {
+        return failure(scheme.error());
+    }
+
+    std::vector<std::int64_t> totals;
+    Dimension dimensions[] = {{"Label", {}, {}}, {"Group", {}, {}}, {"Account", {}, {}}, {"Tax treatment", {}, {}}};
+    for (std::size_t index = 0; index < dates->size(); ++index) {
+        const auto portfolio = oop::read_snapshot(data_dir, *scheme, (*dates)[index]);
+        if (!portfolio) {
+            return failure(portfolio.error());
+        }
+        totals.push_back(portfolio->value().cents);
+        const std::vector<oop::Slice> slices[] = {oop::by_category(*portfolio, *scheme),
+                                                  oop::by_group(*portfolio, *scheme),
+                                                  oop::by_account(*portfolio), oop::by_tax_type(*portfolio)};
+        for (std::size_t d = 0; d < 4; ++d) {
+            for (const oop::Slice& slice : slices[d]) {
+                add_point(dimensions[d].labels, dimensions[d].values, slice.label, index, dates->size(),
+                          slice.value);
+            }
+        }
+    }
+
+    std::vector<std::int64_t> contributed(dates->size(), 0);
+    std::vector<std::int64_t> earned(dates->size(), 0);
+    std::vector<std::int64_t> unclassified(dates->size(), 0);
+    std::vector<std::int64_t> period_return(dates->size(), 0);
+    std::vector<std::int64_t> cumulative_return(dates->size(), 0);
+    double growth = 1.0;
+    for (std::size_t index = 1; index < dates->size(); ++index) {
+        const auto comparison = app::compare(data_dir, *scheme, (*dates)[index - 1], (*dates)[index]);
+        if (!comparison) {
+            return failure(comparison.error());
+        }
+        const app::EventTotals flows = app::event_totals(*comparison);
+        contributed[index] = flows.contributed().cents;
+        earned[index] = flows.earned().cents;
+        unclassified[index] = flows.other.cents;
+        const double base = totals[index - 1] + contributed[index] / 2.0;
+        const double rate = base > 0 ? earned[index] / base : 0.0;
+        growth *= 1.0 + rate;
+        period_return[index] = std::llround(rate * 10'000);
+        cumulative_return[index] = std::llround((growth - 1.0) * 10'000);
+    }
+
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    json.key("dates");
+    json.begin_array();
+    for (Date date : *dates) {
+        json.string(format_date(date));
+    }
+    json.end_array();
+    json.key("total");
+    json.begin_array();
+    for (std::int64_t total : totals) {
+        json.number(total);
+    }
+    json.end_array();
+    const std::pair<std::string_view, const std::vector<std::int64_t>*> flow_series[] = {
+        {"contributed", &contributed},
+        {"earned", &earned},
+        {"unclassified", &unclassified},
+        {"period_return", &period_return},
+        {"cumulative_return", &cumulative_return},
+    };
+    for (const auto& [name, values] : flow_series) {
+        json.key(name);
+        json.begin_array();
+        for (std::int64_t value : *values) {
+            json.number(value);
+        }
+        json.end_array();
+    }
+    json.key("dimensions");
+    json.begin_array();
+    for (const Dimension& dimension : dimensions) {
+        json.begin_object();
+        json.member("name", dimension.name);
+        json.key("series");
+        json.begin_array();
+        for (std::size_t i = 0; i < dimension.labels.size(); ++i) {
+            json.begin_object();
+            json.member("label", dimension.labels[i]);
+            json.key("values");
+            json.begin_array();
+            for (std::int64_t value : dimension.values[i]) {
+                json.number(value);
+            }
+            json.end_array();
+            json.end_object();
+        }
+        json.end_array();
+        json.end_object();
+    }
+    json.end_array();
+    json.end_object();
+    return duplicate(json.text());
+}
+
+char* pf_overview(const char* data_dir_text, const char* date_text, const char* from_text) {
     const std::filesystem::path data_dir{or_empty(data_dir_text)};
     const auto dates = oop::list_snapshots(data_dir);
     if (!dates) {
@@ -271,14 +432,77 @@ char* pf_overview(const char* data_dir_text, const char* date_text) {
     write_slices(json, "by_account", oop::by_account(*portfolio));
     write_slices(json, "by_tax_type", oop::by_tax_type(*portfolio));
 
-    const std::optional<Date> previous = app::previous_snapshot(*dates, date);
+    const std::optional<Date> default_previous = app::previous_snapshot(*dates, date);
+    std::optional<Date> previous = default_previous;
+    if (!or_empty(from_text).empty()) {
+        const auto parsed = parse_date(or_empty(from_text));
+        if (!parsed) {
+            return failure(parsed.error());
+        }
+        if (!(*parsed < date)) {
+            return failure("The date to compare from must be earlier than the snapshot being viewed.");
+        }
+        previous = *parsed;
+    }
+    const bool reviewable = previous == default_previous;
+    json.member("default_from", default_previous ? format_date(*default_previous) : "");
     if (previous) {
-        const auto comparison = app::compare(data_dir, *scheme, *previous, date);
+        const auto comparison = app::compare(data_dir, *scheme, *previous, date, reviewable);
         if (!comparison) {
             return failure(comparison.error());
         }
-        write_comparison(json, *comparison);
+        const auto earlier = oop::read_snapshot(data_dir, *scheme, *previous);
+        write_comparison(json, *comparison, *portfolio, earlier ? &*earlier : nullptr, *scheme, reviewable);
     }
+    const auto report = app::audit(data_dir, *scheme, *dates, date);
+    if (!report) {
+        return failure(report.error());
+    }
+    json.key("audit");
+    json.begin_object();
+    json.member_boolean("passed", report->passed());
+    json.member_number("failed", report->failed);
+    json.member_number("warned", report->warned);
+    json.key("checks");
+    json.begin_array();
+    for (const app::Check& check : report->checks) {
+        json.begin_object();
+        json.member("name", check.name);
+        json.member("verdict", app::to_string(check.verdict));
+        json.member("detail", check.detail);
+        json.end_object();
+    }
+    json.end_array();
+    json.end_object();
+    json.end_object();
+    return duplicate(json.text());
+}
+
+char* pf_verify(const char* data_dir_text, const char* export_path_text) {
+    const auto result = app::verify_against(std::filesystem::path{or_empty(data_dir_text)},
+                                            std::filesystem::path{or_empty(export_path_text)});
+    if (!result) {
+        return failure(result.error());
+    }
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    json.member("source", result->source);
+    json.member("file_date", format_date(result->file_date));
+    json.member("snapshot_date", format_date(result->snapshot_date));
+    json.member_number("positions_checked", result->positions_checked);
+    json.key("mismatches");
+    json.begin_array();
+    for (const app::Mismatch& mismatch : result->mismatches) {
+        json.begin_object();
+        json.member("account", mismatch.account);
+        json.member("symbol", mismatch.symbol);
+        json.member("what", mismatch.what);
+        json.member("in_snapshot", mismatch.in_snapshot);
+        json.member("in_file", mismatch.in_file);
+        json.end_object();
+    }
+    json.end_array();
     json.end_object();
     return duplicate(json.text());
 }
@@ -345,6 +569,74 @@ char* pf_review(const char* data_dir_text, const char* date_text, const char* ac
     Json json;
     json.begin_object();
     json.member_boolean("ok", true);
+    json.end_object();
+    return duplicate(json.text());
+}
+
+char* pf_resolve_account(const char* data_dir_text, const char* label_text) {
+    const auto accounts = read_csv(std::filesystem::path{or_empty(data_dir_text)} / "accounts.csv");
+    if (!accounts) {
+        return failure(accounts.error());
+    }
+    const auto name_column = accounts->column("account");
+    if (!name_column) {
+        return failure("accounts: " + name_column.error());
+    }
+    const std::string resolved = oop::resolve_account(*accounts, std::string{or_empty(label_text)});
+    bool is_known = false;
+    for (const std::vector<std::string>& cells : accounts->rows) {
+        if (cells[*name_column] == resolved) {
+            is_known = true;
+        }
+    }
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    json.member("account", is_known ? resolved : "");
+    json.end_object();
+    return duplicate(json.text());
+}
+
+namespace {
+
+char* succeeded() {
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    json.end_object();
+    return duplicate(json.text());
+}
+
+}
+
+char* pf_set_category(const char* data_dir, const char* symbol, const char* category) {
+    const auto changed = app::set_category(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(symbol)},
+                                           std::string{or_empty(category)});
+    return changed ? succeeded() : failure(changed.error());
+}
+
+char* pf_set_tax_type(const char* data_dir, const char* account, const char* tax_type_text) {
+    const auto tax_type = parse_tax_type(or_empty(tax_type_text));
+    if (!tax_type) {
+        return failure(tax_type.error());
+    }
+    const auto changed =
+        app::set_tax_type(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(account)}, *tax_type);
+    return changed ? succeeded() : failure(changed.error());
+}
+
+char* pf_backup(const char* data_dir_text, const char* destination_text) {
+    const std::filesystem::path data_dir{or_empty(data_dir_text)};
+    const std::filesystem::path destination =
+        or_empty(destination_text).empty() ? data_dir / "backups" : std::filesystem::path{or_empty(destination_text)};
+    const auto saved = app::backup(data_dir, destination, "manual");
+    if (!saved) {
+        return failure(saved.error());
+    }
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    json.member("path", saved->string());
     json.end_object();
     return duplicate(json.text());
 }

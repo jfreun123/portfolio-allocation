@@ -157,4 +157,25 @@ std::expected<CsvTable, std::string> read_csv(const std::filesystem::path& path)
     return table;
 }
 
+std::expected<void, std::string> write_csv(const std::filesystem::path& path, const CsvTable& table) {
+    std::string text;
+    for (std::size_t i = 0; i < table.header.size(); ++i) {
+        text += (i > 0 ? "," : "") + csv_field(table.header[i]);
+    }
+    text += '\n';
+    for (const std::vector<std::string>& cells : table.rows) {
+        for (std::size_t i = 0; i < cells.size(); ++i) {
+            text += (i > 0 ? "," : "") + csv_field(cells[i]);
+        }
+        text += '\n';
+    }
+    std::ofstream file{path};
+    file << text;
+    file.close();
+    if (!file) {
+        return std::unexpected(std::format("cannot write {}", path.string()));
+    }
+    return {};
+}
+
 }

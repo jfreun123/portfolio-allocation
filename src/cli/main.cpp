@@ -6,10 +6,13 @@
  *   portfolio diff <data_dir> [FROM TO]
  *   portfolio reconcile <data_dir> [FROM TO]
  *   portfolio import <data_dir> <schwab_or_fidelity_positions.csv>
+ *   portfolio audit <data_dir> [YYYY-MM-DD]
+ *   portfolio verify <data_dir> <positions_export.csv>
  *
  * show defaults to the latest snapshot; diff and reconcile default to the
  * latest two.
  */
+#include "app/audit.hpp"
 #include "app/service.hpp"
 #include "core/date.hpp"
 #include "core/money.hpp"
@@ -43,6 +46,8 @@ int usage() {
     std::println(stderr, "       portfolio diff <data_dir> [FROM TO]");
     std::println(stderr, "       portfolio reconcile <data_dir> [FROM TO]");
     std::println(stderr, "       portfolio import <data_dir> <schwab_or_fidelity_positions.csv>");
+    std::println(stderr, "       portfolio audit <data_dir> [YYYY-MM-DD]");
+    std::println(stderr, "       portfolio verify <data_dir> <positions_export.csv>");
     return 2;
 }
 
@@ -132,6 +137,39 @@ int import_export(const std::filesystem::path& data_dir, const std::filesystem::
     return 0;
 }
 
+int show_audit(const std::filesystem::path& data_dir, const oop::CategoryScheme& scheme,
+               const std::vector<Date>& dates, Date date) {
+    const auto report = app::audit(data_dir, scheme, dates, date);
+    if (!report) {
+        return fail(report.error());
+    }
+    std::println("Accuracy checks for {}", format_date(date));
+    for (const app::Check& check : report->checks) {
+        std::println("  {:<5}{}", app::to_string(check.verdict), check.name);
+        std::println("       {}", check.detail);
+    }
+    std::println("\n{} checks, {} failed, {} to look at", report->checks.size(), report->failed, report->warned);
+    return report->passed() ? 0 : 1;
+}
+
+int show_verify(const std::filesystem::path& data_dir, const std::filesystem::path& export_path) {
+    const auto result = app::verify_against(data_dir, export_path);
+    if (!result) {
+        return fail(result.error());
+    }
+    std::println("Checked the {} snapshot against the {} file dated {}", format_date(result->snapshot_date),
+                 result->source, format_date(result->file_date));
+    if (result->snapshot_date != result->file_date) {
+        std::println("  The dates differ, so only share counts and missing positions were compared.");
+    }
+    for (const app::Mismatch& mismatch : result->mismatches) {
+        std::println("  {:<24}{:<8}{:<38} snapshot {} / file {}", mismatch.account, mismatch.symbol, mismatch.what,
+                     mismatch.in_snapshot, mismatch.in_file);
+    }
+    std::println("{} positions checked, {} differences", result->positions_checked, result->mismatches.size());
+    return result->mismatches.empty() ? 0 : 1;
+}
+
 int show_reconcile(const std::filesystem::path& data_dir, const oop::CategoryScheme& scheme, Date from, Date to) {
     const auto comparison = app::compare(data_dir, scheme, from, to);
     if (!comparison) {
@@ -143,9 +181,10 @@ int show_reconcile(const std::filesystem::path& data_dir, const oop::CategorySch
     std::println("\n  {:<10}{:<22}{:<24}{:<8}{:<44}{:>14}", "", "event", "account", "symbol", "what happened",
                  "change");
     for (const oop::ReviewItem& item : report.items) {
-        const oop::Change& change = comparison->changes.changes[item.change_index];
+        const std::string where =
+            item.parts.size() == 1 ? item.total.account : std::format("{} accounts", item.parts.size());
         std::println("  {:<10}{:<22}{:<24}{:<8}{:<44}{:>14}", item.reviewed ? "reviewed" : "to review",
-                     oop::to_string(item.event), item.account, item.symbol, app::summarize(change),
+                     oop::to_string(item.event), where, item.symbol, app::summarize(item.total),
                      format_signed_money(item.impact));
     }
     for (const oop::Review& review : report.unmatched) {
@@ -199,6 +238,9 @@ int main(int argc, char** argv) {
     if (command == "import" && args.size() == 3) {
         return import_export(data_dir, args[2]);
     }
+    if (command == "verify" && args.size() == 3) {
+        return show_verify(data_dir, args[2]);
+    }
 
     const auto dates = oop::list_snapshots(data_dir);
     if (!dates) {
@@ -215,6 +257,17 @@ int main(int argc, char** argv) {
     const auto scheme = oop::read_categories(data_dir);
     if (!scheme) {
         return fail(scheme.error());
+    }
+
+    if (command == "audit" && args.size() <= 3) {
+        if (args.size() == 3) {
+            const auto date = parse_date(args[2]);
+            return date ? show_audit(data_dir, *scheme, *dates, *date) : fail(date.error());
+        }
+        if (dates->empty()) {
+            return fail("no snapshots found");
+        }
+        return show_audit(data_dir, *scheme, *dates, dates->back());
     }
 
     if (command == "show" && args.size() <= 3) {

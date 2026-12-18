@@ -15,6 +15,10 @@ struct PortfolioApp: App {
                 .onAppear {
                     store.load()
                     NSApplication.shared.activate(ignoringOtherApps: true)
+                    store.autoSyncIfDue()
+                }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    store.autoSyncIfDue()
                 }
         }
         .commands {
@@ -36,9 +40,20 @@ enum Main {
         let screens: [(String, AnyView)] = [
             ("holdings", AnyView(HoldingsScreen(overview: overview, scrolls: false))),
             ("allocation", AnyView(AllocationScreen(overview: overview, scrolls: false))),
+            ("pie", AnyView(AllocationScreen(overview: overview, scrolls: false, startsAsPie: true))),
+            ("accuracy", AnyView(AccuracyScreen(overview: overview, scrolls: false))),
+            ("setup", AnyView(SetupScreen(overview: overview, scrolls: false))),
             ("changes", AnyView(ChangesScreen(overview: overview, scrolls: false))),
         ]
-        for (name, screen) in screens {
+        var all = screens
+        if let history = try? Engine.history(dataDirectory: value(after: "--data") ?? "") {
+            all.append(("overtime", AnyView(OverTimeScreen(history: history, scrolls: false))))
+            all.append(
+                ("overtime-label", AnyView(OverTimeScreen(history: history, scrolls: false, startDimension: "Label"))))
+            all.append(
+                ("overtime-flows", AnyView(OverTimeScreen(history: history, scrolls: false, startDimension: "Flows"))))
+        }
+        for (name, screen) in all {
             let content = VStack(spacing: 0) {
                 SummaryHeader(overview: overview)
                 Divider()
@@ -64,7 +79,8 @@ enum Main {
     static func runHeadless() -> Int32 {
         do {
             let directory = value(after: "--data") ?? NSHomeDirectory() + "/portfolio/data"
-            let overview = try Engine.overview(dataDirectory: directory, date: value(after: "--date") ?? "")
+            let overview = try Engine.overview(
+                dataDirectory: directory, date: value(after: "--date") ?? "", from: value(after: "--from") ?? "")
             if let path = value(after: "--export-pdf") {
                 try Report.write(overview, file: URL(fileURLWithPath: path))
                 print("Wrote \(path)")
@@ -88,6 +104,44 @@ enum Main {
                     consumerKey: arguments[index + 1], path: arguments[index + 2], query: arguments[index + 3]))
             return 0
         }
+        if arguments.contains("--snaptrade-status") {
+            do {
+                guard let saved = SnapTradeCredentials.load() else {
+                    print("No SnapTrade keys in the Keychain.")
+                    return 1
+                }
+                let credentials = try await SnapTrade.withUser(saved)
+                let accounts = try await SnapTrade.accounts(SnapTrade.liveFetch(credentials))
+                print("user registered: \(credentials.hasUser)")
+                print("accounts: \(accounts.count)")
+                for account in accounts {
+                    print("  \(account.title)")
+                }
+                if let directory = value(after: "--snaptrade-csv") {
+                    let overview = try Engine.overview(dataDirectory: directory, date: "")
+                    let names = overview.accounts.map(\.name)
+                    var mapping = SnapTrade.mapping
+                    for account in accounts where mapping[account.id] == nil {
+                        mapping[account.id] = SnapTrade.suggestion(for: account, among: names)
+                    }
+                    let csv = try await SnapTrade.positionsCSV(
+                        SnapTrade.liveFetch(credentials), date: value(after: "--date") ?? "2026-01-01",
+                        mapping: mapping)
+                    try csv.write(
+                        to: URL(fileURLWithPath: value(after: "--out") ?? "/dev/stdout"), atomically: false,
+                        encoding: .utf8)
+                }
+                if arguments.contains("--open-portal") {
+                    let url = try await SnapTrade.connectionPortal(credentials)
+                    NSWorkspace.shared.open(url)
+                    print("Opened the connection portal in the browser.")
+                }
+                return 0
+            } catch {
+                FileHandle.standardError.write(Data("error: \(error.localizedDescription)\n".utf8))
+                return 1
+            }
+        }
         guard let directory = value(after: "--snaptrade-fixture") else { return 2 }
         do {
             let fetch = SnapTrade.fixtureFetch(URL(fileURLWithPath: directory))
@@ -101,7 +155,9 @@ enum Main {
 
     static func main() {
         let arguments = CommandLine.arguments
-        if arguments.contains("--snaptrade-sign") || arguments.contains("--snaptrade-fixture") {
+        if arguments.contains("--snaptrade-sign") || arguments.contains("--snaptrade-fixture")
+            || arguments.contains("--snaptrade-status")
+        {
             let done = DispatchSemaphore(value: 0)
             var status: Int32 = 0
             Task.detached {

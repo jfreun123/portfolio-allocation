@@ -8,6 +8,8 @@ final class Store: ObservableObject {
     @Published var errorMessage: String?
     @Published var notice: String?
     @Published var pdfURL: URL?
+    @Published var history: History?
+    @Published var compareFrom = ""
     @Published var screen: Screen? = .holdings
     @Published var showsConnections = false
     @Published var isSyncing = false
@@ -19,10 +21,12 @@ final class Store: ObservableObject {
         self.dataDirectory = dataDirectory ?? saved ?? NSHomeDirectory() + "/portfolio/data"
     }
 
-    func load(date: String = "") {
+    func load(date: String = "", from: String = "") {
         do {
-            let loaded = try Engine.overview(dataDirectory: dataDirectory, date: date)
+            let loaded = try Engine.overview(dataDirectory: dataDirectory, date: date, from: from)
             overview = loaded
+            compareFrom = from
+            history = try? Engine.history(dataDirectory: dataDirectory)
             errorMessage = nil
             pdfURL = try? Report.write(loaded, to: FileManager.default.temporaryDirectory)
         } catch {
@@ -33,7 +37,12 @@ final class Store: ObservableObject {
     }
 
     func reload() {
-        load(date: overview?.date ?? "")
+        load(date: overview?.date ?? "", from: compareFrom)
+    }
+
+    func compare(from: String) {
+        guard let overview else { return }
+        load(date: overview.date, from: from == overview.defaultFrom ? "" : from)
     }
 
     func chooseDataDirectory() {
@@ -74,6 +83,7 @@ final class Store: ObservableObject {
             }
             notice = lines.joined(separator: "\n")
             load(date: result.date)
+            copyToExtraBackup()
             if overview?.diff != nil {
                 screen = .changes
             }
@@ -82,7 +92,87 @@ final class Store: ObservableObject {
         }
     }
 
-    func sync() {
+    private static let autoSyncKey = "autoSync"
+    private static let lastAutoSyncKey = "lastAutoSyncDate"
+
+    private static func today() -> String {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        return formatter.string(from: Date())
+    }
+
+    func autoSyncIfDue() {
+        let defaults = UserDefaults.standard
+        let isEnabled = defaults.object(forKey: Store.autoSyncKey) as? Bool ?? true
+        let today = Store.today()
+        guard isEnabled, !isSyncing, SnapTradeCredentials.load() != nil, !SnapTrade.mapping.isEmpty,
+            defaults.string(forKey: Store.lastAutoSyncKey) != today
+        else { return }
+        defaults.set(today, forKey: Store.lastAutoSyncKey)
+        sync(isAutomatic: true)
+    }
+
+    static let backupKey = "backupDirectory"
+
+    var backupDirectory: String {
+        UserDefaults.standard.string(forKey: Store.backupKey) ?? ""
+    }
+
+    func setCategory(symbol: String, category: String) {
+        do {
+            try Engine.setCategory(dataDirectory: dataDirectory, symbol: symbol, category: category)
+            reload()
+        } catch {
+            notice = "Could not change the label: \(error.localizedDescription)"
+        }
+    }
+
+    func setTaxType(account: String, taxType: String) {
+        do {
+            try Engine.setTaxType(dataDirectory: dataDirectory, account: account, taxType: taxType)
+            reload()
+        } catch {
+            notice = "Could not change the tax type: \(error.localizedDescription)"
+        }
+    }
+
+    func chooseBackupDirectory() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "Back Up Here"
+        panel.message = "Choose a folder for a second copy of every backup, such as one in iCloud Drive."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        UserDefaults.standard.set(url.path, forKey: Store.backupKey)
+        backUpNow()
+    }
+
+    func stopExtraBackups() {
+        UserDefaults.standard.removeObject(forKey: Store.backupKey)
+        objectWillChange.send()
+    }
+
+    func backUpNow() {
+        do {
+            let path = try Engine.backup(dataDirectory: dataDirectory, destination: backupDirectory)
+            notice = "Backed up to \(path)"
+        } catch {
+            notice = "Backup failed: \(error.localizedDescription)"
+        }
+    }
+
+    private func copyToExtraBackup() {
+        guard !backupDirectory.isEmpty else { return }
+        do {
+            _ = try Engine.backup(dataDirectory: dataDirectory, destination: backupDirectory)
+        } catch {
+            notice = (notice.map { $0 + "\n" } ?? "") + "The extra backup failed: \(error.localizedDescription)"
+        }
+    }
+
+    func sync(isAutomatic: Bool = false) {
         guard let credentials = SnapTradeCredentials.load() else {
             showsConnections = true
             return
@@ -95,20 +185,22 @@ final class Store: ObservableObject {
                 let accounts = try await SnapTrade.accounts(fetch)
                 if accounts.contains(where: { (mapping[$0.id] ?? "").isEmpty }) {
                     isSyncing = false
-                    showsConnections = true
+                    if isAutomatic {
+                        notice = "Automatic sync skipped: SnapTrade reports an account that is not matched yet. "
+                            + "Open Connections to match it."
+                    } else {
+                        showsConnections = true
+                    }
                     return
                 }
-                let formatter = DateFormatter()
-                formatter.dateFormat = "yyyy-MM-dd"
-                formatter.locale = Locale(identifier: "en_US_POSIX")
-                let date = formatter.string(from: Date())
+                let date = Store.today()
                 let csv = try await SnapTrade.positionsCSV(fetch, date: date, mapping: mapping)
                 let file = FileManager.default.temporaryDirectory.appendingPathComponent("snaptrade-\(date).csv")
                 try csv.write(to: file, atomically: true, encoding: .utf8)
                 importFile(file)
                 try? FileManager.default.removeItem(at: file)
             } catch {
-                notice = "Sync failed: \(error.localizedDescription)"
+                notice = (isAutomatic ? "Automatic sync failed: " : "Sync failed: ") + error.localizedDescription
             }
             isSyncing = false
         }
@@ -118,8 +210,7 @@ final class Store: ObservableObject {
         guard let date = overview?.date else { return }
         do {
             try Engine.review(
-                dataDirectory: dataDirectory, date: date, account: item.account, symbol: item.symbol, event: event,
-                note: note)
+                dataDirectory: dataDirectory, date: date, account: "", symbol: item.symbol, event: event, note: note)
             reload()
         } catch {
             notice = "Could not save the review: \(error.localizedDescription)"
@@ -131,8 +222,8 @@ final class Store: ObservableObject {
         do {
             for item in items where !item.reviewed && item.event == event {
                 try Engine.review(
-                    dataDirectory: dataDirectory, date: date, account: item.account, symbol: item.symbol,
-                    event: event, note: item.note)
+                    dataDirectory: dataDirectory, date: date, account: "", symbol: item.symbol, event: event,
+                    note: item.note)
             }
         } catch {
             notice = "Could not save the review: \(error.localizedDescription)"

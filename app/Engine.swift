@@ -34,6 +34,13 @@ struct Account: Decodable, Identifiable {
     var id: String { name }
 }
 
+struct AllocationShift: Decodable, Identifiable {
+    let label: String
+    let oldValue: Int
+    let newValue: Int
+    var id: String { label }
+}
+
 struct Diff: Decodable {
     let from: String
     let to: String
@@ -45,6 +52,18 @@ struct Diff: Decodable {
     let price: Int
     let cash: Int
     let other: Int
+    let allocation: [AllocationShift]
+}
+
+struct ReviewPart: Decodable, Identifiable {
+    let account: String
+    let oldShares: String
+    let newShares: String
+    let sharesChange: String
+    let oldValue: Int
+    let newValue: Int
+    let impact: Int
+    var id: String { account }
 }
 
 struct ReviewItem: Decodable, Identifiable {
@@ -54,6 +73,8 @@ struct ReviewItem: Decodable, Identifiable {
     let suggested: String
     let reviewed: Bool
     let note: String
+    let name: String
+    let category: String
     let summary: String
     let priceDetail: String
     let oldShares: String
@@ -67,7 +88,8 @@ struct ReviewItem: Decodable, Identifiable {
     let oldValue: Int
     let newValue: Int
     let impact: Int
-    var id: String { "\(account)|\(symbol)" }
+    let parts: [ReviewPart]
+    var id: String { symbol }
 }
 
 struct UnmatchedReview: Decodable, Identifiable {
@@ -77,11 +99,66 @@ struct UnmatchedReview: Decodable, Identifiable {
     var id: String { "\(account)|\(symbol)|\(event)" }
 }
 
+struct AuditCheck: Decodable, Identifiable {
+    let name: String
+    let verdict: String
+    let detail: String
+    var id: String { name }
+}
+
+struct Audit: Decodable {
+    let passed: Bool
+    let failed: Int
+    let warned: Int
+    let checks: [AuditCheck]
+}
+
+struct Mismatch: Decodable, Identifiable {
+    let account: String
+    let symbol: String
+    let what: String
+    let inSnapshot: String
+    let inFile: String
+    var id: String { "\(account)|\(symbol)|\(what)" }
+}
+
+struct Verification: Decodable {
+    let source: String
+    let fileDate: String
+    let snapshotDate: String
+    let positionsChecked: Int
+    let mismatches: [Mismatch]
+}
+
+struct HistorySeries: Decodable, Identifiable {
+    let label: String
+    let values: [Int]
+    var id: String { label }
+}
+
+struct HistoryDimension: Decodable, Identifiable {
+    let name: String
+    let series: [HistorySeries]
+    var id: String { name }
+}
+
+struct History: Decodable {
+    let dates: [String]
+    let total: [Int]
+    let contributed: [Int]
+    let earned: [Int]
+    let unclassified: [Int]
+    let periodReturn: [Int]
+    let cumulativeReturn: [Int]
+    let dimensions: [HistoryDimension]
+}
+
 struct Reconcile: Decodable {
     let reconciled: Bool
     let openItems: Int
     let outstanding: Int
     let totalItems: Int
+    let reviewable: Bool
     let items: [ReviewItem]
     let unmatched: [UnmatchedReview]
 }
@@ -97,8 +174,10 @@ struct Overview: Decodable {
     let byAssetClass: [Slice]
     let byAccount: [Slice]
     let byTaxType: [Slice]
+    let defaultFrom: String
     let diff: Diff?
     let reconcile: Reconcile?
+    let audit: Audit
 }
 
 struct ImportResult: Decodable {
@@ -137,12 +216,47 @@ enum Engine {
         return try decoder.decode(T.self, from: data)
     }
 
-    static func overview(dataDirectory: String, date: String) throws -> Overview {
-        try decode(pf_overview(dataDirectory, date))
+    static func overview(dataDirectory: String, date: String, from: String = "") throws -> Overview {
+        try decode(pf_overview(dataDirectory, date, from))
+    }
+
+    static func history(dataDirectory: String) throws -> History {
+        try decode(pf_history(dataDirectory))
+    }
+
+    private struct BackupResult: Decodable {
+        let path: String
+    }
+
+    static func setCategory(dataDirectory: String, symbol: String, category: String) throws {
+        let _: Empty = try decode(pf_set_category(dataDirectory, symbol, category))
+    }
+
+    static func setTaxType(dataDirectory: String, account: String, taxType: String) throws {
+        let _: Empty = try decode(pf_set_tax_type(dataDirectory, account, taxType))
+    }
+
+    static func backup(dataDirectory: String, destination: String) throws -> String {
+        let result: BackupResult = try decode(pf_backup(dataDirectory, destination))
+        return result.path
+    }
+
+    static func verify(dataDirectory: String, path: String) throws -> Verification {
+        try decode(pf_verify(dataDirectory, path))
     }
 
     static func importFile(dataDirectory: String, path: String) throws -> ImportResult {
         try decode(pf_import(dataDirectory, path))
+    }
+
+    private struct Resolved: Decodable {
+        let account: String
+    }
+
+    static func resolveAccount(dataDirectory: String, label: String) -> String? {
+        let resolved: Resolved? = try? decode(pf_resolve_account(dataDirectory, label))
+        guard let name = resolved?.account, !name.isEmpty else { return nil }
+        return name
     }
 
     static func review(

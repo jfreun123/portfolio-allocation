@@ -249,3 +249,21 @@ TEST_CASE("the neutral positions format imports like any broker export") {
         "date,account,symbol,description,shares,price,value,cost_basis\n2026-03-05,Brokerage,AAA,,,,,\n";
     CHECK_FALSE(broker::parse_export(empty_row).has_value());
 }
+
+TEST_CASE("a symbol reported under another name is stored under its own") {
+    const oop::CategoryScheme categories = scheme();
+    const auto exported = broker::parse_export("date,account,symbol,description,shares,price,value,cost_basis\n"
+                                               "2026-03-05,Brokerage,X9ZZ,Alpha Corp,2,100.00,,\n")
+                              .value();
+    const auto securities = oop::load_securities(parse_csv("symbol,category,note,formerly,import_symbol\n"
+                                                           "AAA,U.S. Growth,,,X1|X9ZZ\n")
+                                                     .value())
+                                .value();
+    const auto outcome =
+        oop::import_positions(exported, parse_csv(accounts_csv).value(), securities, categories, nullptr);
+    REQUIRE(outcome.has_value());
+    CHECK(outcome->portfolio.find_account("Brokerage")->find("AAA") != nullptr);
+    CHECK(outcome->portfolio.find_account("Brokerage")->find("X9ZZ") == nullptr);
+    CHECK(oop::find_security(securities, "X1")->symbol == "AAA");
+    CHECK(oop::find_security(securities, "X") == nullptr);
+}

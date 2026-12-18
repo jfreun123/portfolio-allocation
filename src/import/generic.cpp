@@ -33,6 +33,7 @@ std::expected<broker::Export, std::string> parse_positions(std::string_view text
     }
     const std::vector<std::size_t>& c = *columns;
     const auto broker_column = table->column("broker");
+    const auto total_column = table->column("account_total");
     if (table->rows.empty()) {
         return std::unexpected("the positions file lists no positions");
     }
@@ -90,6 +91,14 @@ std::expected<broker::Export, std::string> parse_positions(std::string_view text
         broker::Account& account = account_named(result.accounts, cells[c[1]]);
         if (broker_column && !cells[*broker_column].empty()) {
             account.broker = cells[*broker_column];
+        }
+        if (total_column && !cells[*total_column].empty() && !account.reported_total) {
+            const auto total = parse_money(cells[*total_column]);
+            if (!total) {
+                return std::unexpected(
+                    std::format("positions file line {}: account total {}", row + 2, total.error()));
+            }
+            account.reported_total = *total;
         }
         account.positions.push_back(position);
     }

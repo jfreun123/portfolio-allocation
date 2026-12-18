@@ -28,5 +28,6 @@ std::expected<CsvTable, std::string> parse_csv(std::string_view text);
 std::expected<std::string, std::string> read_text(const std::filesystem::path& path);
 std::string csv_field(std::string_view text);
 std::expected<CsvTable, std::string> read_csv(const std::filesystem::path& path);
+std::expected<void, std::string> write_csv(const std::filesystem::path& path, const CsvTable& table);
 
 }

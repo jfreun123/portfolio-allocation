@@ -1,6 +1,8 @@
 #include "oop/reconcile.hpp"
 
 #include <algorithm>
+#include <cstdint>
+#include <string_view>
 #include <format>
 
 namespace portfolio::oop {
@@ -15,13 +17,76 @@ bool smaller_impact(const ReviewItem& a, const ReviewItem& b) {
     return magnitude(a.impact) < magnitude(b.impact);
 }
 
-ReviewItem* find_item(std::vector<ReviewItem>& items, const Review& review) {
+ReviewItem* find_item(std::vector<ReviewItem>& items, std::string_view symbol) {
     for (ReviewItem& item : items) {
-        if (item.account == review.account && item.symbol == review.symbol) {
+        if (item.symbol == symbol) {
             return &item;
         }
     }
     return nullptr;
+}
+
+Change combine(const PortfolioDiff& changes, const std::vector<std::size_t>& parts) {
+    Change total;
+    std::int64_t old_units = 0;
+    std::int64_t new_units = 0;
+    bool has_old_shares = false;
+    bool has_new_shares = false;
+    bool has_value_only = false;
+
+    for (std::size_t index : parts) {
+        const Change& part = changes.changes[index];
+        total.symbol = part.symbol;
+        if (!part.old_symbol.empty()) {
+            total.old_symbol = part.old_symbol;
+        }
+        total.old_value += part.old_value;
+        total.new_value += part.new_value;
+        total.market_effect += part.market_effect;
+        total.activity_effect += part.activity_effect;
+        total.unattributed_effect += part.unattributed_effect;
+        if (part.old_shares) {
+            old_units += part.old_shares->ten_thousandths;
+            has_old_shares = true;
+        }
+        if (part.new_shares) {
+            new_units += part.new_shares->ten_thousandths;
+            has_new_shares = true;
+        }
+        if (!part.old_shares && !part.new_shares) {
+            has_value_only = true;
+        }
+        if (part.old_price && !total.old_price) {
+            total.old_price = part.old_price;
+        }
+        if (part.new_price && !total.new_price) {
+            total.new_price = part.new_price;
+        }
+    }
+    if (parts.size() == 1) {
+        total.account = changes.changes[parts.front()].account;
+    }
+
+    if (has_value_only) {
+        total.kind = ChangeKind::ValueChanged;
+        total.old_price.reset();
+        total.new_price.reset();
+        return total;
+    }
+    if (has_old_shares) {
+        total.old_shares = Quantity{old_units};
+    }
+    if (has_new_shares) {
+        total.new_shares = Quantity{new_units};
+    }
+    if (!has_old_shares) {
+        total.kind = ChangeKind::Added;
+    } else if (!has_new_shares) {
+        total.kind = ChangeKind::Removed;
+    } else {
+        total.kind = old_units == new_units ? ChangeKind::PriceChanged : ChangeKind::SharesChanged;
+    }
+    return total;
 }
 
 }
@@ -29,19 +94,24 @@ ReviewItem* find_item(std::vector<ReviewItem>& items, const Review& review) {
 ReconcileReport reconcile(const PortfolioDiff& changes, const std::vector<Review>& reviews) {
     ReconcileReport report;
     for (std::size_t i = 0; i < changes.changes.size(); ++i) {
-        const Change& change = changes.changes[i];
-        ReviewItem item;
-        item.change_index = i;
-        item.account = change.account;
-        item.symbol = change.symbol;
-        item.suggested = classify(change);
+        const std::string& symbol = changes.changes[i].symbol;
+        ReviewItem* item = find_item(report.items, symbol);
+        if (item == nullptr) {
+            report.items.push_back(ReviewItem{});
+            item = &report.items.back();
+            item->symbol = symbol;
+        }
+        item->parts.push_back(i);
+    }
+    for (ReviewItem& item : report.items) {
+        item.total = combine(changes, item.parts);
+        item.suggested = classify(item.total);
         item.event = item.suggested;
-        item.impact = change.new_value - change.old_value;
-        report.items.push_back(item);
+        item.impact = item.total.new_value - item.total.old_value;
     }
 
     for (const Review& review : reviews) {
-        ReviewItem* item = find_item(report.items, review);
+        ReviewItem* item = find_item(report.items, review.symbol);
         if (item == nullptr) {
             report.unmatched.push_back(review);
             continue;

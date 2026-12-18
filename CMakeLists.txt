@@ -7,6 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_library(portfolio_core
+    src/app/audit.cpp
     src/app/service.cpp
     src/capi/json.cpp
     src/capi/portfolio_c.cpp
@@ -52,6 +53,7 @@ FetchContent_MakeAvailable(Catch2)
 
 enable_testing()
 add_executable(portfolio_tests
+    tests/test_audit.cpp
     tests/test_capi.cpp
     tests/test_core.cpp
     tests/test_dod.cpp

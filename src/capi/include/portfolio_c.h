@@ -4,6 +4,9 @@
  * Every function returns a JSON document in a string the caller must hand
  * back to pf_free. The document always has "ok"; when it is false, "error"
  * says why. Money is integer cents throughout.
+ *
+ * pf_overview compares the snapshot with the one before it unless
+ * compare_from names an earlier date; reviews apply only to the default pair.
  */
 #ifndef PORTFOLIO_C_H
 #define PORTFOLIO_C_H
@@ -12,10 +15,16 @@
 extern "C" {
 #endif
 
-char* pf_overview(const char* data_dir, const char* date);
+char* pf_overview(const char* data_dir, const char* date, const char* compare_from);
+char* pf_history(const char* data_dir);
 char* pf_import(const char* data_dir, const char* export_path);
 char* pf_review(const char* data_dir, const char* date, const char* account, const char* symbol, const char* event,
                 const char* note);
+char* pf_verify(const char* data_dir, const char* export_path);
+char* pf_resolve_account(const char* data_dir, const char* label);
+char* pf_set_category(const char* data_dir, const char* symbol, const char* category);
+char* pf_set_tax_type(const char* data_dir, const char* account, const char* tax_type);
+char* pf_backup(const char* data_dir, const char* destination);
 void pf_free(char* text);
 
 #ifdef __cplusplus

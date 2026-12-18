@@ -306,3 +306,46 @@ TEST_CASE("a renamed ticker is followed instead of sold and rebought") {
     REQUIRE(renamed_only.changes.size() == 1);
     CHECK(renamed_only.market_total == Money{0});
 }
+
+TEST_CASE("a security held in several accounts is reviewed once, as a total") {
+    const std::string header = "account,symbol,name,category,shares,price,value,note\n";
+    const oop::Portfolio before = load(header + "Brokerage,AAA,,U.S. Growth,10,100.00,,\n"
+                                                "Plan,AAA,,U.S. Growth,20,100.00,,\n"
+                                                "Brokerage,CASH,,Cash & Substitutes,,,500.00,\n"
+                                                "Plan,CASH,,Cash & Substitutes,,,100.00,\n",
+                                       "2026-01-01")
+                                      .value();
+    const oop::Portfolio after = load(header + "Brokerage,AAA,,U.S. Growth,10.1,110.00,,\n"
+                                               "Plan,AAA,,U.S. Growth,20.2,110.00,,\n"
+                                               "Brokerage,CASH,,Cash & Substitutes,,,450.00,\n"
+                                               "Plan,CASH,,Cash & Substitutes,,,100.00,\n"
+                                               "Plan,BBB,,U.S. Growth,5,10.00,,\n",
+                                      "2026-02-01")
+                                     .value();
+    const oop::PortfolioDiff changes = oop::diff(before, after);
+    CHECK(changes.changes.size() == 4);
+
+    const oop::ReconcileReport report = oop::reconcile(changes, {oop::Review{"", "AAA", oop::Event::Bought, ""}});
+    REQUIRE(report.items.size() == 3);
+    CHECK(report.items[0].symbol == "CASH");
+    CHECK(report.items[0].parts.size() == 1);
+    CHECK(report.items[0].total.account == "Brokerage");
+    CHECK(report.items[1].symbol == "BBB");
+    CHECK(report.items[1].suggested == oop::Event::Bought);
+
+    const oop::ReviewItem& aaa = report.items[2];
+    CHECK(aaa.symbol == "AAA");
+    CHECK(aaa.parts.size() == 2);
+    CHECK(aaa.total.account.empty());
+    CHECK(aaa.total.old_shares.value() == Quantity{300000});
+    CHECK(aaa.total.new_shares.value() == Quantity{303000});
+    CHECK(aaa.total.old_value == Money{300000});
+    CHECK(aaa.total.new_value == Money{333300});
+    CHECK(aaa.impact == Money{33300});
+    CHECK(aaa.total.market_effect == Money{30000});
+    CHECK(aaa.total.activity_effect == Money{3300});
+    CHECK(aaa.suggested == oop::Event::ReinvestedDividend);
+    CHECK(aaa.event == oop::Event::Bought);
+    CHECK(aaa.reviewed);
+    CHECK(report.open_items == 2);
+}

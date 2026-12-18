@@ -5,6 +5,9 @@ enum Screen: String, CaseIterable, Identifiable {
     case holdings
     case allocation
     case changes
+    case overTime
+    case accuracy
+    case setup
 
     var id: String { rawValue }
 
@@ -13,6 +16,9 @@ enum Screen: String, CaseIterable, Identifiable {
         case .holdings: return "Holdings"
         case .allocation: return "Allocation"
         case .changes: return "Changes"
+        case .overTime: return "Over time"
+        case .accuracy: return "Accuracy"
+        case .setup: return "Labels & accounts"
         }
     }
 
@@ -21,6 +27,9 @@ enum Screen: String, CaseIterable, Identifiable {
         case .holdings: return "list.bullet.rectangle"
         case .allocation: return "chart.bar.xaxis"
         case .changes: return "arrow.left.arrow.right"
+        case .overTime: return "chart.xyaxis.line"
+        case .accuracy: return "checkmark.shield"
+        case .setup: return "slider.horizontal.3"
         }
     }
 }
@@ -41,7 +50,7 @@ struct ContentView: View {
             List(Screen.allCases, selection: $store.screen) { item in
                 Label(item.title, systemImage: item.icon).tag(item)
             }
-            .navigationSplitViewColumnWidth(170)
+            .navigationSplitViewColumnWidth(200)
         } detail: {
             VStack(spacing: 0) {
                 if let notice = store.notice {
@@ -60,6 +69,14 @@ struct ContentView: View {
                     case .holdings: HoldingsScreen(overview: overview)
                     case .allocation: AllocationScreen(overview: overview)
                     case .changes: ChangesScreen(overview: overview)
+                    case .overTime:
+                        if let history = store.history {
+                            OverTimeScreen(history: history)
+                        } else {
+                            Text("No history could be loaded.").foregroundStyle(.secondary).padding(20)
+                        }
+                    case .accuracy: AccuracyScreen(overview: overview)
+                    case .setup: SetupScreen(overview: overview)
                     }
                 } else {
                     VStack(spacing: 12) {

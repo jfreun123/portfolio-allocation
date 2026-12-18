@@ -166,9 +166,28 @@ std::expected<Portfolio, std::string> read_snapshot(const std::filesystem::path&
     if (!accounts) {
         return std::unexpected(accounts.error());
     }
-    const auto holdings = read_csv(data_dir / "snapshots" / (format_date(as_of) + ".csv"));
+    auto holdings = read_csv(data_dir / "snapshots" / (format_date(as_of) + ".csv"));
     if (!holdings) {
         return std::unexpected(holdings.error());
+    }
+    const std::filesystem::path securities_path = data_dir / "securities.csv";
+    if (std::filesystem::exists(securities_path)) {
+        const auto securities = read_csv(securities_path);
+        if (!securities) {
+            return std::unexpected(securities.error());
+        }
+        const auto known = securities->columns({"symbol", "category"});
+        const auto stored = holdings->columns({"symbol", "category"});
+        if (known && stored) {
+            for (std::vector<std::string>& cells : holdings->rows) {
+                for (const std::vector<std::string>& security : securities->rows) {
+                    const std::string& label = security[(*known)[1]];
+                    if (security[(*known)[0]] == cells[(*stored)[0]] && scheme.find(label) != nullptr) {
+                        cells[(*stored)[1]] = label;
+                    }
+                }
+            }
+        }
     }
     return load_portfolio(*accounts, *holdings, scheme, as_of);
 }

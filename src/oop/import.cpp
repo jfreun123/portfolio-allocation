@@ -11,15 +11,6 @@ namespace portfolio::oop {
 
 namespace {
 
-const SecurityInfo* find_security(const std::vector<SecurityInfo>& securities, std::string_view symbol) {
-    for (const SecurityInfo& security : securities) {
-        if (security.symbol == symbol) {
-            return &security;
-        }
-    }
-    return nullptr;
-}
-
 bool contains(const std::vector<std::string>& values, std::string_view value) {
     for (const std::string& candidate : values) {
         if (candidate == value) {
@@ -44,6 +35,7 @@ std::expected<std::vector<SecurityInfo>, std::string> load_securities(const CsvT
     }
     const std::vector<std::size_t>& c = *columns;
     const auto formerly_column = table.column("formerly");
+    const auto import_column = table.column("import_symbol");
 
     std::vector<SecurityInfo> securities;
     for (std::size_t row = 0; row < table.rows.size(); ++row) {
@@ -52,7 +44,8 @@ std::expected<std::vector<SecurityInfo>, std::string> load_securities(const CsvT
             return std::unexpected(std::format("securities line {}: duplicate symbol '{}'", row + 2, cells[c[0]]));
         }
         const std::string formerly = formerly_column ? cells[*formerly_column] : "";
-        securities.push_back(SecurityInfo{cells[c[0]], cells[c[1]], cells[c[2]], formerly});
+        const std::string import_symbol = import_column ? cells[*import_column] : "";
+        securities.push_back(SecurityInfo{cells[c[0]], cells[c[1]], cells[c[2]], formerly, import_symbol});
     }
     return securities;
 }
@@ -88,14 +81,15 @@ std::expected<ImportOutcome, std::string> import_positions(const broker::Export&
         }
         imported_accounts.push_back(account_name);
         for (const broker::Position& position : source.positions) {
-            const std::string symbol = position.is_cash ? "CASH" : position.symbol;
-            const SecurityInfo* security = find_security(securities, symbol);
+            const std::string reported = position.is_cash ? "CASH" : position.symbol;
+            const SecurityInfo* security = find_security(securities, reported);
             if (security == nullptr) {
-                if (!contains(missing, symbol)) {
-                    missing.push_back(symbol);
+                if (!contains(missing, reported)) {
+                    missing.push_back(reported);
                 }
                 continue;
             }
+            const std::string& symbol = security->symbol;
             if (scheme.find(security->category) == nullptr) {
                 return std::unexpected(
                     std::format("securities.csv gives {} the unknown category '{}'", symbol, security->category));
@@ -123,12 +117,19 @@ std::expected<ImportOutcome, std::string> import_positions(const broker::Export&
             account->add(std::move(holding));
         }
 
-        const std::int64_t tolerance = source.positions.size();
-        if (missing.empty() && source.reported_total &&
-            differs_by_more_than(account->value(), *source.reported_total, tolerance)) {
-            outcome.warnings.push_back(std::format("{}: positions add up to {}, {} reports {}", account_name,
-                                                   format_money(account->value()), exported.source,
-                                                   format_money(*source.reported_total)));
+        if (missing.empty() && source.reported_total) {
+            const Money value = account->value();
+            const Money gap = value < *source.reported_total ? *source.reported_total - value
+                                                             : value - *source.reported_total;
+            std::int64_t allowed = source.positions.size();
+            if (value.cents / 20'000 > allowed) {
+                allowed = value.cents / 20'000;
+            }
+            if (gap.cents > allowed) {
+                outcome.warnings.push_back(std::format("{}: positions add up to {}, {} reports {}", account_name,
+                                                       format_money(value), exported.source,
+                                                       format_money(*source.reported_total)));
+            }
         }
     }
 
@@ -166,6 +167,35 @@ std::vector<Rename> renames_from(const std::vector<SecurityInfo>& securities) {
     return renames;
 }
 
+bool lists(const std::string& separated, std::string_view wanted) {
+    std::size_t start = 0;
+    while (start <= separated.size()) {
+        std::size_t end = separated.find('|', start);
+        if (end == std::string::npos) {
+            end = separated.size();
+        }
+        if (end > start && separated.compare(start, end - start, wanted) == 0) {
+            return true;
+        }
+        start = end + 1;
+    }
+    return false;
+}
+
+const SecurityInfo* find_security(const std::vector<SecurityInfo>& securities, std::string_view symbol) {
+    for (const SecurityInfo& security : securities) {
+        if (security.symbol == symbol) {
+            return &security;
+        }
+    }
+    for (const SecurityInfo& security : securities) {
+        if (lists(security.import_symbol, symbol)) {
+            return &security;
+        }
+    }
+    return nullptr;
+}
+
 std::string resolve_account(const CsvTable& accounts, const std::string& label) {
     const auto name_column = accounts.column("account");
     const auto alias_column = accounts.column("import_name");
@@ -173,17 +203,8 @@ std::string resolve_account(const CsvTable& accounts, const std::string& label) 
         return label;
     }
     for (const std::vector<std::string>& cells : accounts.rows) {
-        const std::string& aliases = cells[*alias_column];
-        std::size_t start = 0;
-        while (start <= aliases.size()) {
-            std::size_t end = aliases.find('|', start);
-            if (end == std::string::npos) {
-                end = aliases.size();
-            }
-            if (end > start && aliases.compare(start, end - start, label) == 0) {
-                return cells[*name_column];
-            }
-            start = end + 1;
+        if (lists(cells[*alias_column], label)) {
+            return cells[*name_column];
         }
     }
     return label;

@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 struct MaybeScroll<Content: View>: View {
@@ -26,7 +27,10 @@ struct SummaryHeader: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
-            ReconcileBadge(overview: overview)
+            VStack(alignment: .trailing, spacing: 6) {
+                ReconcileBadge(overview: overview)
+                AccuracyBadge(audit: overview.audit)
+            }
         }
         .padding(20)
     }
@@ -34,26 +38,31 @@ struct SummaryHeader: View {
 
 struct HoldingRow: View {
     let symbol: String
+    let category: String
     let name: String
     let shares: String
     let price: String
     let value: String
     let share: String
     let gain: String
+    var gainCents = 0
     var isHeading = false
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(symbol).frame(width: 64, alignment: .leading).fontWeight(isHeading ? .regular : .medium)
-            Text(name).frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
-            Text(shares).frame(width: 92, alignment: .trailing)
-            Text(price).frame(width: 84, alignment: .trailing)
-            Text(value).frame(width: 104, alignment: .trailing)
-            Text(share).frame(width: 52, alignment: .trailing)
-            Text(gain).frame(width: 100, alignment: .trailing)
+        HStack(spacing: 16) {
+            Text(symbol).frame(width: 90, alignment: .leading).fontWeight(isHeading ? .regular : .semibold)
+            Text(category).frame(minWidth: 220, maxWidth: .infinity, alignment: .leading).lineLimit(1)
+            Text(name).frame(minWidth: 160, maxWidth: .infinity, alignment: .leading).lineLimit(1)
+                .foregroundStyle(.secondary)
+            Text(shares).frame(width: 130, alignment: .trailing)
+            Text(price).frame(width: 120, alignment: .trailing)
+            Text(value).frame(width: 150, alignment: .trailing).fontWeight(isHeading ? .regular : .medium)
+            Text(share).frame(width: 70, alignment: .trailing)
+            Text(gain).frame(width: 140, alignment: .trailing)
+                .foregroundStyle(isHeading ? Color.secondary : Palette.tone(gainCents))
         }
         .monospacedDigit()
-        .font(isHeading ? .caption : .body)
+        .font(isHeading ? .callout : .title3)
         .foregroundStyle(isHeading ? .secondary : .primary)
     }
 }
@@ -64,36 +73,39 @@ struct HoldingsScreen: View {
 
     var body: some View {
         MaybeScroll(enabled: scrolls) {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 32) {
                 ForEach(overview.accounts) { account in
-                    VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 10) {
                         HStack(alignment: .firstTextBaseline) {
-                            Text(account.name).font(.title3).fontWeight(.semibold)
+                            Text(account.name).font(.title).fontWeight(.semibold)
                             Text("\(account.broker) · \(Format.taxType(account.taxType))")
+                                .font(.title3)
                                 .foregroundStyle(.secondary)
                             Spacer()
-                            Text(Format.money(account.value)).font(.title3).monospacedDigit()
+                            Text(Format.money(account.value)).font(.title).monospacedDigit()
                             Text(Format.percent(account.value, of: overview.total))
+                                .font(.title3)
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
                         HoldingRow(
-                            symbol: "Symbol", name: "Category", shares: "Shares", price: "Price", value: "Value",
-                            share: "Share", gain: "Gain", isHeading: true)
+                            symbol: "Symbol", category: "Label", name: "Name", shares: "Shares", price: "Price",
+                            value: "Value", share: "Share", gain: "Gain", isHeading: true)
                         Divider()
                         ForEach(account.holdings) { holding in
                             HoldingRow(
-                                symbol: holding.symbol, name: holding.category, shares: holding.shares,
-                                price: holding.price, value: Format.money(holding.value),
+                                symbol: holding.symbol, category: holding.category, name: holding.name,
+                                shares: holding.shares, price: holding.price, value: Format.money(holding.value),
                                 share: Format.percent(holding.value, of: overview.total),
-                                gain: holding.gain.map(Format.signed) ?? ""
+                                gain: holding.gain.map(Format.signed) ?? "", gainCents: holding.gain ?? 0
                             )
+                            .padding(.vertical, 2)
                             .help(holding.note.isEmpty ? holding.name : "\(holding.name)\n\(holding.note)")
                         }
                     }
                 }
             }
-            .padding(20)
+            .padding(24)
         }
     }
 }
@@ -123,37 +135,114 @@ struct SliceTable: View {
     }
 }
 
+struct AllocationPie: View {
+    let slices: [Slice]
+    let order: [String]
+    let total: Int
+    @Environment(\.colorScheme) private var colorScheme
+
+    private func color(_ label: String) -> Color {
+        Palette.categorical(order.firstIndex(of: label) ?? order.count, colorScheme)
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 48) {
+            Chart(slices) { slice in
+                SectorMark(
+                    angle: .value("Value", Double(slice.value) / 100),
+                    innerRadius: .ratio(0.58),
+                    angularInset: 1.5
+                )
+                .cornerRadius(4)
+                .foregroundStyle(color(slice.label))
+            }
+            .chartLegend(.hidden)
+            .chartBackground { _ in
+                VStack(spacing: 2) {
+                    Text(Format.money(total)).font(.title2).fontWeight(.semibold).monospacedDigit()
+                    Text("\(slices.count) labels").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .frame(width: 380, height: 380)
+
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(slices) { slice in
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(color(slice.label))
+                            .frame(width: 14, height: 14)
+                        Text(slice.label).frame(minWidth: 280, alignment: .leading)
+                        Text(Format.percent(slice.value, of: total))
+                            .fontWeight(.semibold)
+                            .frame(width: 64, alignment: .trailing)
+                        Text(Format.money(slice.value))
+                            .foregroundStyle(.secondary)
+                            .frame(width: 120, alignment: .trailing)
+                    }
+                    .help("\(slice.label): \(Format.money(slice.value))")
+                }
+            }
+            .font(.title3)
+            .monospacedDigit()
+            Spacer(minLength: 0)
+        }
+    }
+}
+
 struct AllocationScreen: View {
     let overview: Overview
     var scrolls = true
+    var startsAsPie = false
+    @AppStorage("allocationAsPie") private var savedAsPie = false
     @Environment(\.colorScheme) private var colorScheme
 
     private var ranked: [Slice] {
-        overview.byCategory.sorted { $0.value > $1.value }
+        overview.byCategory.filter { $0.value != 0 }.sorted { $0.value > $1.value }
+    }
+
+    private var showsPie: Bool {
+        scrolls ? savedAsPie : startsAsPie
     }
 
     var body: some View {
         MaybeScroll(enabled: scrolls) {
             VStack(alignment: .leading, spacing: 28) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("Allocation by category").font(.headline)
-                    let largest = max(ranked.first?.value ?? 1, 1)
-                    ForEach(ranked) { slice in
-                        HStack(spacing: 12) {
-                            Text(slice.label).frame(width: 250, alignment: .leading).lineLimit(1)
-                            GeometryReader { geometry in
-                                RoundedRectangle(cornerRadius: 4)
-                                    .fill(Palette.series(colorScheme))
-                                    .frame(
-                                        width: max(geometry.size.width * CGFloat(slice.value) / CGFloat(largest), 2))
-                            }
-                            .frame(height: 14)
-                            Text(Format.percent(slice.value, of: overview.total))
-                                .frame(width: 52, alignment: .trailing)
-                            Text(Format.money(slice.value)).frame(width: 104, alignment: .trailing)
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack {
+                        Text("Allocation by label").font(.headline)
+                        Spacer()
+                        Picker("View", selection: $savedAsPie) {
+                            Text("Bars").tag(false)
+                            Text("Pie").tag(true)
                         }
-                        .monospacedDigit()
-                        .help("\(slice.label): \(Format.money(slice.value))")
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    if showsPie {
+                        AllocationPie(
+                            slices: ranked, order: overview.byCategory.map(\.label), total: overview.total)
+                    } else {
+                        let largest = max(ranked.first?.value ?? 1, 1)
+                        ForEach(ranked) { slice in
+                            HStack(spacing: 12) {
+                                Text(slice.label).frame(width: 290, alignment: .leading).lineLimit(1)
+                                GeometryReader { geometry in
+                                    RoundedRectangle(cornerRadius: 4)
+                                        .fill(Palette.series(colorScheme))
+                                        .frame(
+                                            width: max(
+                                                geometry.size.width * CGFloat(slice.value) / CGFloat(largest), 2))
+                                }
+                                .frame(height: 16)
+                                Text(Format.percent(slice.value, of: overview.total))
+                                    .frame(width: 64, alignment: .trailing)
+                                Text(Format.money(slice.value)).frame(width: 124, alignment: .trailing)
+                            }
+                            .font(.title3)
+                            .monospacedDigit()
+                            .help("\(slice.label): \(Format.money(slice.value))")
+                        }
                     }
                 }
                 HStack(alignment: .top, spacing: 40) {
@@ -187,6 +276,7 @@ struct StatTile: View {
 
 struct ReviewRow: View {
     let item: ReviewItem
+    var readOnly = false
     @EnvironmentObject private var store: Store
     @State private var isNoting = false
 
@@ -195,17 +285,22 @@ struct ReviewRow: View {
             Image(systemName: item.reviewed ? "checkmark.circle.fill" : "circle")
                 .foregroundStyle(item.reviewed ? Palette.good : Color.secondary)
                 .frame(width: 18)
-            Menu(EventName.title(item.event)) {
-                ForEach(EventName.all, id: \.self) { event in
-                    Button(EventName.title(event)) {
-                        store.review(item, event: event, note: item.note)
+                .opacity(readOnly ? 0 : 1)
+            if readOnly {
+                Text(EventName.title(item.event)).frame(width: 160, alignment: .leading)
+            } else {
+                Menu(EventName.title(item.event)) {
+                    ForEach(EventName.all, id: \.self) { event in
+                        Button(EventName.title(event)) {
+                            store.review(item, event: event, note: item.note)
+                        }
                     }
                 }
+                .menuStyle(.borderlessButton)
+                .fixedSize()
+                .frame(width: 160, alignment: .leading)
+                .help("Change what this was. Choosing an entry also marks it reviewed.")
             }
-            .menuStyle(.borderlessButton)
-            .fixedSize()
-            .frame(width: 160, alignment: .leading)
-            .help("Change what this was. Choosing an entry also marks it reviewed.")
             Text(item.account).frame(width: 150, alignment: .leading).lineLimit(1)
             Text(item.symbol).frame(width: 64, alignment: .leading).fontWeight(.medium)
             VStack(alignment: .leading, spacing: 2) {
@@ -221,17 +316,20 @@ struct ReviewRow: View {
             Text(Format.money(item.oldValue)).frame(width: 100, alignment: .trailing)
             Text(Format.money(item.newValue)).frame(width: 100, alignment: .trailing)
             Text(Format.signed(item.impact)).frame(width: 100, alignment: .trailing).fontWeight(.semibold)
-            Button(item.reviewed ? "Note…" : "Confirm") {
-                if item.reviewed || EventName.wantsNote(item.event) {
-                    isNoting = true
-                } else {
-                    store.review(item, event: item.event, note: item.note)
+                .foregroundStyle(Palette.tone(item.impact))
+            if !readOnly {
+                Button(item.reviewed ? "Note…" : "Confirm") {
+                    if item.reviewed || EventName.wantsNote(item.event) {
+                        isNoting = true
+                    } else {
+                        store.review(item, event: item.event, note: item.note)
+                    }
                 }
+                .frame(width: 84)
             }
-            .frame(width: 84)
         }
         .monospacedDigit()
-        .opacity(item.reviewed ? 0.55 : 1)
+        .opacity(item.reviewed && !readOnly ? 0.55 : 1)
         .sheet(isPresented: $isNoting) {
             NoteSheet(item: item)
         }
@@ -245,12 +343,17 @@ struct ReviewList: View {
     var body: some View {
         let reviewed = reconcile.items.filter(\.reviewed).count
         let openPrices = reconcile.items.filter { !$0.reviewed && $0.event == "price change" }.count
+        let readOnly = !reconcile.reviewable
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("\(reviewed) of \(reconcile.totalItems) reviewed. Smallest first, so the biggest changes come last.")
-                    .foregroundStyle(.secondary)
+                Text(
+                    readOnly
+                        ? "\(reconcile.totalItems) securities changed. Smallest first, so the biggest changes come last."
+                        : "\(reviewed) of \(reconcile.totalItems) reviewed. Smallest first, so the biggest changes come last."
+                )
+                .foregroundStyle(.secondary)
                 Spacer()
-                if openPrices > 0 {
+                if openPrices > 0, !readOnly {
                     Button("Confirm all \(openPrices) price changes") {
                         store.confirmAll(event: "price change")
                     }
@@ -265,13 +368,15 @@ struct ReviewList: View {
                 Text("Value then").frame(width: 100, alignment: .trailing)
                 Text("Value now").frame(width: 100, alignment: .trailing)
                 Text("Change").frame(width: 100, alignment: .trailing)
-                Text("").frame(width: 84)
+                if !readOnly {
+                    Text("").frame(width: 84)
+                }
             }
             .font(.caption)
             .foregroundStyle(.secondary)
             Divider()
             ForEach(reconcile.items) { item in
-                ReviewRow(item: item)
+                ReviewRow(item: item, readOnly: readOnly)
             }
         }
     }
@@ -280,17 +385,45 @@ struct ReviewList: View {
 struct ChangesScreen: View {
     let overview: Overview
     var scrolls = true
-    @State private var showsList = false
+    @State private var wantsList = false
+    @EnvironmentObject private var store: Store
+
+    private var earlierDates: [String] {
+        overview.dates.filter { $0 < overview.date }
+    }
 
     var body: some View {
-        MaybeScroll(enabled: scrolls) {
+        let showsList = wantsList || !(overview.reconcile?.reviewable ?? true)
+        MaybeScroll(enabled: scrolls && showsList) {
             if let diff = overview.diff, let reconcile = overview.reconcile {
                 VStack(alignment: .leading, spacing: 24) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("What happened between \(diff.from) and \(diff.to)").font(.headline)
-                        Text("\(Format.money(diff.oldTotal)) then, \(Format.money(diff.newTotal)) now")
-                            .foregroundStyle(.secondary)
+                    HStack(alignment: .top) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("What happened between \(diff.from) and \(diff.to)").font(.headline)
+                            HStack(spacing: 10) {
+                                Text(Format.money(diff.oldTotal))
+                                Image(systemName: "arrow.right").foregroundStyle(.secondary)
+                                Text(Format.money(diff.newTotal))
+                                Text(Format.signed(diff.newTotal - diff.oldTotal))
+                                    .fontWeight(.semibold)
+                                    .foregroundStyle(Palette.tone(diff.newTotal - diff.oldTotal))
+                            }
+                            .font(.title2)
                             .monospacedDigit()
+                        }
+                        Spacer()
+                        HStack(spacing: 8) {
+                            Text("Compare from")
+                            Picker(
+                                "From",
+                                selection: Binding(get: { diff.from }, set: { store.compare(from: $0) })
+                            ) {
+                                ForEach(earlierDates, id: \.self) { Text(Format.snapshotLabel($0)).tag($0) }
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                            Text("to \(Format.snapshotLabel(diff.to))").foregroundStyle(.secondary)
+                        }
                     }
                     HStack(spacing: 16) {
                         StatTile(title: "Bought", value: Format.signed(diff.bought))
@@ -304,24 +437,33 @@ struct ChangesScreen: View {
                     }
 
                     HStack {
-                        Text("Review each change").font(.headline)
-                        Spacer()
-                        Picker("View", selection: $showsList) {
-                            Text("One at a time").tag(false)
-                            Text("List").tag(true)
+                        Text(reconcile.reviewable ? "Review each change" : "Every change").font(.headline)
+                        if !reconcile.reviewable {
+                            Text("Reviewing is only for consecutive snapshots; this is a wider comparison.")
+                                .foregroundStyle(.secondary)
                         }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
+                        Spacer()
+                        if reconcile.reviewable {
+                            Picker("View", selection: $wantsList) {
+                                Text("One at a time").tag(false)
+                                Text("List").tag(true)
+                            }
+                            .pickerStyle(.segmented)
+                            .labelsHidden()
+                            .fixedSize()
+                        }
                     }
 
                     if showsList {
                         ReviewList(reconcile: reconcile)
+                        AllocationShiftTable(diff: diff)
                     } else {
-                        ReviewDeck(items: reconcile.items.filter { !$0.reviewed }, total: reconcile.totalItems)
+                        ReviewDeck(
+                            items: reconcile.items.filter { !$0.reviewed }, total: reconcile.totalItems,
+                            diff: diff, fromDate: diff.from, toDate: diff.to, scrolls: scrolls)
                     }
 
-                    if !reconcile.unmatched.isEmpty {
+                    if showsList, !reconcile.unmatched.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Reviews that match no change").font(.headline)
                             ForEach(reconcile.unmatched) { entry in
@@ -331,6 +473,7 @@ struct ChangesScreen: View {
                     }
                 }
                 .padding(20)
+                .frame(maxHeight: showsList ? nil : .infinity, alignment: .top)
             } else {
                 Text("This is the first snapshot, so there is nothing to compare it with yet.")
                     .foregroundStyle(.secondary)

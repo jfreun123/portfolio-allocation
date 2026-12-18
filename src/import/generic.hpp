@@ -6,7 +6,9 @@
  *
  * Give shares and price for a position, or value alone for cash and
  * anything known only by its dollar amount; cost_basis is optional, and so
- * is a broker column naming where the account is held. The symbol CASH marks
+ * are a broker column naming where the account is held and an account_total
+ * column giving the whole-account value the source reported, which the
+ * import checks the positions against. The symbol CASH marks
  * cash. Every row carries the same YYYY-MM-DD date.
  *
  * A connector for a new broker, an API client or a hand-kept sheet only has

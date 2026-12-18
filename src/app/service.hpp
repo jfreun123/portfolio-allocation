@@ -4,6 +4,16 @@
  * it has not seen is added to securities.csv under the Uncategorized
  * category; both are reported so the owner can fill them in afterwards.
  *
+ * event_totals splits the change between two snapshots by what happened.
+ * Money put in or taken out is what was bought, sold and moved as cash;
+ * money earned is price movement plus reinvested dividends. Purchases are
+ * valued at the later snapshot's price, so any price drift between the
+ * purchase and that snapshot is counted as put in, not earned.
+ *
+ * backup copies the data files (not earlier backups, reference files or
+ * reports) into a timestamped folder and keeps the newest backups_to_keep.
+ * Every import makes one inside the data directory before changing anything.
+ *
  * The operations a front end needs, shared by the command-line tool and the
  * Mac app: compare two snapshots, import a broker export, record an
  * review.
@@ -12,6 +22,7 @@
 
 #include "core/date.hpp"
 #include "core/money.hpp"
+#include "core/tax_type.hpp"
 #include "oop/category_scheme.hpp"
 #include "oop/diff.hpp"
 #include "oop/reconcile.hpp"
@@ -21,6 +32,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace portfolio::app {
@@ -44,10 +56,36 @@ struct ImportSummary {
     std::filesystem::path written;
 };
 
+struct EventTotals {
+    Money bought;
+    Money sold;
+    Money dividends;
+    Money price;
+    Money cash;
+    Money other;
+
+    Money contributed() const { return bought + sold + cash; }
+    Money earned() const { return price + dividends; }
+};
+
+inline constexpr std::size_t backups_to_keep = 30;
+
+EventTotals event_totals(const Comparison& comparison);
+
+std::expected<std::filesystem::path, std::string> backup(const std::filesystem::path& data_dir,
+                                                         const std::filesystem::path& destination,
+                                                         std::string_view label);
+
+std::expected<void, std::string> set_category(const std::filesystem::path& data_dir, const std::string& symbol,
+                                              const std::string& category);
+std::expected<void, std::string> set_tax_type(const std::filesystem::path& data_dir, const std::string& account,
+                                              TaxType tax_type);
+
 std::optional<Date> previous_snapshot(const std::vector<Date>& dates, Date date);
 
 std::expected<Comparison, std::string> compare(const std::filesystem::path& data_dir,
-                                               const oop::CategoryScheme& scheme, Date from, Date to);
+                                               const oop::CategoryScheme& scheme, Date from, Date to,
+                                               bool with_reviews = true);
 
 std::expected<ImportSummary, std::string> import_file(const std::filesystem::path& data_dir,
                                                       const std::filesystem::path& export_path);

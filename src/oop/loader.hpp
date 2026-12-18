@@ -4,6 +4,10 @@
  * neither a clean shares-and-price position nor a clean value-only holding.
  * The cost_basis column is optional.
  *
+ * When the data directory has a securities.csv, the label it gives a symbol
+ * replaces the one stored in the snapshot, so relabelling a security applies
+ * to every snapshot at once.
+ *
  * A data directory holds categories.csv, accounts.csv and
  * snapshots/YYYY-MM-DD.csv, one holdings file per snapshot date.
  */

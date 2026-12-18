@@ -33,6 +33,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
     ./build/portfolio show data
     ./build/portfolio diff data
     ./build/portfolio reconcile data
+    ./build/portfolio audit data
+    ./build/portfolio verify data <schwab-or-fidelity-export.csv>
 
 ## Getting positions in
 
@@ -44,10 +46,21 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - An import never stops on something new: unknown accounts are added with an unknown tax type and
   unknown symbols are filed as Uncategorized, and both are reported.
 
+## Accuracy
+
+- `portfolio audit data` runs every check that can be made from the data alone: totals add up along
+  every dimension, the two engines agree on every total and change, changes add up to the difference
+  between snapshots, each account matches the total its broker reported, and nothing moved implausibly.
+  The app runs the same audit on every snapshot and shows the result in the header and on the Accuracy
+  screen.
+- `portfolio verify data <export.csv>` compares a stored snapshot with a broker's own export, position
+  by position, without importing it.
+
 ## Data folder
 
 - `accounts.csv` account, broker, tax_type, import_name
 - `categories.csv` category, group, asset_class
-- `securities.csv` symbol, category, note, formerly
+- `securities.csv` symbol, category, note, formerly, import_symbol
 - `snapshots/YYYY-MM-DD.csv` one holdings file per date
-- `reconciliations/YYYY-MM-DD.csv` account, symbol, reason, amount, note
+- `reconciliations/YYYY-MM-DD.csv` account, symbol, event, note
+- `sources/YYYY-MM-DD.csv` account, source, reported_total, as_of
