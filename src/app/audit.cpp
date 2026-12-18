@@ -1,5 +1,6 @@
 #include "app/audit.hpp"
 
+#include "app/estimate.hpp"
 #include "app/service.hpp"
 #include "core/csv.hpp"
 #include "dod/convert.hpp"
@@ -352,6 +353,30 @@ std::expected<AuditReport, std::string> audit(const std::filesystem::path& data_
     }
     check_sources(report, data_dir, *portfolio, date);
     check_labels(report, *portfolio);
+    if (has_history(data_dir)) {
+        const auto history = check_history(data_dir);
+        const std::string name = "Your transactions reproduce every earlier snapshot";
+        if (!history) {
+            add(report, name, Verdict::Warn, history.error());
+        } else if (history->snapshots_checked == 0) {
+            add(report, name, Verdict::Pass, "only one snapshot so far, so there is nothing earlier to rebuild");
+        } else if (history->mismatches.empty()) {
+            add(report, name, Verdict::Pass,
+                std::format("{} transactions rebuild the share counts and cash of {} earlier snapshot{}",
+                            history->transactions, history->snapshots_checked,
+                            history->snapshots_checked == 1 ? "" : "s"));
+        } else {
+            std::vector<std::string> shown;
+            for (std::size_t i = 0; i < history->mismatches.size() && i < 6; ++i) {
+                const ShareMismatch& mismatch = history->mismatches[i];
+                shown.push_back(std::format("{} {} {}: held {}, rebuilt {}", mismatch.date, mismatch.account,
+                                            mismatch.symbol, mismatch.held, mismatch.rebuilt));
+            }
+            add(report, name, Verdict::Fail,
+                std::format("{} do not match; refresh the weekly history, or a snapshot has the wrong date: {}",
+                            history->mismatches.size(), joined(shown)));
+        }
+    }
     return report;
 }
 

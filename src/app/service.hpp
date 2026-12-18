@@ -14,6 +14,14 @@
  * reports) into a timestamped folder and keeps the newest backups_to_keep.
  * Every import makes one inside the data directory before changing anything.
  *
+ * An import also recognises a ticker change by itself. When a symbol the
+ * data folder has never seen arrives in an account, and a holding that was
+ * there has gone with exactly the same share count and a similar price, the
+ * new symbol is recorded as the old one renamed (securities.csv, formerly)
+ * and keeps its label, so it is followed instead of looking like a sale and
+ * a purchase. A whole-number share count needs the price within 3%; a
+ * fractional one within 15%.
+ *
  * The operations a front end needs, shared by the command-line tool and the
  * Mac app: compare two snapshots, import a broker export, record an
  * review.
@@ -53,6 +61,7 @@ struct ImportSummary {
     std::vector<std::string> warnings;
     std::vector<std::string> added_accounts;
     std::vector<std::string> added_securities;
+    std::vector<std::string> renamed;
     std::filesystem::path written;
 };
 
@@ -86,6 +95,9 @@ std::optional<Date> previous_snapshot(const std::vector<Date>& dates, Date date)
 std::expected<Comparison, std::string> compare(const std::filesystem::path& data_dir,
                                                const oop::CategoryScheme& scheme, Date from, Date to,
                                                bool with_reviews = true);
+
+Comparison compare_loaded(const oop::Portfolio& before, const oop::Portfolio& after,
+                          const std::vector<oop::Rename>& renames, const std::vector<oop::Review>& reviews);
 
 std::expected<ImportSummary, std::string> import_file(const std::filesystem::path& data_dir,
                                                       const std::filesystem::path& export_path);

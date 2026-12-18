@@ -46,7 +46,9 @@ enum Main {
             ("changes", AnyView(ChangesScreen(overview: overview, scrolls: false))),
         ]
         var all = screens
-        if let history = try? Engine.history(dataDirectory: value(after: "--data") ?? "") {
+        if let history = try? Engine.history(
+            dataDirectory: value(after: "--data") ?? "", includeEstimates: CommandLine.arguments.contains("--weekly"))
+        {
             all.append(("overtime", AnyView(OverTimeScreen(history: history, scrolls: false))))
             all.append(
                 ("overtime-label", AnyView(OverTimeScreen(history: history, scrolls: false, startDimension: "Label"))))

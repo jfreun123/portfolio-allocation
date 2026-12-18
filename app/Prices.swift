@@ -1,0 +1,54 @@
+import Foundation
+
+enum Prices {
+    private static let isoDay: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "America/New_York")
+        return formatter
+    }()
+
+    static func history(for symbol: String) async -> [(day: String, close: Double)] {
+        let ticker = symbol.replacingOccurrences(of: ".", with: "-")
+        guard let escaped = ticker.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
+            let url = URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/\(escaped)?range=2y&interval=1d")
+        else { return [] }
+        var request = URLRequest(url: url)
+        request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
+        request.timeoutInterval = 30
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+            (response as? HTTPURLResponse)?.statusCode == 200,
+            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            let chart = json["chart"] as? [String: Any],
+            let result = (chart["result"] as? [[String: Any]])?.first,
+            let stamps = result["timestamp"] as? [Double],
+            let indicators = result["indicators"] as? [String: Any],
+            let quote = (indicators["quote"] as? [[String: Any]])?.first,
+            let closes = quote["close"] as? [Any]
+        else { return [] }
+        var points: [(String, Double)] = []
+        for (index, stamp) in stamps.enumerated() where index < closes.count {
+            if let close = closes[index] as? Double, close > 0 {
+                points.append((isoDay.string(from: Date(timeIntervalSince1970: stamp)), close))
+            }
+        }
+        return points
+    }
+
+    static func csv(for symbols: [String]) async -> (csv: String, missing: [String]) {
+        var lines = ["symbol,date,price"]
+        var missing: [String] = []
+        for symbol in symbols.sorted() {
+            let points = await history(for: symbol)
+            if points.isEmpty {
+                missing.append(symbol)
+                continue
+            }
+            for point in points {
+                lines.append("\(symbol),\(point.day),\(String(format: "%.4f", point.close))")
+            }
+        }
+        return (lines.joined(separator: "\n") + "\n", missing)
+    }
+}

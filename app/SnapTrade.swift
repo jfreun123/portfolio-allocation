@@ -118,12 +118,15 @@ enum SnapTrade {
     }
 
     private static func send(
-        _ credentials: SnapTradeCredentials, path: String, body: String? = nil, asUser: Bool
+        _ credentials: SnapTradeCredentials, path: String, body: String? = nil, asUser: Bool, extraQuery: String = ""
     ) async throws -> Data {
         let timestamp = Int(Date().timeIntervalSince1970)
         var query = "clientId=\(encoded(credentials.clientId))&timestamp=\(timestamp)"
         if asUser, credentials.hasUser {
             query += "&userId=\(encoded(credentials.userId))&userSecret=\(encoded(credentials.userSecret))"
+        }
+        if !extraQuery.isEmpty {
+            query += "&" + extraQuery
         }
         guard let url = URL(string: "\(host)\(path)?\(query)") else {
             throw EngineError(message: "SnapTrade: cannot build a request for \(path).")
@@ -158,7 +161,11 @@ enum SnapTrade {
     }
 
     static func liveFetch(_ credentials: SnapTradeCredentials) -> Fetch {
-        { path in try await send(credentials, path: path, asUser: true) }
+        { path in
+            let parts = path.split(separator: "?", maxSplits: 1).map(String.init)
+            return try await send(
+                credentials, path: parts[0], asUser: true, extraQuery: parts.count > 1 ? parts[1] : "")
+        }
     }
 
     static func needsUser(_ credentials: SnapTradeCredentials) async throws -> Bool {
@@ -329,6 +336,49 @@ enum SnapTrade {
         let base = account.name.isEmpty ? account.institution : account.name
         let isShared = accounts.filter { $0.name == account.name }.count > 1
         return isShared && !account.number.isEmpty ? "\(base) \(account.number)" : base
+    }
+
+    static func transactionsCSV(_ fetch: Fetch, from start: String, to end: String, mapping: [String: String])
+        async throws -> (csv: String, count: Int, symbols: Set<String>)
+    {
+        let found = try await accounts(fetch)
+        var lines = ["date,account,symbol,type,units,amount"]
+        var symbols = Set<String>()
+        for account in found where mapping[account.id] != ignored {
+            let name = field(label(for: account, among: found, mapping: mapping))
+            var offset = 0
+            while true {
+                let path = "/accounts/\(account.id)/transactions?startDate=\(start)&endDate=\(end)"
+                    + "&offset=\(offset)&limit=1000"
+                let json = try JSONSerialization.jsonObject(with: await fetch(path))
+                let page: [[String: Any]]
+                var total = 0
+                if let object = json as? [String: Any], let data = object["data"] as? [[String: Any]] {
+                    page = data
+                    total = (object["pagination"] as? [String: Any])?["total"] as? Int ?? 0
+                } else {
+                    page = json as? [[String: Any]] ?? []
+                }
+                for entry in page {
+                    let stamp = text(entry, ["date", "trade_date", "settlement_date"])
+                    guard stamp.count >= 10 else { continue }
+                    let (ticker, _) = symbol(entry)
+                    if !ticker.isEmpty {
+                        symbols.insert(ticker)
+                    }
+                    let units = decimal(entry["units"]).map { fixed($0, places: 4) } ?? ""
+                    let amount = decimal(entry["amount"]).map { fixed($0, places: 2) } ?? ""
+                    lines.append(
+                        [String(stamp.prefix(10)), name, field(ticker), field(text(entry, ["type"])), units, amount]
+                            .joined(separator: ","))
+                }
+                offset += page.count
+                if page.isEmpty || offset >= total {
+                    break
+                }
+            }
+        }
+        return (lines.joined(separator: "\n") + "\n", lines.count - 1, symbols)
     }
 
     static func positionsCSV(_ fetch: Fetch, date: String, mapping: [String: String]) async throws -> String {

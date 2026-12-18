@@ -10,6 +10,8 @@
  *   - each account matches the total its broker reported at import time
  *   - every account was refreshed, nothing is uncategorized, no tax type is
  *     unknown, and nothing moved by an implausible amount
+ *   - when a transaction history has been fetched, it reproduces the share
+ *     counts and cash of every earlier snapshot
  *
  * Where each account's data came from, when, and the total the broker
  * reported are recorded per snapshot in sources/YYYY-MM-DD.csv (account,

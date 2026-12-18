@@ -90,6 +90,82 @@ std::expected<void, std::string> append_row(const std::filesystem::path& path, c
     return {};
 }
 
+struct LatestRow {
+    std::string account;
+    std::string symbol;
+    std::string category;
+    std::string shares;
+    std::string price;
+};
+
+std::vector<std::pair<std::string, std::string>> detect_renames(const broker::Export& exported,
+                                                                const CsvTable& accounts,
+                                                                const std::vector<LatestRow>& latest,
+                                                                const std::vector<oop::SecurityInfo>& known) {
+    std::vector<std::pair<std::string, std::string>> found;
+    std::vector<std::pair<std::string, std::string>> rejected;
+    for (const broker::Account& source : exported.accounts) {
+        const std::string account = oop::resolve_account(accounts, source.name);
+        for (const broker::Position& arrival : source.positions) {
+            if (arrival.is_cash || !arrival.shares || !arrival.price ||
+                oop::find_security(known, arrival.symbol) != nullptr) {
+                continue;
+            }
+            bool seen_before = false;
+            for (const LatestRow& row : latest) {
+                seen_before = seen_before || row.symbol == arrival.symbol;
+            }
+            if (seen_before) {
+                continue;
+            }
+            std::vector<std::string> candidates;
+            for (const LatestRow& row : latest) {
+                if (row.account != account || row.shares.empty() || row.price.empty()) {
+                    continue;
+                }
+                bool still_held = false;
+                for (const broker::Position& position : source.positions) {
+                    const oop::SecurityInfo* security = oop::find_security(known, position.symbol);
+                    still_held = still_held || position.symbol == row.symbol ||
+                                 (security != nullptr && security->symbol == row.symbol);
+                }
+                const auto shares = parse_quantity(row.shares);
+                const auto price = parse_price(row.price);
+                if (still_held || !shares || !price || *shares != *arrival.shares || price->ten_thousandths <= 0) {
+                    continue;
+                }
+                std::int64_t gap = arrival.price->ten_thousandths - price->ten_thousandths;
+                if (gap < 0) {
+                    gap = -gap;
+                }
+                const bool is_fractional = shares->ten_thousandths % 10'000 != 0;
+                const bool is_close = gap * 100 <= price->ten_thousandths * 3;
+                const bool is_plausible = gap * 100 <= price->ten_thousandths * 15;
+                if (is_plausible && (is_fractional || is_close)) {
+                    candidates.push_back(row.symbol);
+                }
+            }
+            if (candidates.size() != 1) {
+                continue;
+            }
+            const std::pair<std::string, std::string> rename{candidates[0], arrival.symbol};
+            bool conflicts = false;
+            for (const auto& [was, now] : found) {
+                conflicts = conflicts || (was == rename.first) != (now == rename.second);
+            }
+            if (conflicts) {
+                rejected.push_back(rename);
+            } else if (std::find(found.begin(), found.end(), rename) == found.end()) {
+                found.push_back(rename);
+            }
+        }
+    }
+    for (const auto& bad : rejected) {
+        std::erase_if(found, [&](const auto& rename) { return rename.first == bad.first || rename.second == bad.second; });
+    }
+    return found;
+}
+
 std::expected<void, std::string> add_what_is_new(const std::filesystem::path& data_dir,
                                                  const broker::Export& exported, ImportSummary& summary) {
     const std::filesystem::path accounts_path = data_dir / "accounts.csv";
@@ -129,19 +205,52 @@ std::expected<void, std::string> add_what_is_new(const std::filesystem::path& da
         return std::unexpected(known.error());
     }
     std::vector<std::pair<std::string, std::string>> earlier_labels;
+    std::vector<LatestRow> latest_rows;
     const auto dates = oop::list_snapshots(data_dir);
     if (dates && !dates->empty()) {
         const auto latest = read_csv(data_dir / "snapshots" / (format_date(dates->back()) + ".csv"));
         if (latest) {
-            const auto columns = latest->columns({"symbol", "category"});
+            const auto columns = latest->columns({"symbol", "category", "account", "shares", "price"});
             if (columns) {
                 for (const std::vector<std::string>& cells : latest->rows) {
                     earlier_labels.emplace_back(cells[(*columns)[0]], cells[(*columns)[1]]);
+                    latest_rows.push_back(LatestRow{cells[(*columns)[2]], cells[(*columns)[0]], cells[(*columns)[1]],
+                                                    cells[(*columns)[3]], cells[(*columns)[4]]});
                 }
             }
         }
     }
     std::vector<std::string> handled;
+    for (const auto& [was, now] : detect_renames(exported, *accounts, latest_rows, *known)) {
+        std::string label{uncategorized};
+        const oop::SecurityInfo* previous = oop::find_security(*known, was);
+        for (const LatestRow& row : latest_rows) {
+            if (row.symbol == was && !row.category.empty()) {
+                label = row.category;
+            }
+        }
+        if (previous != nullptr && !previous->category.empty()) {
+            label = previous->category;
+        }
+        CsvTable with_formerly = *securities;
+        if (!with_formerly.column("formerly")) {
+            with_formerly.header.push_back("formerly");
+            for (std::vector<std::string>& cells : with_formerly.rows) {
+                cells.push_back("");
+            }
+            const auto widened = write_csv(securities_path, with_formerly);
+            if (!widened) {
+                return std::unexpected(widened.error());
+            }
+        }
+        const auto added =
+            append_row(securities_path, with_formerly, {{"symbol", now}, {"category", label}, {"formerly", was}});
+        if (!added) {
+            return std::unexpected(added.error());
+        }
+        handled.push_back(now);
+        summary.renamed.push_back(std::format("{} is now {}", was, now));
+    }
     for (const broker::Account& source : exported.accounts) {
         for (const broker::Position& position : source.positions) {
             const std::string symbol = position.is_cash ? "CASH" : position.symbol;
@@ -360,6 +469,14 @@ std::expected<Comparison, std::string> compare(const std::filesystem::path& data
     Comparison comparison;
     comparison.changes = oop::diff(*before, *after, renames);
     comparison.report = oop::reconcile(comparison.changes, *reviews);
+    return comparison;
+}
+
+Comparison compare_loaded(const oop::Portfolio& before, const oop::Portfolio& after,
+                          const std::vector<oop::Rename>& renames, const std::vector<oop::Review>& reviews) {
+    Comparison comparison;
+    comparison.changes = oop::diff(before, after, renames);
+    comparison.report = oop::reconcile(comparison.changes, reviews);
     return comparison;
 }
 

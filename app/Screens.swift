@@ -70,37 +70,165 @@ struct HoldingRow: View {
 struct HoldingsScreen: View {
     let overview: Overview
     var scrolls = true
+    var startsByAccount = false
+    @AppStorage("holdingsByAccount") private var savedByAccount = false
+
+    private struct Combined: Identifiable {
+        let symbol: String
+        let category: String
+        let name: String
+        var shares: Double
+        let price: String
+        var value: Int
+        var gain: Int?
+        var accounts: [String]
+        var id: String { symbol }
+    }
+
+    private struct CashLine: Identifiable {
+        let account: String
+        let category: String
+        let value: Int
+        var id: String { account }
+    }
+
+    private var byAccount: Bool {
+        scrolls ? savedByAccount : startsByAccount
+    }
+
+    private static func number(_ text: String) -> Double {
+        Double(text.replacingOccurrences(of: ",", with: "")) ?? 0
+    }
+
+    private static let shareFormat: NumberFormatter = {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .decimal
+        formatter.minimumFractionDigits = 4
+        formatter.maximumFractionDigits = 4
+        formatter.locale = Locale(identifier: "en_US")
+        return formatter
+    }()
+
+    private var combined: [Combined] {
+        var found: [String: Combined] = [:]
+        for account in overview.accounts {
+            for holding in account.holdings where holding.symbol != "CASH" {
+                if var existing = found[holding.symbol] {
+                    existing.shares += HoldingsScreen.number(holding.shares)
+                    existing.value += holding.value
+                    if let gain = holding.gain {
+                        existing.gain = (existing.gain ?? 0) + gain
+                    }
+                    existing.accounts.append(account.name)
+                    found[holding.symbol] = existing
+                } else {
+                    found[holding.symbol] = Combined(
+                        symbol: holding.symbol, category: holding.category, name: holding.name,
+                        shares: HoldingsScreen.number(holding.shares), price: holding.price, value: holding.value,
+                        gain: holding.gain, accounts: [account.name])
+                }
+            }
+        }
+        return found.values.sorted { $0.value > $1.value }
+    }
+
+    private var cash: [CashLine] {
+        overview.accounts.compactMap { account in
+            account.holdings.first { $0.symbol == "CASH" }.map {
+                CashLine(account: account.name, category: $0.category, value: $0.value)
+            }
+        }
+    }
+
+    private var heading: some View {
+        VStack(spacing: 10) {
+            HoldingRow(
+                symbol: "Symbol", category: byAccount ? "Label" : "Held in", name: "Name", shares: "Shares",
+                price: "Price",
+                value: "Value", share: "Share", gain: "Gain", isHeading: true)
+            Divider()
+        }
+    }
+
+    private func sectionTitle(_ title: String, _ detail: String, _ value: Int) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title).font(.title).fontWeight(.semibold)
+            Text(detail).font(.title3).foregroundStyle(.secondary)
+            Spacer()
+            Text(Format.money(value)).font(.title).monospacedDigit()
+            Text(Format.percent(value, of: overview.total))
+                .font(.title3)
+                .foregroundStyle(.secondary)
+                .monospacedDigit()
+        }
+    }
 
     var body: some View {
         MaybeScroll(enabled: scrolls) {
             VStack(alignment: .leading, spacing: 32) {
-                ForEach(overview.accounts) { account in
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(account.name).font(.title).fontWeight(.semibold)
-                            Text("\(account.broker) · \(Format.taxType(account.taxType))")
-                                .font(.title3)
-                                .foregroundStyle(.secondary)
-                            Spacer()
-                            Text(Format.money(account.value)).font(.title).monospacedDigit()
-                            Text(Format.percent(account.value, of: overview.total))
-                                .font(.title3)
-                                .foregroundStyle(.secondary)
-                                .monospacedDigit()
+                HStack {
+                    Text(byAccount ? "Holdings by account" : "Everything you hold, grouped by label, all accounts combined")
+                        .font(.headline)
+                    Spacer()
+                    Picker("View", selection: $savedByAccount) {
+                        Text("By label").tag(false)
+                        Text("By account").tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                if byAccount {
+                    ForEach(overview.accounts) { account in
+                        VStack(alignment: .leading, spacing: 10) {
+                            sectionTitle(
+                                account.name, "\(account.broker) · \(Format.taxType(account.taxType))", account.value)
+                            heading
+                            ForEach(account.holdings) { holding in
+                                HoldingRow(
+                                    symbol: holding.symbol, category: holding.category, name: holding.name,
+                                    shares: holding.shares, price: holding.price,
+                                    value: Format.money(holding.value),
+                                    share: Format.percent(holding.value, of: overview.total),
+                                    gain: holding.gain.map(Format.signed) ?? "", gainCents: holding.gain ?? 0
+                                )
+                                .padding(.vertical, 2)
+                                .help(holding.note.isEmpty ? holding.name : "\(holding.name)\n\(holding.note)")
+                            }
                         }
-                        HoldingRow(
-                            symbol: "Symbol", category: "Label", name: "Name", shares: "Shares", price: "Price",
-                            value: "Value", share: "Share", gain: "Gain", isHeading: true)
-                        Divider()
-                        ForEach(account.holdings) { holding in
-                            HoldingRow(
-                                symbol: holding.symbol, category: holding.category, name: holding.name,
-                                shares: holding.shares, price: holding.price, value: Format.money(holding.value),
-                                share: Format.percent(holding.value, of: overview.total),
-                                gain: holding.gain.map(Format.signed) ?? "", gainCents: holding.gain ?? 0
-                            )
-                            .padding(.vertical, 2)
-                            .help(holding.note.isEmpty ? holding.name : "\(holding.name)\n\(holding.note)")
+                    }
+                } else {
+                    let securities = combined
+                    let cashLines = cash
+                    ForEach(overview.byCategory.filter { $0.value != 0 }) { label in
+                        let rows = securities.filter { $0.category == label.label }
+                        let cashRows = cashLines.filter { $0.category == label.label }
+                        VStack(alignment: .leading, spacing: 10) {
+                            sectionTitle(
+                                label.label,
+                                "\(rows.count + cashRows.count) holding\(rows.count + cashRows.count == 1 ? "" : "s")",
+                                label.value)
+                            heading
+                            ForEach(rows) { row in
+                                HoldingRow(
+                                    symbol: row.symbol, category: row.accounts.joined(separator: ", "),
+                                    name: row.name,
+                                    shares: HoldingsScreen.shareFormat.string(from: NSNumber(value: row.shares)) ?? "",
+                                    price: row.price, value: Format.money(row.value),
+                                    share: Format.percent(row.value, of: overview.total),
+                                    gain: row.gain.map(Format.signed) ?? "", gainCents: row.gain ?? 0
+                                )
+                                .padding(.vertical, 2)
+                                .help("\(row.name)\nHeld in: \(row.accounts.joined(separator: ", "))")
+                            }
+                            ForEach(cashRows) { line in
+                                HoldingRow(
+                                    symbol: "CASH", category: line.account, name: "Cash", shares: "", price: "",
+                                    value: Format.money(line.value),
+                                    share: Format.percent(line.value, of: overview.total), gain: ""
+                                )
+                                .padding(.vertical, 2)
+                            }
                         }
                     }
                 }
@@ -140,32 +268,62 @@ struct AllocationPie: View {
     let order: [String]
     let total: Int
     @Environment(\.colorScheme) private var colorScheme
+    @State private var angle: Double?
+    @State private var legendHover: String?
 
     private func color(_ label: String) -> Color {
         Palette.categorical(order.firstIndex(of: label) ?? order.count, colorScheme)
     }
 
+    private var hovered: Slice? {
+        if let legendHover {
+            return slices.first { $0.label == legendHover }
+        }
+        guard let angle else { return nil }
+        var running = 0.0
+        for slice in slices {
+            running += Double(slice.value) / 100
+            if angle <= running {
+                return slice
+            }
+        }
+        return nil
+    }
+
     var body: some View {
+        let focus = hovered
         HStack(alignment: .center, spacing: 48) {
             Chart(slices) { slice in
                 SectorMark(
                     angle: .value("Value", Double(slice.value) / 100),
                     innerRadius: .ratio(0.58),
+                    outerRadius: .ratio(focus?.label == slice.label ? 1.0 : 0.95),
                     angularInset: 1.5
                 )
                 .cornerRadius(4)
                 .foregroundStyle(color(slice.label))
+                .opacity(focus == nil || focus?.label == slice.label ? 1 : 0.35)
             }
             .chartLegend(.hidden)
+            .chartAngleSelection(value: $angle)
             .chartBackground { _ in
-                VStack(spacing: 2) {
-                    Text(Format.money(total)).font(.title2).fontWeight(.semibold).monospacedDigit()
-                    Text("\(slices.count) labels").font(.caption).foregroundStyle(.secondary)
+                VStack(spacing: 4) {
+                    if let focus {
+                        Text(focus.label).font(.headline).multilineTextAlignment(.center)
+                            .frame(maxWidth: 190)
+                        Text(Format.percent(focus.value, of: total)).font(.system(size: 30, weight: .semibold))
+                            .monospacedDigit()
+                        Text(Format.money(focus.value)).foregroundStyle(.secondary).monospacedDigit()
+                    } else {
+                        Text(Format.money(total)).font(.title2).fontWeight(.semibold).monospacedDigit()
+                        Text("\(slices.count) labels").font(.caption).foregroundStyle(.secondary)
+                    }
                 }
             }
-            .frame(width: 380, height: 380)
+            .frame(width: 400, height: 400)
+            .animation(.easeOut(duration: 0.12), value: focus?.label)
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 4) {
                 ForEach(slices) { slice in
                     HStack(spacing: 12) {
                         RoundedRectangle(cornerRadius: 3)
@@ -179,7 +337,20 @@ struct AllocationPie: View {
                             .foregroundStyle(.secondary)
                             .frame(width: 120, alignment: .trailing)
                     }
-                    .help("\(slice.label): \(Format.money(slice.value))")
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 8)
+                    .background(
+                        RoundedRectangle(cornerRadius: 6)
+                            .fill(Color.primary.opacity(focus?.label == slice.label ? 0.08 : 0))
+                    )
+                    .contentShape(Rectangle())
+                    .onHover { inside in
+                        if inside {
+                            legendHover = slice.label
+                        } else if legendHover == slice.label {
+                            legendHover = nil
+                        }
+                    }
                 }
             }
             .font(.title3)
@@ -336,9 +507,63 @@ struct ReviewRow: View {
     }
 }
 
+struct SortHeader: View {
+    let title: String
+    let column: String
+    @Binding var sortColumn: String
+    @Binding var ascending: Bool
+    var alignment: Alignment = .leading
+
+    var body: some View {
+        Button {
+            if sortColumn == column {
+                ascending.toggle()
+            } else {
+                sortColumn = column
+                ascending = true
+            }
+        } label: {
+            HStack(spacing: 3) {
+                if alignment == .trailing {
+                    Spacer(minLength: 0)
+                }
+                Text(title)
+                if sortColumn == column {
+                    Image(systemName: ascending ? "chevron.up" : "chevron.down").imageScale(.small)
+                }
+                if alignment == .leading {
+                    Spacer(minLength: 0)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(sortColumn == column ? Color.primary : Color.secondary)
+        .help("Sort by \(title.lowercased()); click again to reverse")
+    }
+}
+
 struct ReviewList: View {
     let reconcile: Reconcile
     @EnvironmentObject private var store: Store
+    @State private var sortColumn = "size"
+    @State private var ascending = true
+
+    private var sorted: [ReviewItem] {
+        let items = reconcile.items
+        let ordered: [ReviewItem]
+        switch sortColumn {
+        case "event": ordered = items.sorted { EventName.title($0.event) < EventName.title($1.event) }
+        case "account": ordered = items.sorted { $0.account < $1.account }
+        case "symbol": ordered = items.sorted { $0.symbol < $1.symbol }
+        case "summary": ordered = items.sorted { $0.summary < $1.summary }
+        case "then": ordered = items.sorted { $0.oldValue < $1.oldValue }
+        case "now": ordered = items.sorted { $0.newValue < $1.newValue }
+        case "change": ordered = items.sorted { $0.impact < $1.impact }
+        default: ordered = items
+        }
+        return ascending ? ordered : ordered.reversed()
+    }
 
     var body: some View {
         let reviewed = reconcile.items.filter(\.reviewed).count
@@ -347,11 +572,20 @@ struct ReviewList: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
                 Text(
-                    readOnly
-                        ? "\(reconcile.totalItems) securities changed. Smallest first, so the biggest changes come last."
-                        : "\(reviewed) of \(reconcile.totalItems) reviewed. Smallest first, so the biggest changes come last."
+                    (readOnly
+                        ? "\(reconcile.totalItems) securities changed. "
+                        : "\(reviewed) of \(reconcile.totalItems) reviewed. ")
+                        + (sortColumn == "size"
+                            ? "Smallest change first, so the biggest come last. Click a column heading to sort by it."
+                            : "Sorted by a column heading; click it again to reverse.")
                 )
                 .foregroundStyle(.secondary)
+                if sortColumn != "size" {
+                    Button("Back to smallest first") {
+                        sortColumn = "size"
+                        ascending = true
+                    }
+                }
                 Spacer()
                 if openPrices > 0, !readOnly {
                     Button("Confirm all \(openPrices) price changes") {
@@ -361,13 +595,29 @@ struct ReviewList: View {
             }
             HStack(spacing: 12) {
                 Text("").frame(width: 18)
-                Text("What it was").frame(width: 160, alignment: .leading)
-                Text("Account").frame(width: 150, alignment: .leading)
-                Text("Symbol").frame(width: 64, alignment: .leading)
-                Text("What happened").frame(maxWidth: .infinity, alignment: .leading)
-                Text("Value then").frame(width: 100, alignment: .trailing)
-                Text("Value now").frame(width: 100, alignment: .trailing)
-                Text("Change").frame(width: 100, alignment: .trailing)
+                SortHeader(title: "What it was", column: "event", sortColumn: $sortColumn, ascending: $ascending)
+                    .frame(width: 160)
+                SortHeader(title: "Account", column: "account", sortColumn: $sortColumn, ascending: $ascending)
+                    .frame(width: 150)
+                SortHeader(title: "Symbol", column: "symbol", sortColumn: $sortColumn, ascending: $ascending)
+                    .frame(width: 64)
+                SortHeader(title: "What happened", column: "summary", sortColumn: $sortColumn, ascending: $ascending)
+                    .frame(maxWidth: .infinity)
+                SortHeader(
+                    title: "Value then", column: "then", sortColumn: $sortColumn, ascending: $ascending,
+                    alignment: .trailing
+                )
+                .frame(width: 100)
+                SortHeader(
+                    title: "Value now", column: "now", sortColumn: $sortColumn, ascending: $ascending,
+                    alignment: .trailing
+                )
+                .frame(width: 100)
+                SortHeader(
+                    title: "Change", column: "change", sortColumn: $sortColumn, ascending: $ascending,
+                    alignment: .trailing
+                )
+                .frame(width: 100)
                 if !readOnly {
                     Text("").frame(width: 84)
                 }
@@ -375,7 +625,7 @@ struct ReviewList: View {
             .font(.caption)
             .foregroundStyle(.secondary)
             Divider()
-            ForEach(reconcile.items) { item in
+            ForEach(sorted) { item in
                 ReviewRow(item: item, readOnly: readOnly)
             }
         }

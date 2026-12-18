@@ -1,6 +1,7 @@
 #include "portfolio_c.h"
 
 #include "app/audit.hpp"
+#include "app/estimate.hpp"
 #include "app/service.hpp"
 #include "capi/json.hpp"
 #include "core/csv.hpp"
@@ -13,6 +14,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -271,21 +273,93 @@ struct Dimension {
 
 }
 
-char* pf_history(const char* data_dir_text) {
+char* pf_build_estimates(const char* data_dir_text, const char* start_text) {
+    const auto start = parse_date(or_empty(start_text));
+    if (!start) {
+        return failure(start.error());
+    }
+    const auto result = app::build_estimates(std::filesystem::path{or_empty(data_dir_text)}, *start);
+    if (!result) {
+        return failure(result.error());
+    }
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    json.member_number("weeks", result->weeks);
+    json.member("first", result->first);
+    json.member("last", result->last);
+    json.member_number("transactions", result->transactions);
+    json.key("notes");
+    json.begin_array();
+    for (const std::string& note : result->notes) {
+        json.string(note);
+    }
+    json.end_array();
+    json.key("mismatches");
+    json.begin_array();
+    for (const app::ShareMismatch& mismatch : result->mismatches) {
+        json.begin_object();
+        json.member("date", mismatch.date);
+        json.member("account", mismatch.account);
+        json.member("symbol", mismatch.symbol);
+        json.member("held", mismatch.held);
+        json.member("rebuilt", mismatch.rebuilt);
+        json.end_object();
+    }
+    json.end_array();
+    json.end_object();
+    return duplicate(json.text());
+}
+
+char* pf_history(const char* data_dir_text, int include_estimates) {
     const std::filesystem::path data_dir{or_empty(data_dir_text)};
-    const auto dates = oop::list_snapshots(data_dir);
-    if (!dates) {
-        return failure(dates.error());
+    const auto real_dates = oop::list_snapshots(data_dir);
+    if (!real_dates) {
+        return failure(real_dates.error());
     }
     const auto scheme = oop::read_categories(data_dir);
     if (!scheme) {
         return failure(scheme.error());
     }
+    std::vector<std::pair<Date, bool>> timeline;
+    for (Date date : *real_dates) {
+        timeline.emplace_back(date, false);
+    }
+    if (include_estimates != 0) {
+        const auto estimated = oop::list_snapshots(data_dir, "estimates");
+        if (estimated) {
+            for (Date date : *estimated) {
+                bool is_real = false;
+                for (Date real : *real_dates) {
+                    is_real = is_real || real == date;
+                }
+                if (!is_real) {
+                    timeline.emplace_back(date, true);
+                }
+            }
+        }
+    }
+    std::sort(timeline.begin(), timeline.end());
+    std::vector<Date> merged;
+    for (const auto& [date, estimated] : timeline) {
+        merged.push_back(date);
+    }
+    const std::vector<Date>* dates = &merged;
 
+    std::vector<oop::Rename> renames;
+    if (std::filesystem::exists(data_dir / "securities.csv")) {
+        const auto securities = oop::read_securities(data_dir);
+        if (securities) {
+            renames = oop::renames_from(*securities);
+        }
+    }
+
+    std::vector<oop::Portfolio> loaded;
     std::vector<std::int64_t> totals;
     Dimension dimensions[] = {{"Label", {}, {}}, {"Group", {}, {}}, {"Account", {}, {}}, {"Tax treatment", {}, {}}};
     for (std::size_t index = 0; index < dates->size(); ++index) {
-        const auto portfolio = oop::read_snapshot(data_dir, *scheme, (*dates)[index]);
+        auto portfolio =
+            oop::read_snapshot(data_dir, *scheme, (*dates)[index], timeline[index].second ? "estimates" : "snapshots");
         if (!portfolio) {
             return failure(portfolio.error());
         }
@@ -299,6 +373,7 @@ char* pf_history(const char* data_dir_text) {
                           slice.value);
             }
         }
+        loaded.push_back(std::move(*portfolio));
     }
 
     std::vector<std::int64_t> contributed(dates->size(), 0);
@@ -308,11 +383,15 @@ char* pf_history(const char* data_dir_text) {
     std::vector<std::int64_t> cumulative_return(dates->size(), 0);
     double growth = 1.0;
     for (std::size_t index = 1; index < dates->size(); ++index) {
-        const auto comparison = app::compare(data_dir, *scheme, (*dates)[index - 1], (*dates)[index]);
-        if (!comparison) {
-            return failure(comparison.error());
+        std::vector<oop::Review> reviews;
+        if (!timeline[index].second && !timeline[index - 1].second) {
+            const auto stored = oop::read_reviews(data_dir, (*dates)[index]);
+            if (stored) {
+                reviews = *stored;
+            }
         }
-        const app::EventTotals flows = app::event_totals(*comparison);
+        const app::Comparison comparison = app::compare_loaded(loaded[index - 1], loaded[index], renames, reviews);
+        const app::EventTotals flows = app::event_totals(comparison);
         contributed[index] = flows.contributed().cents;
         earned[index] = flows.earned().cents;
         unclassified[index] = flows.other.cents;
@@ -330,6 +409,12 @@ char* pf_history(const char* data_dir_text) {
     json.begin_array();
     for (Date date : *dates) {
         json.string(format_date(date));
+    }
+    json.end_array();
+    json.key("estimated");
+    json.begin_array();
+    for (const auto& [date, estimated] : timeline) {
+        json.boolean(estimated);
     }
     json.end_array();
     json.key("total");
@@ -544,6 +629,12 @@ char* pf_import(const char* data_dir_text, const char* export_path_text) {
     json.begin_array();
     for (const std::string& symbol : summary->added_securities) {
         json.string(symbol);
+    }
+    json.end_array();
+    json.key("renamed");
+    json.begin_array();
+    for (const std::string& rename : summary->renamed) {
+        json.string(rename);
     }
     json.end_array();
     json.end_object();

@@ -8,11 +8,13 @@
  *   portfolio import <data_dir> <schwab_or_fidelity_positions.csv>
  *   portfolio audit <data_dir> [YYYY-MM-DD]
  *   portfolio verify <data_dir> <positions_export.csv>
+ *   portfolio estimates <data_dir> <START-YYYY-MM-DD>
  *
  * show defaults to the latest snapshot; diff and reconcile default to the
  * latest two.
  */
 #include "app/audit.hpp"
+#include "app/estimate.hpp"
 #include "app/service.hpp"
 #include "core/date.hpp"
 #include "core/money.hpp"
@@ -48,6 +50,7 @@ int usage() {
     std::println(stderr, "       portfolio import <data_dir> <schwab_or_fidelity_positions.csv>");
     std::println(stderr, "       portfolio audit <data_dir> [YYYY-MM-DD]");
     std::println(stderr, "       portfolio verify <data_dir> <positions_export.csv>");
+    std::println(stderr, "       portfolio estimates <data_dir> <START-YYYY-MM-DD>");
     return 2;
 }
 
@@ -129,6 +132,9 @@ int import_export(const std::filesystem::path& data_dir, const std::filesystem::
     }
     for (const std::string& account : summary->added_accounts) {
         std::println("  new account added to accounts.csv with an unknown tax type: {}", account);
+    }
+    for (const std::string& rename : summary->renamed) {
+        std::println("  ticker change recognised: {}", rename);
     }
     for (const std::string& symbol : summary->added_securities) {
         std::println("  new symbol added to securities.csv as Uncategorized: {}", symbol);
@@ -240,6 +246,26 @@ int main(int argc, char** argv) {
     }
     if (command == "verify" && args.size() == 3) {
         return show_verify(data_dir, args[2]);
+    }
+    if (command == "estimates" && args.size() == 3) {
+        const auto start = parse_date(args[2]);
+        if (!start) {
+            return fail(start.error());
+        }
+        const auto result = app::build_estimates(data_dir, *start);
+        if (!result) {
+            return fail(result.error());
+        }
+        std::println("Rebuilt {} weeks, {} to {}, from {} transactions", result->weeks, result->first, result->last,
+                     result->transactions);
+        for (const app::ShareMismatch& mismatch : result->mismatches) {
+            std::println("  mismatch {} {} {}: held {}, rebuilt {}", mismatch.date, mismatch.account,
+                         mismatch.symbol, mismatch.held, mismatch.rebuilt);
+        }
+        for (const std::string& note : result->notes) {
+            std::println("  note: {}", note);
+        }
+        return result->mismatches.empty() ? 0 : 1;
     }
 
     const auto dates = oop::list_snapshots(data_dir);

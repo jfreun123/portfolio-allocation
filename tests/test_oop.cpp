@@ -349,3 +349,14 @@ TEST_CASE("a security held in several accounts is reviewed once, as a total") {
     CHECK(aaa.reviewed);
     CHECK(report.open_items == 2);
 }
+
+TEST_CASE("a holding first known by value and later by shares is a value change, not a purchase") {
+    const std::string header = "account,symbol,name,category,shares,price,value,note\n";
+    const oop::Portfolio before = load(header + "Plan,FUND,,International Equity,,,1000.00,\n", "2026-01-01").value();
+    const oop::Portfolio after = load(header + "Plan,FUND,,International Equity,50,21.00,,\n", "2026-02-01").value();
+    const oop::ReconcileReport report = oop::reconcile(oop::diff(before, after), {});
+    REQUIRE(report.items.size() == 1);
+    CHECK(report.items[0].total.kind == oop::ChangeKind::ValueChanged);
+    CHECK(report.items[0].suggested == oop::Event::Other);
+    CHECK(report.items[0].impact == Money{5000});
+}

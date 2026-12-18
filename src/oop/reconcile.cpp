@@ -53,7 +53,7 @@ Change combine(const PortfolioDiff& changes, const std::vector<std::size_t>& par
             new_units += part.new_shares->ten_thousandths;
             has_new_shares = true;
         }
-        if (!part.old_shares && !part.new_shares) {
+        if (part.kind == ChangeKind::ValueChanged) {
             has_value_only = true;
         }
         if (part.old_price && !total.old_price) {

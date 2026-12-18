@@ -142,8 +142,27 @@ struct HistoryDimension: Decodable, Identifiable {
     var id: String { name }
 }
 
+struct WeeklyMismatch: Decodable, Identifiable {
+    let date: String
+    let account: String
+    let symbol: String
+    let held: String
+    let rebuilt: String
+    var id: String { "\(date)|\(account)|\(symbol)" }
+}
+
+struct WeeklyResult: Decodable {
+    let weeks: Int
+    let first: String
+    let last: String
+    let transactions: Int
+    let notes: [String]
+    let mismatches: [WeeklyMismatch]
+}
+
 struct History: Decodable {
     let dates: [String]
+    let estimated: [Bool]
     let total: [Int]
     let contributed: [Int]
     let earned: [Int]
@@ -191,6 +210,7 @@ struct ImportResult: Decodable {
     let warnings: [String]
     let addedAccounts: [String]
     let addedSecurities: [String]
+    let renamed: [String]
 }
 
 enum Engine {
@@ -220,8 +240,12 @@ enum Engine {
         try decode(pf_overview(dataDirectory, date, from))
     }
 
-    static func history(dataDirectory: String) throws -> History {
-        try decode(pf_history(dataDirectory))
+    static func history(dataDirectory: String, includeEstimates: Bool = false) throws -> History {
+        try decode(pf_history(dataDirectory, includeEstimates ? 1 : 0))
+    }
+
+    static func buildEstimates(dataDirectory: String, start: String) throws -> WeeklyResult {
+        try decode(pf_build_estimates(dataDirectory, start))
     }
 
     private struct BackupResult: Decodable {

@@ -9,6 +9,14 @@ final class Store: ObservableObject {
     @Published var notice: String?
     @Published var pdfURL: URL?
     @Published var history: History?
+    @Published var isBuildingHistory = false
+    @Published var weeklyResult: WeeklyResult?
+    @Published var showsWeekly = UserDefaults.standard.bool(forKey: "weeklyDetail") {
+        didSet {
+            UserDefaults.standard.set(showsWeekly, forKey: "weeklyDetail")
+            history = try? Engine.history(dataDirectory: dataDirectory, includeEstimates: showsWeekly)
+        }
+    }
     @Published var compareFrom = ""
     @Published var screen: Screen? = .holdings
     @Published var showsConnections = false
@@ -26,7 +34,7 @@ final class Store: ObservableObject {
             let loaded = try Engine.overview(dataDirectory: dataDirectory, date: date, from: from)
             overview = loaded
             compareFrom = from
-            history = try? Engine.history(dataDirectory: dataDirectory)
+            history = try? Engine.history(dataDirectory: dataDirectory, includeEstimates: showsWeekly)
             errorMessage = nil
             pdfURL = try? Report.write(loaded, to: FileManager.default.temporaryDirectory)
         } catch {
@@ -75,6 +83,9 @@ final class Store: ObservableObject {
                 lines.append(
                     "New accounts added with an unknown tax type (set it in accounts.csv): "
                         + result.addedAccounts.joined(separator: ", ") + ".")
+            }
+            if !result.renamed.isEmpty {
+                lines.append("Ticker change recognised: " + result.renamed.joined(separator: ", ") + ".")
             }
             if !result.addedSecurities.isEmpty {
                 lines.append(
@@ -172,6 +183,47 @@ final class Store: ObservableObject {
         }
     }
 
+    func buildWeeklyHistory() {
+        guard let credentials = SnapTradeCredentials.load(), let overview else {
+            showsConnections = true
+            return
+        }
+        let mapping = SnapTrade.mapping
+        let directory = dataDirectory
+        let calendar = Calendar.current
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd"
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        let today = Date()
+        let start = formatter.string(from: calendar.date(byAdding: .year, value: -1, to: today) ?? today)
+        var symbols = Set<String>()
+        for account in overview.accounts {
+            for holding in account.holdings where holding.symbol != "CASH" {
+                symbols.insert(holding.symbol)
+            }
+        }
+        isBuildingHistory = true
+        Task {
+            do {
+                let folder = URL(fileURLWithPath: directory).appendingPathComponent("history")
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let transactions = try await SnapTrade.transactionsCSV(
+                    SnapTrade.liveFetch(credentials), from: start, to: formatter.string(from: today),
+                    mapping: mapping)
+                try transactions.csv.write(
+                    to: folder.appendingPathComponent("transactions.csv"), atomically: true, encoding: .utf8)
+                let prices = await Prices.csv(for: Array(symbols.union(transactions.symbols)))
+                try prices.csv.write(
+                    to: folder.appendingPathComponent("prices.csv"), atomically: true, encoding: .utf8)
+                weeklyResult = try Engine.buildEstimates(dataDirectory: directory, start: start)
+                showsWeekly = true
+            } catch {
+                notice = "Could not build the weekly history: \(error.localizedDescription)"
+            }
+            isBuildingHistory = false
+        }
+    }
+
     func sync(isAutomatic: Bool = false) {
         guard let credentials = SnapTradeCredentials.load() else {
             showsConnections = true
@@ -199,6 +251,10 @@ final class Store: ObservableObject {
                 try csv.write(to: file, atomically: true, encoding: .utf8)
                 importFile(file)
                 try? FileManager.default.removeItem(at: file)
+                let history = URL(fileURLWithPath: dataDirectory).appendingPathComponent("history/transactions.csv")
+                if FileManager.default.fileExists(atPath: history.path) {
+                    buildWeeklyHistory()
+                }
             } catch {
                 notice = (isAutomatic ? "Automatic sync failed: " : "Sync failed: ") + error.localizedDescription
             }

@@ -8,6 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 add_library(portfolio_core
     src/app/audit.cpp
+    src/app/estimate.cpp
     src/app/service.cpp
     src/capi/json.cpp
     src/capi/portfolio_c.cpp

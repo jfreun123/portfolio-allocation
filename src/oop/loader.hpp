@@ -9,7 +9,9 @@
  * to every snapshot at once.
  *
  * A data directory holds categories.csv, accounts.csv and
- * snapshots/YYYY-MM-DD.csv, one holdings file per snapshot date.
+ * snapshots/YYYY-MM-DD.csv, one holdings file per snapshot date. Estimated
+ * snapshots use the same format in a folder of their own, named when
+ * listing or reading; a folder that does not exist lists as empty.
  */
 #pragma once
 
@@ -21,6 +23,7 @@
 #include <expected>
 #include <filesystem>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace portfolio::oop {
@@ -30,8 +33,10 @@ std::expected<Portfolio, std::string> load_portfolio(const CsvTable& accounts, c
                                                      const CategoryScheme& scheme, Date as_of);
 
 std::expected<CategoryScheme, std::string> read_categories(const std::filesystem::path& data_dir);
-std::expected<std::vector<Date>, std::string> list_snapshots(const std::filesystem::path& data_dir);
+std::expected<std::vector<Date>, std::string> list_snapshots(const std::filesystem::path& data_dir,
+                                                             std::string_view folder = "snapshots");
 std::expected<Portfolio, std::string> read_snapshot(const std::filesystem::path& data_dir,
-                                                    const CategoryScheme& scheme, Date as_of);
+                                                    const CategoryScheme& scheme, Date as_of,
+                                                    std::string_view folder = "snapshots");
 
 }

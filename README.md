@@ -56,6 +56,20 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - `portfolio verify data <export.csv>` compares a stored snapshot with a broker's own export, position
   by position, without importing it.
 
+## Weekly history
+
+- The app's "Build or refresh weekly history" fetches a year of transactions from SnapTrade and daily
+  public prices, writes them to `history/`, and rebuilds an estimated snapshot for every Friday into
+  `estimates/`. `portfolio estimates data <start>` reruns the rebuild from the files already fetched.
+- Each week is rebuilt by starting from the latest real snapshot and undoing every later transaction.
+  Earlier real snapshots are rebuilt the same way as a check; any share count or cash balance that does
+  not come back exactly is reported.
+- Estimates only feed the Over time charts. Reviews and accuracy checks use real snapshots only.
+- Broker quirks are recognised without setup, and each is reported: a plan's internal fund code is
+  matched to the holding it always traded at the price of; a fund exchanged into another takes its
+  successor's label; a symbol that only trades at $1.00 is treated as cash; and at import, a new symbol
+  replacing a holding with the same share count and a similar price is recorded as a ticker change.
+
 ## Data folder
 
 - `accounts.csv` account, broker, tax_type, import_name
@@ -64,3 +78,6 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - `snapshots/YYYY-MM-DD.csv` one holdings file per date
 - `reconciliations/YYYY-MM-DD.csv` account, symbol, event, note
 - `sources/YYYY-MM-DD.csv` account, source, reported_total, as_of
+- `history/transactions.csv` date, account, symbol, type, units, amount
+- `history/prices.csv` symbol, date, price
+- `estimates/YYYY-MM-DD.csv` rebuilt weekly snapshots, same format as real ones

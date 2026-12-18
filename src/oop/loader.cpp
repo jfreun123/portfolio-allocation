@@ -138,8 +138,12 @@ std::expected<CategoryScheme, std::string> read_categories(const std::filesystem
     return load_categories(*table);
 }
 
-std::expected<std::vector<Date>, std::string> list_snapshots(const std::filesystem::path& data_dir) {
-    const std::filesystem::path directory = data_dir / "snapshots";
+std::expected<std::vector<Date>, std::string> list_snapshots(const std::filesystem::path& data_dir,
+                                                             std::string_view folder) {
+    const std::filesystem::path directory = data_dir / folder;
+    if (folder != "snapshots" && !std::filesystem::exists(directory)) {
+        return std::vector<Date>{};
+    }
     std::error_code error;
     std::filesystem::directory_iterator entries{directory, error};
     if (error) {
@@ -161,12 +165,13 @@ std::expected<std::vector<Date>, std::string> list_snapshots(const std::filesyst
 }
 
 std::expected<Portfolio, std::string> read_snapshot(const std::filesystem::path& data_dir,
-                                                    const CategoryScheme& scheme, Date as_of) {
+                                                    const CategoryScheme& scheme, Date as_of,
+                                                    std::string_view folder) {
     const auto accounts = read_csv(data_dir / "accounts.csv");
     if (!accounts) {
         return std::unexpected(accounts.error());
     }
-    auto holdings = read_csv(data_dir / "snapshots" / (format_date(as_of) + ".csv"));
+    auto holdings = read_csv(data_dir / folder / (format_date(as_of) + ".csv"));
     if (!holdings) {
         return std::unexpected(holdings.error());
     }
