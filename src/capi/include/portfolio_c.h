@@ -23,6 +23,7 @@ char* pf_overview(const char* data_dir, const char* date, const char* compare_fr
 char* pf_history(const char* data_dir, int include_estimates, const char* from);
 char* pf_contributions(const char* data_dir);
 char* pf_gains(const char* data_dir);
+char* pf_swings(const char* data_dir, const char* from);
 char* pf_merge_transactions(const char* data_dir, const char* fetched_path);
 char* pf_build_estimates(const char* data_dir, const char* start_date);
 char* pf_import(const char* data_dir, const char* export_path);

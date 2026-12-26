@@ -1,5 +1,7 @@
 #include "app/estimate.hpp"
 
+#include "app/benchmark.hpp"
+
 #include "core/csv.hpp"
 #include "core/money.hpp"
 #include "oop/allocation.hpp"
@@ -868,6 +870,90 @@ void add_cell(std::vector<std::string>& labels, std::vector<std::vector<GainCell
     cells[row][period].base += base;
 }
 
+std::expected<oop::Portfolio, std::string> held_on(const Prepared& prepared, const std::filesystem::path& data_dir,
+                                                   const CsvTable& accounts, Date date) {
+    if (std::find(prepared.real_dates.begin(), prepared.real_dates.end(), date) != prepared.real_dates.end()) {
+        return oop::read_snapshot(data_dir, prepared.scheme, date);
+    }
+    std::vector<std::string> notes;
+    return rebuild_week(prepared, accounts, date, notes);
+}
+
+struct Earnings {
+    std::map<Key, GainCell> holdings;
+    Money without_holdings;
+};
+
+Earnings earned_between(const Prepared& prepared, const oop::Portfolio& start, const oop::Portfolio& finish, Date from,
+                        Date to) {
+    const oop::Portfolio& latest = prepared.real.back();
+    Earnings earnings;
+    std::map<Key, PositionGain> positions;
+    add_values(positions, prepared, start, true);
+    add_values(positions, prepared, finish, false);
+    for (const auto& [key, position] : positions) {
+        if (latest.find_account(position.account) != nullptr) {
+            earnings.without_holdings = earnings.without_holdings + position.end - position.start;
+        }
+    }
+
+    const double span = static_cast<double>((days(to) - days(from)).count());
+    std::map<std::string, GainCell> account_flows;
+    for (const Transaction& transaction : prepared.transactions) {
+        if (!(from < transaction.date) || to < transaction.date) {
+            continue;
+        }
+        const double weight = span > 0 ? (days(to) - days(transaction.date)).count() / span : 0.0;
+        if (is_deposit(transaction)) {
+            GainCell& flow = account_flows[transaction.account];
+            flow.gain += transaction.amount.cents;
+            flow.base += transaction.amount.cents * weight;
+            if (latest.find_account(transaction.account) != nullptr) {
+                earnings.without_holdings = earnings.without_holdings - transaction.amount;
+            }
+        }
+        if (transaction.symbol.empty()) {
+            continue;
+        }
+        const Key key{transaction.account, transaction.symbol};
+        auto found = positions.find(key);
+        if (found == positions.end() && transaction.units == 0) {
+            continue;
+        }
+        if (found == positions.end()) {
+            found = positions.emplace(key, PositionGain{transaction.account, transaction.symbol, {}, {}}).first;
+        }
+        const double into = money_into_position(transaction);
+        found->second.net_in += into;
+        found->second.weighted_in += into * weight;
+    }
+
+    for (const auto& [key, position] : positions) {
+        if (latest.find_account(position.account) == nullptr) {
+            continue;
+        }
+        GainCell& rest = earnings.holdings[{position.account, "CASH"}];
+        if (position.symbol == "CASH") {
+            rest.gain += position.end.cents - position.start.cents;
+            rest.base += position.start.cents;
+            continue;
+        }
+        rest.gain += position.net_in;
+        rest.base -= position.weighted_in;
+        GainCell& cell = earnings.holdings[key];
+        cell.gain += position.end.cents - position.start.cents - position.net_in;
+        cell.base += position.start.cents + position.weighted_in;
+    }
+    for (const auto& [account, flow] : account_flows) {
+        const auto rest = earnings.holdings.find({account, "CASH"});
+        if (rest != earnings.holdings.end()) {
+            rest->second.gain -= flow.gain;
+            rest->second.base += flow.base;
+        }
+    }
+    return earnings;
+}
+
 Date months_before(Date date, int months) {
     const std::chrono::year_month month = std::chrono::year_month{date.year(), date.month()} - std::chrono::months{months};
     const Date same_day{month.year(), month.month(), date.day()};
@@ -942,99 +1028,21 @@ std::expected<GainReport, std::string> gains(const std::filesystem::path& data_d
 
     for (std::size_t period = 0; period < report.periods.size(); ++period) {
         const Date from = report.periods[period].from;
-        std::map<Key, PositionGain> positions;
-        const auto real = std::find(prepared->real_dates.begin(), prepared->real_dates.end(), from);
-        if (real != prepared->real_dates.end()) {
-            add_values(positions, *prepared, prepared->real[real - prepared->real_dates.begin()], true);
-        } else {
-            std::vector<std::string> notes;
-            const auto start = rebuild_week(*prepared, *accounts, from, notes);
-            if (!start) {
-                return std::unexpected(start.error());
-            }
-            add_values(positions, *prepared, *start, true);
+        const auto start = held_on(*prepared, data_dir, *accounts, from);
+        if (!start) {
+            return std::unexpected(start.error());
         }
-        add_values(positions, *prepared, latest, false);
-        Money earned;
-        for (const auto& [key, position] : positions) {
-            if (latest.find_account(position.account) != nullptr) {
-                earned = earned + position.end - position.start;
-            }
-        }
-
-        const double span = static_cast<double>((days(end) - days(from)).count());
-        std::map<std::string, GainCell> account_flows;
-        for (const Transaction& transaction : prepared->transactions) {
-            if (!(from < transaction.date) || end < transaction.date) {
-                continue;
-            }
-            const double weight = span > 0 ? (days(end) - days(transaction.date)).count() / span : 0.0;
-            if (is_deposit(transaction)) {
-                GainCell& flow = account_flows[transaction.account];
-                flow.gain += transaction.amount.cents;
-                flow.base += transaction.amount.cents * weight;
-                if (latest.find_account(transaction.account) != nullptr) {
-                    earned = earned - transaction.amount;
-                }
-            }
-            if (transaction.symbol.empty()) {
-                continue;
-            }
-            const Key key{transaction.account, transaction.symbol};
-            auto found = positions.find(key);
-            if (found == positions.end() && transaction.units == 0) {
-                continue;
-            }
-            if (found == positions.end()) {
-                found = positions.emplace(key, PositionGain{transaction.account, transaction.symbol, {}, {}}).first;
-            }
-            const double into = money_into_position(transaction);
-            found->second.net_in += into;
-            found->second.weighted_in += into * weight;
-        }
-
-        report.portfolio_gain.push_back(earned);
-
-        const auto add_holding = [&](const Key& key, double gain, double base) {
+        const Earnings earnings = earned_between(*prepared, *start, latest, from, end);
+        report.portfolio_gain.push_back(earnings.without_holdings);
+        for (const auto& [key, cell] : earnings.holdings) {
             std::vector<GainCell>& cells = holding_cells[key];
             cells.resize(report.periods.size());
-            cells[period].gain += gain;
-            cells[period].base += base;
-        };
-        std::map<std::string, GainCell> cash;
-        for (const auto& [key, position] : positions) {
-            if (latest.find_account(position.account) == nullptr) {
-                continue;
-            }
-            GainCell& rest = cash[position.account];
-            if (position.symbol == "CASH") {
-                rest.gain += position.end.cents - position.start.cents;
-                rest.base += position.start.cents;
-                continue;
-            }
-            const double gain = position.end.cents - position.start.cents - position.net_in;
-            const double base = position.start.cents + position.weighted_in;
-            rest.gain += position.net_in;
-            rest.base -= position.weighted_in;
-            add_holding(key, gain, base);
-            add_cell(account_labels, account_cells, position.account, period, report.periods.size(), gain, base);
-            add_cell(category_labels, category_cells, category_of(*prepared, position.symbol), period,
-                     report.periods.size(), gain, base);
-            total[period].gain += gain;
-            total[period].base += base;
-        }
-        for (auto& [account, rest] : cash) {
-            const auto flow = account_flows.find(account);
-            if (flow != account_flows.end()) {
-                rest.gain -= flow->second.gain;
-                rest.base += flow->second.base;
-            }
-            add_holding({account, "CASH"}, rest.gain, rest.base);
-            add_cell(account_labels, account_cells, account, period, report.periods.size(), rest.gain, rest.base);
-            add_cell(category_labels, category_cells, category_of(*prepared, "CASH"), period, report.periods.size(),
-                     rest.gain, rest.base);
-            total[period].gain += rest.gain;
-            total[period].base += rest.base;
+            cells[period] = cell;
+            add_cell(account_labels, account_cells, key.first, period, report.periods.size(), cell.gain, cell.base);
+            add_cell(category_labels, category_cells, category_of(*prepared, key.second), period,
+                     report.periods.size(), cell.gain, cell.base);
+            total[period].gain += cell.gain;
+            total[period].base += cell.base;
         }
     }
 
@@ -1081,20 +1089,103 @@ std::expected<GainReport, std::string> gains(const std::filesystem::path& data_d
 }
 
 std::expected<oop::Portfolio, std::string> portfolio_on(const std::filesystem::path& data_dir, Date date) {
-    auto prepared = prepare(data_dir, false);
+    const auto prepared = prepare(data_dir, false);
     if (!prepared) {
         return std::unexpected(prepared.error());
-    }
-    const auto real = std::find(prepared->real_dates.begin(), prepared->real_dates.end(), date);
-    if (real != prepared->real_dates.end()) {
-        return std::move(prepared->real[real - prepared->real_dates.begin()]);
     }
     const auto accounts = read_csv(data_dir / "accounts.csv");
     if (!accounts) {
         return std::unexpected(accounts.error());
     }
-    std::vector<std::string> notes;
-    return rebuild_week(*prepared, *accounts, date, notes);
+    return held_on(*prepared, data_dir, *accounts, date);
+}
+
+std::expected<SwingReport, std::string> swings(const std::filesystem::path& data_dir, Date from) {
+    const auto prepared = prepare(data_dir, false);
+    if (!prepared) {
+        return std::unexpected(prepared.error());
+    }
+    const auto accounts = read_csv(data_dir / "accounts.csv");
+    if (!accounts) {
+        return std::unexpected(accounts.error());
+    }
+    std::chrono::sys_days friday = days(from);
+    while (std::chrono::weekday{friday} != std::chrono::Friday) {
+        friday += std::chrono::days{1};
+    }
+    const std::chrono::sys_days last = days(prepared->real_dates.back());
+
+    SwingReport report;
+    if (last < friday || static_cast<std::size_t>((last - friday).count() / 7) < fewest_risk_weeks) {
+        return report;
+    }
+    std::vector<double> returns;
+    std::map<std::string, std::vector<double>> pieces;
+    std::map<std::string, double> money;
+    auto start = held_on(*prepared, data_dir, *accounts, Date{friday});
+    if (!start) {
+        return std::unexpected(start.error());
+    }
+    for (; friday + std::chrono::days{7} <= last; friday += std::chrono::days{7}) {
+        const Date next{friday + std::chrono::days{7}};
+        auto finish = held_on(*prepared, data_dir, *accounts, next);
+        if (!finish) {
+            return std::unexpected(finish.error());
+        }
+        const Earnings earnings = earned_between(*prepared, *start, *finish, Date{friday}, next);
+        GainCell whole;
+        for (const auto& [key, cell] : earnings.holdings) {
+            whole.gain += cell.gain;
+            whole.base += cell.base;
+        }
+        if (!(whole.base > 0.0)) {
+            return SwingReport{};
+        }
+        for (const auto& [key, cell] : earnings.holdings) {
+            std::vector<double>& piece = pieces[key.second];
+            piece.resize(returns.size() + 1, 0.0);
+            piece.back() += cell.gain / whole.base;
+            money[key.second] += cell.base / whole.base;
+        }
+        returns.push_back(whole.gain / whole.base);
+        *start = std::move(*finish);
+    }
+
+    double average = 0.0;
+    for (double value : returns) {
+        average += value / returns.size();
+    }
+    double variance = 0.0;
+    for (double value : returns) {
+        variance += (value - average) * (value - average);
+    }
+    if (!(variance > 0.0)) {
+        return report;
+    }
+    report.weeks = returns.size();
+    std::map<std::string, std::pair<double, double>> labels;
+    for (auto& [symbol, piece] : pieces) {
+        piece.resize(returns.size(), 0.0);
+        double together = 0.0;
+        for (std::size_t week = 0; week < returns.size(); ++week) {
+            together += piece[week] * (returns[week] - average);
+        }
+        const double share = together / variance;
+        const double held = money[symbol] / returns.size();
+        const std::string category = category_of(*prepared, symbol);
+        labels[category].first += held;
+        labels[category].second += share;
+        report.holdings.push_back(SwingShare{category, symbol == "CASH" ? "Cash" : symbol,
+                                             std::llround(held * 10'000), std::llround(share * 10'000)});
+    }
+    for (const auto& [category, shares] : labels) {
+        report.labels.push_back(SwingShare{category, category, std::llround(shares.first * 10'000),
+                                           std::llround(shares.second * 10'000)});
+    }
+    const auto biggest_first = [](const SwingShare& a, const SwingShare& b) { return a.swing_bp > b.swing_bp; };
+    std::sort(report.labels.begin(), report.labels.end(), biggest_first);
+    std::sort(report.holdings.begin(), report.holdings.end(), biggest_first);
+    return report;
 }
 
 std::expected<std::vector<Distribution>, std::string> distributions(const std::filesystem::path& data_dir, Date from,

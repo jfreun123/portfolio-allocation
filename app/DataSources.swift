@@ -109,7 +109,7 @@ struct DataSources: View {
                 gives: [
                     "Weekly estimates: your latest snapshot with later transactions undone, at that week's prices",
                     "Price moves, both return figures and what the same money would be worth in an index fund",
-                    "Volatility, Sharpe, Sortino, worst drop and beta, from weekly returns",
+                    "Volatility, Sharpe, Sortino, worst drop and beta, and which holdings caused the swings, from weekly returns",
                     "The accuracy checks",
                 ],
                 lacks: [],

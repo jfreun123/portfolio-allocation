@@ -392,6 +392,43 @@ char* pf_merge_transactions(const char* data_dir_text, const char* fetched_path)
     return duplicate(json.text());
 }
 
+char* pf_swings(const char* data_dir_text, const char* from_text) {
+    const std::filesystem::path data_dir{or_empty(data_dir_text)};
+    const auto from = parse_date(or_empty(from_text));
+    if (!from) {
+        return failure(from.error());
+    }
+    app::SwingReport report;
+    if (app::has_history(data_dir)) {
+        auto found = app::swings(data_dir, *from);
+        if (!found) {
+            return failure(found.error());
+        }
+        report = std::move(*found);
+    }
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    json.member_number("weeks", static_cast<std::int64_t>(report.weeks));
+    const std::pair<std::string_view, const std::vector<app::SwingShare>*> lists[] = {{"labels", &report.labels},
+                                                                                     {"holdings", &report.holdings}};
+    for (const auto& [name, shares] : lists) {
+        json.key(name);
+        json.begin_array();
+        for (const app::SwingShare& share : *shares) {
+            json.begin_object();
+            json.member("category", share.category);
+            json.member("label", share.label);
+            json.member_number("money", share.money_bp);
+            json.member_number("swing", share.swing_bp);
+            json.end_object();
+        }
+        json.end_array();
+    }
+    json.end_object();
+    return duplicate(json.text());
+}
+
 char* pf_gains(const char* data_dir_text) {
     const std::filesystem::path data_dir{or_empty(data_dir_text)};
     Json json;

@@ -84,6 +84,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   Gains, so the dollars earned are the same on both. The PDF covers one year.
 - Below it, risk compares volatility, worst drop, Sharpe, Sortino and beta with the same funds, from Friday-to-Friday
   returns over periods of about six months or longer. The risk-free rate is a Treasury bill fund (BIL).
+- Where your swings come from splits the variation in those returns by label and holding, next to how much of the
+  money each held. The shares add up to 100%.
 - Gains shows what each account and each label earned over the last month, three months, six months, year to date and year.
   The rows add up to exactly what the whole portfolio earned, and each opens to show its holdings. The PDF
   has the same tables on its second page.

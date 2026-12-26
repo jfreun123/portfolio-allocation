@@ -71,6 +71,15 @@
  * one, otherwise rebuilt the same way as a week. gains starts each period
  * from it, so anything else that does starts from the same value.
  *
+ * swings splits how much the whole portfolio's weekly return varied between
+ * the holdings and labels that made it vary. Each Friday-to-Friday return is
+ * the sum of what every holding earned that week divided by all the money
+ * that was in, so a holding's share is the covariance of its piece with the
+ * whole, divided by the variance of the whole. The shares add up to 100%; a
+ * negative one steadied the portfolio. money_bp is the average part of the
+ * money that was in it. A symbol held in several accounts is one row. The
+ * report is empty for fewer than fewest_risk_weeks (benchmark.hpp) weeks.
+ *
  * distributions lists what each holding paid between two dates: the cash
  * amount, and the units it bought back when it was reinvested.
  *
@@ -168,8 +177,22 @@ struct GainReport {
     GainRow total;
 };
 
+struct SwingShare {
+    std::string category;
+    std::string label;
+    std::int64_t money_bp = 0;
+    std::int64_t swing_bp = 0;
+};
+
+struct SwingReport {
+    std::size_t weeks = 0;
+    std::vector<SwingShare> labels;
+    std::vector<SwingShare> holdings;
+};
+
 bool has_history(const std::filesystem::path& data_dir);
 std::expected<GainReport, std::string> gains(const std::filesystem::path& data_dir);
+std::expected<SwingReport, std::string> swings(const std::filesystem::path& data_dir, Date from);
 std::expected<oop::Portfolio, std::string> portfolio_on(const std::filesystem::path& data_dir, Date date);
 std::expected<std::vector<Distribution>, std::string> distributions(const std::filesystem::path& data_dir, Date from,
                                                                     Date to);

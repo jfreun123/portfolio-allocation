@@ -195,6 +195,20 @@ struct Risk: Decodable {
     let rows: [RiskRow]
 }
 
+struct SwingShare: Decodable, Identifiable {
+    let category: String
+    let label: String
+    let money: Int
+    let swing: Int
+    var id: String { "\(category)|\(label)" }
+}
+
+struct Swings: Decodable {
+    let weeks: Int
+    let labels: [SwingShare]
+    let holdings: [SwingShare]
+}
+
 struct GainPeriod: Decodable {
     let name: String
     let from: String
@@ -335,6 +349,10 @@ enum Engine {
 
     static func gains(dataDirectory: String) throws -> Gains {
         try decode(pf_gains(dataDirectory))
+    }
+
+    static func swings(dataDirectory: String, from: String) throws -> Swings {
+        try decode(pf_swings(dataDirectory, from))
     }
 
     static func contributions(dataDirectory: String) throws -> Contributions {

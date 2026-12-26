@@ -299,6 +299,9 @@ struct OverTimeScreen: View {
                         income: flowIncome.reduce(0, +), end: flowTotals.last ?? 0, isWholePortfolio: flowAccount.isEmpty)
                     if flowAccount.isEmpty, let risk = store.risk ?? (scrolls ? nil : history.risk) {
                         RiskTable(risk: risk)
+                        if !risk.rows.isEmpty, let swings = store.swings {
+                            SwingsTable(swings: swings)
+                        }
                     }
                 }
 

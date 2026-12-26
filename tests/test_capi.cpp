@@ -3,7 +3,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <string>
 
@@ -431,6 +433,38 @@ TEST_CASE("history can start on an exact date and earns what gains says for the 
     CHECK(contains(take(pf_history(path.c_str(), 0, "2025-12-20")), R"("estimated":[false,false])"));
     CHECK(contains(take(pf_history(path.c_str(), 0, "2026-02-01")), R"("ok":false)"));
     CHECK(contains(take(pf_history(path.c_str(), 0, "soon")), R"("ok":false)"));
+}
+
+TEST_CASE("swings are split between the holdings that caused them") {
+    const std::filesystem::path directory = copy_samples();
+    std::filesystem::create_directories(directory / "history");
+    std::ofstream{directory / "accounts.csv"} << "account,broker,tax_type\nBrokerage,Example Broker,taxable\n";
+    std::filesystem::remove_all(directory / "snapshots");
+    std::filesystem::create_directories(directory / "snapshots");
+    std::ofstream{directory / "snapshots" / "2026-07-03.csv"}
+        << "account,symbol,name,category,shares,price,value,note\n"
+           "Brokerage,AAA,Alpha,U.S. Growth,1,100.00,,\n"
+           "Brokerage,BBB,Beta,International Equity,1,100.00,,\n"
+           "Brokerage,CASH,Cash,Cash & Substitutes,,,200.00,\n";
+    std::ofstream{directory / "history" / "transactions.csv"} << "date,account,symbol,type,units,amount\n";
+    {
+        std::ofstream file{directory / "history" / "prices.csv"};
+        file << "symbol,date,price\n";
+        std::chrono::sys_days day = std::chrono::year{2026} / 1 / 2;
+        for (int week = 0; week <= 26; ++week) {
+            const std::string date = std::format("{:%F}", day);
+            file << "AAA," << date << (week % 2 == 0 ? ",100.00\n" : ",106.00\n");
+            file << "BBB," << date << (week % 2 == 0 ? ",100.00\n" : ",98.00\n");
+            day += std::chrono::days{7};
+        }
+    }
+    const std::string path = directory.string();
+    const std::string swings = take(pf_swings(path.c_str(), "2026-01-01"));
+    CHECK(contains(swings, R"("weeks":26)"));
+    CHECK(contains(swings, R"({"category":"U.S. Growth","label":"AAA","money":2562,"swing":15000})"));
+    CHECK(contains(swings, R"({"category":"International Equity","label":"BBB","money":2463,"swing":-5000})"));
+    CHECK(contains(swings, R"("label":"Cash","money":4975,"swing":0})"));
+    CHECK(contains(take(pf_swings(path.c_str(), "2026-03-01")), R"("weeks":0,"labels":[],"holdings":[])"));
 }
 
 TEST_CASE("a fetched window of transactions is merged into the stored history") {

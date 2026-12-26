@@ -11,6 +11,7 @@ final class Store: ObservableObject {
     @Published var history: History?
     @Published var flowHistory: History?
     @Published var risk: Risk?
+    @Published var swings: Swings?
     @Published var flowPeriod = "1 year" {
         didSet { loadFlowHistory() }
     }
@@ -67,6 +68,7 @@ final class Store: ObservableObject {
             ? flowHistory ?? history
             : try? Engine.history(dataDirectory: dataDirectory, includeEstimates: true, from: period?.from ?? "")
         risk = weekly?.risk
+        swings = weekly?.dates.first.flatMap { try? Engine.swings(dataDirectory: dataDirectory, from: $0) }
     }
 
     func reload() {

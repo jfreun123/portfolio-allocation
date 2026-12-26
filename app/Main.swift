@@ -71,6 +71,11 @@ enum Main {
                 all.append(("gains", AnyView(GainsView(gains: gains).padding(24))))
                 all.append(("gains-open", AnyView(GainsView(gains: gains, startsOpen: true).padding(24))))
             }
+            if let first = history.dates.first,
+                let swings = try? Engine.swings(dataDirectory: value(after: "--data") ?? "", from: first)
+            {
+                all.append(("swings", AnyView(SwingsTable(swings: swings, startsOpen: true).padding(24))))
+            }
             if let monthly = try? Engine.contributions(dataDirectory: value(after: "--data") ?? "") {
                 all.append(
                     ("monthly", AnyView(MonthlyInvestedView(contributions: monthly).padding(24))))
