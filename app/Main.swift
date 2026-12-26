@@ -43,6 +43,7 @@ enum Main {
             ("pie", AnyView(AllocationScreen(overview: overview, scrolls: false, startsAsPie: true))),
             ("accuracy", AnyView(AccuracyScreen(overview: overview, scrolls: false))),
             ("setup", AnyView(SetupScreen(overview: overview, scrolls: false))),
+            ("sources", AnyView(DataSourcesScreen(overview: overview, scrolls: false))),
             ("changes", AnyView(ChangesScreen(overview: overview, scrolls: false))),
         ]
         var all = screens
@@ -54,6 +55,13 @@ enum Main {
                 ("overtime-label", AnyView(OverTimeScreen(history: history, scrolls: false, startDimension: "Label"))))
             all.append(
                 ("overtime-flows", AnyView(OverTimeScreen(history: history, scrolls: false, startDimension: "Flows"))))
+            if let gains = try? Engine.gains(dataDirectory: value(after: "--data") ?? "") {
+                all.append(("gains", AnyView(GainsView(gains: gains).padding(24))))
+            }
+            if let monthly = try? Engine.contributions(dataDirectory: value(after: "--data") ?? "") {
+                all.append(
+                    ("monthly", AnyView(MonthlyInvestedView(contributions: monthly).padding(24))))
+            }
         }
         for (name, screen) in all {
             let content = VStack(spacing: 0) {
@@ -62,7 +70,7 @@ enum Main {
                 screen
             }
             .environmentObject(Store(dataDirectory: ""))
-            .frame(width: 1280, height: 900, alignment: .top)
+            .frame(width: 1280, height: CGFloat(Int(value(after: "--height") ?? "") ?? 900), alignment: .top)
             .background(Color.white)
             .environment(\.colorScheme, .light)
             let renderer = ImageRenderer(content: content)
@@ -164,6 +172,24 @@ enum Main {
             var status: Int32 = 0
             Task.detached {
                 status = await runSnapTradeCheck()
+                done.signal()
+            }
+            done.wait()
+            exit(status)
+        }
+        if arguments.contains("--fetch-benchmarks") {
+            let done = DispatchSemaphore(value: 0)
+            var status: Int32 = 0
+            Task.detached {
+                let directory = value(after: "--data") ?? NSHomeDirectory() + "/portfolio/data"
+                let funds = await Prices.benchmarksCSV()
+                let file = URL(fileURLWithPath: directory).appendingPathComponent("history/benchmarks.csv")
+                if funds.missing.isEmpty, (try? funds.csv.write(to: file, atomically: true, encoding: .utf8)) != nil {
+                    print("Wrote \(file.path)")
+                } else {
+                    print("Could not fetch: \(funds.missing.joined(separator: ", "))")
+                    status = 1
+                }
                 done.signal()
             }
             done.wait()

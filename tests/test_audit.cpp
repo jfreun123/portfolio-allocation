@@ -123,8 +123,8 @@ TEST_CASE("large moves are flagged without failing") {
     CHECK(report.passed());
     const app::Check& moves = check_named(report, "No price or share count");
     CHECK(moves.verdict == app::Verdict::Warn);
-    CHECK(moves.detail.find("AAA price") != std::string::npos);
-    CHECK(moves.detail.find("AAA shares") != std::string::npos);
+    CHECK(moves.detail.find("AAA in Brokerage price") != std::string::npos);
+    CHECK(moves.detail.find("AAA in Brokerage shares") != std::string::npos);
     CHECK(moves.detail.find("CCC") == std::string::npos);
 }
 

@@ -160,6 +160,50 @@ struct WeeklyResult: Decodable {
     let mismatches: [WeeklyMismatch]
 }
 
+struct AccountFlow: Decodable, Identifiable {
+    let label: String
+    let contributed: [Int]
+    let income: [Int]
+    var id: String { label }
+}
+
+struct BenchmarkLine: Decodable, Identifiable {
+    let symbol: String
+    let name: String
+    let fundReturn: Int
+    let dollarReturn: Int
+    let values: [Int]
+    var id: String { symbol }
+}
+
+struct GainPeriod: Decodable {
+    let name: String
+    let from: String
+}
+
+struct GainRow: Decodable, Identifiable {
+    let label: String
+    let value: Int
+    let gain: [Int]
+    let hasRate: [Bool]
+    let rate: [Int]
+    var id: String { label }
+}
+
+struct Gains: Decodable {
+    let to: String
+    let periods: [GainPeriod]
+    let accounts: [GainRow]
+    let labels: [GainRow]
+    let total: GainRow
+}
+
+struct Contributions: Decodable {
+    let months: [String]
+    let accounts: [HistorySeries]
+    let income: [Int]
+}
+
 struct History: Decodable {
     let dates: [String]
     let estimated: [Bool]
@@ -169,6 +213,13 @@ struct History: Decodable {
     let unclassified: [Int]
     let periodReturn: [Int]
     let cumulativeReturn: [Int]
+    let income: [Int]
+    let price: [Int]
+    let averageInvested: Int
+    let dollarReturn: Int
+    let exactFlows: Bool
+    let benchmarks: [BenchmarkLine]
+    let accountFlows: [AccountFlow]
     let dimensions: [HistoryDimension]
 }
 
@@ -242,6 +293,14 @@ enum Engine {
 
     static func history(dataDirectory: String, includeEstimates: Bool = false) throws -> History {
         try decode(pf_history(dataDirectory, includeEstimates ? 1 : 0))
+    }
+
+    static func gains(dataDirectory: String) throws -> Gains {
+        try decode(pf_gains(dataDirectory))
+    }
+
+    static func contributions(dataDirectory: String) throws -> Contributions {
+        try decode(pf_contributions(dataDirectory))
     }
 
     static func buildEstimates(dataDirectory: String, start: String) throws -> WeeklyResult {

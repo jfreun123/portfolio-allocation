@@ -342,7 +342,7 @@ enum SnapTrade {
         async throws -> (csv: String, count: Int, symbols: Set<String>)
     {
         let found = try await accounts(fetch)
-        var lines = ["date,account,symbol,type,units,amount"]
+        var lines = ["date,account,symbol,type,units,amount,description"]
         var symbols = Set<String>()
         for account in found where mapping[account.id] != ignored {
             let name = field(label(for: account, among: found, mapping: mapping))
@@ -369,8 +369,10 @@ enum SnapTrade {
                     let units = decimal(entry["units"]).map { fixed($0, places: 4) } ?? ""
                     let amount = decimal(entry["amount"]).map { fixed($0, places: 2) } ?? ""
                     lines.append(
-                        [String(stamp.prefix(10)), name, field(ticker), field(text(entry, ["type"])), units, amount]
-                            .joined(separator: ","))
+                        [
+                            String(stamp.prefix(10)), name, field(ticker), field(text(entry, ["type"])), units,
+                            amount, field(text(entry, ["description"])),
+                        ].joined(separator: ","))
                 }
                 offset += page.count
                 if page.isEmpty || offset >= total {

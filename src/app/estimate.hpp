@@ -31,16 +31,43 @@
  *     holding (a cash sweep) is treated as cash.
  * Each is reported in the result's notes.
  *
+ * money_history reads the same transactions for what the owner paid in and
+ * what the holdings paid out: deposits and withdrawals (contributions,
+ * withdrawals and transfers, so a move between two tracked accounts nets to
+ * nothing) and income (dividends, interest and capital-gain distributions,
+ * reinvested or not). With those exact, the change in value over any period
+ * splits into money put in, income received, and the remainder, which is
+ * price movement net of fees.
+ *
  * As a check on the transaction history, each earlier real snapshot is also
  * rebuilt the same way; any share count or cash balance that does not come
  * back to what was actually held is reported as a mismatch. Holdings a
- * snapshot records only by value are not compared.
+ * snapshot records only by value are not compared. A snapshot can be taken
+ * before the broker has posted that day's transactions (a reinvested
+ * distribution often lands overnight): when a difference is exactly the
+ * transactions dated the snapshot's own day, it is reported as a late posting
+ * instead of a mismatch.
+ *
+ * gains answers "what did each account and each label earn" over the last
+ * month, three months, six months and year, for as far back as the history
+ * reaches. Each position's gain is its value at the end, less its value at
+ * the start, less the money that went into it: purchases, exchanges in and
+ * plan contributions count in, sales and exchanges out count out, and cash
+ * it paid (dividends, interest, distributions) or was charged counts as
+ * taken out. A fee paid in shares is simply a loss. What an account earned
+ * that no position explains (interest on cash, cash fees) is the gain of its
+ * cash. The rows therefore add up to exactly what the whole portfolio earned.
+ * The rate divides a gain by the money that was in: the starting value plus
+ * each amount put in, counted for the part of the period it was there. It is
+ * left out when that is under $100.
  */
 #pragma once
 
 #include "core/date.hpp"
+#include "core/money.hpp"
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <filesystem>
 #include <optional>
@@ -66,13 +93,50 @@ struct EstimateResult {
     std::vector<ShareMismatch> mismatches;
 };
 
+enum class MoveKind { Deposit, Income };
+
+struct MoneyMove {
+    Date date;
+    std::string account;
+    MoveKind kind = MoveKind::Deposit;
+    Money amount;
+};
+
+struct MoneyHistory {
+    std::optional<Date> first;
+    std::vector<MoneyMove> moves;
+};
+
 struct HistoryCheck {
     std::size_t transactions = 0;
     std::size_t snapshots_checked = 0;
     std::vector<ShareMismatch> mismatches;
+    std::vector<std::string> late_postings;
+};
+
+struct GainPeriod {
+    std::string name;
+    Date from;
+};
+
+struct GainRow {
+    std::string label;
+    Money value;
+    std::vector<Money> gain;
+    std::vector<std::optional<std::int64_t>> rate_bp;
+};
+
+struct GainReport {
+    Date to;
+    std::vector<GainPeriod> periods;
+    std::vector<GainRow> accounts;
+    std::vector<GainRow> labels;
+    GainRow total;
 };
 
 bool has_history(const std::filesystem::path& data_dir);
+std::expected<GainReport, std::string> gains(const std::filesystem::path& data_dir);
+std::expected<MoneyHistory, std::string> money_history(const std::filesystem::path& data_dir);
 std::expected<HistoryCheck, std::string> check_history(const std::filesystem::path& data_dir);
 std::expected<EstimateResult, std::string> build_estimates(const std::filesystem::path& data_dir, Date start);
 

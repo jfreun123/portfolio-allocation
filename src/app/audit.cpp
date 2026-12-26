@@ -11,6 +11,7 @@
 #include "oop/import.hpp"
 #include "oop/loader.hpp"
 
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <memory>
@@ -142,6 +143,25 @@ void check_engines(AuditReport& report, const oop::Portfolio& portfolio, const o
              : std::format("one engine found {} changes, the other {}", expected.changes.size(), actual.size()));
 }
 
+std::string accounts_of(const Comparison& comparison, const oop::ReviewItem& item, bool only_share_changes) {
+    std::vector<std::string> names;
+    for (std::size_t index : item.parts) {
+        const oop::Change& part = comparison.changes.changes[index];
+        if (only_share_changes && part.old_shares == part.new_shares) {
+            continue;
+        }
+        if (std::find(names.begin(), names.end(), part.account) == names.end()) {
+            names.push_back(part.account);
+        }
+    }
+    std::string text;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        text += i == 0 ? " in " : i + 1 == names.size() ? " and " : ", ";
+        text += names[i];
+    }
+    return text;
+}
+
 void check_changes(AuditReport& report, const Comparison& comparison) {
     const oop::PortfolioDiff& changes = comparison.changes;
     const Money difference = changes.new_total - changes.old_total;
@@ -170,15 +190,16 @@ void check_changes(AuditReport& report, const Comparison& comparison) {
             const std::int64_t before = total.old_price->ten_thousandths;
             const std::int64_t moved = magnitude(total.new_price->ten_thousandths - before);
             if (moved * 100 >= before * large_price_move_percent) {
-                large.push_back(std::format("{} price {} to {}", item.symbol, format_price(*total.old_price),
-                                            format_price(*total.new_price)));
+                large.push_back(std::format("{}{} price {} to {}", item.symbol, accounts_of(comparison, item, false),
+                                            format_price(*total.old_price), format_price(*total.new_price)));
             }
         }
         if (total.kind == oop::ChangeKind::SharesChanged && total.old_shares->ten_thousandths > 0) {
             const std::int64_t before = total.old_shares->ten_thousandths;
             const std::int64_t moved = magnitude(total.new_shares->ten_thousandths - before);
             if (moved * 100 >= before * large_share_move_percent) {
-                large.push_back(std::format("{} shares {} to {}", item.symbol, format_quantity(*total.old_shares),
+                large.push_back(std::format("{}{} shares {} to {}", item.symbol, accounts_of(comparison, item, true),
+                                            format_quantity(*total.old_shares),
                                             format_quantity(*total.new_shares)));
             }
         }
@@ -361,10 +382,14 @@ std::expected<AuditReport, std::string> audit(const std::filesystem::path& data_
         } else if (history->snapshots_checked == 0) {
             add(report, name, Verdict::Pass, "only one snapshot so far, so there is nothing earlier to rebuild");
         } else if (history->mismatches.empty()) {
-            add(report, name, Verdict::Pass,
+            std::string detail =
                 std::format("{} transactions rebuild the share counts and cash of {} earlier snapshot{}",
                             history->transactions, history->snapshots_checked,
-                            history->snapshots_checked == 1 ? "" : "s"));
+                            history->snapshots_checked == 1 ? "" : "s");
+            if (!history->late_postings.empty()) {
+                detail += "; allowing for " + joined(history->late_postings);
+            }
+            add(report, name, Verdict::Pass, detail);
         } else {
             std::vector<std::string> shown;
             for (std::size_t i = 0; i < history->mismatches.size() && i < 6; ++i) {

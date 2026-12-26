@@ -1,6 +1,7 @@
 #include "portfolio_c.h"
 
 #include "app/audit.hpp"
+#include "app/benchmark.hpp"
 #include "app/estimate.hpp"
 #include "app/service.hpp"
 #include "capi/json.hpp"
@@ -15,6 +16,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -273,6 +275,166 @@ struct Dimension {
 
 }
 
+char* pf_contributions(const char* data_dir_text) {
+    const std::filesystem::path data_dir{or_empty(data_dir_text)};
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    std::vector<std::string> months;
+    std::vector<std::string> accounts;
+    std::vector<std::vector<std::int64_t>> deposits;
+    std::vector<std::int64_t> income;
+    if (app::has_history(data_dir)) {
+        const auto money = app::money_history(data_dir);
+        const auto scheme = oop::read_categories(data_dir);
+        const auto dates = oop::list_snapshots(data_dir);
+        if (!money) {
+            return failure(money.error());
+        }
+        if (!scheme || !dates || dates->empty()) {
+            return failure("there is no snapshot to match the transaction history to");
+        }
+        const auto latest = oop::read_snapshot(data_dir, *scheme, dates->back());
+        if (!latest) {
+            return failure(latest.error());
+        }
+        std::vector<app::MoneyMove> tracked;
+        for (const app::MoneyMove& move : money->moves) {
+            const oop::Account* account = latest->find_account(move.account);
+            if (account != nullptr && !account->holdings().empty()) {
+                tracked.push_back(move);
+            }
+        }
+        if (!tracked.empty()) {
+            Date first = tracked.front().date;
+            Date last = tracked.front().date;
+            for (const app::MoneyMove& move : tracked) {
+                first = move.date < first ? move.date : first;
+                last = last < move.date ? move.date : last;
+            }
+            for (std::chrono::year_month month{first.year(), first.month()};
+                 month <= std::chrono::year_month{last.year(), last.month()}; month += std::chrono::months{1}) {
+                const int year{month.year()};
+                const unsigned number{month.month()};
+                months.push_back(std::format("{:04}-{:02}", year, number));
+            }
+            for (const oop::Account& account : latest->accounts()) {
+                for (const app::MoneyMove& move : tracked) {
+                    if (move.account == account.name() && move.kind == app::MoveKind::Deposit &&
+                        std::find(accounts.begin(), accounts.end(), account.name()) == accounts.end()) {
+                        accounts.push_back(account.name());
+                    }
+                }
+            }
+            deposits.assign(accounts.size(), std::vector<std::int64_t>(months.size(), 0));
+            income.assign(months.size(), 0);
+            for (const app::MoneyMove& move : tracked) {
+                const std::string month = format_date(move.date).substr(0, 7);
+                const std::size_t slot = std::find(months.begin(), months.end(), month) - months.begin();
+                if (move.kind == app::MoveKind::Income) {
+                    income[slot] += move.amount.cents;
+                    continue;
+                }
+                const std::size_t row = std::find(accounts.begin(), accounts.end(), move.account) - accounts.begin();
+                deposits[row][slot] += move.amount.cents;
+            }
+        }
+    }
+    json.key("months");
+    json.begin_array();
+    for (const std::string& month : months) {
+        json.string(month);
+    }
+    json.end_array();
+    json.key("accounts");
+    json.begin_array();
+    for (std::size_t i = 0; i < accounts.size(); ++i) {
+        json.begin_object();
+        json.member("label", accounts[i]);
+        json.key("values");
+        json.begin_array();
+        for (std::int64_t value : deposits[i]) {
+            json.number(value);
+        }
+        json.end_array();
+        json.end_object();
+    }
+    json.end_array();
+    json.key("income");
+    json.begin_array();
+    for (std::int64_t value : income) {
+        json.number(value);
+    }
+    json.end_array();
+    json.end_object();
+    return duplicate(json.text());
+}
+
+char* pf_gains(const char* data_dir_text) {
+    const std::filesystem::path data_dir{or_empty(data_dir_text)};
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    app::GainReport report;
+    if (app::has_history(data_dir)) {
+        auto found = app::gains(data_dir);
+        if (!found) {
+            return failure(found.error());
+        }
+        report = std::move(*found);
+    }
+    json.member("to", report.periods.empty() ? "" : format_date(report.to));
+    json.key("periods");
+    json.begin_array();
+    for (const app::GainPeriod& period : report.periods) {
+        json.begin_object();
+        json.member("name", period.name);
+        json.member("from", format_date(period.from));
+        json.end_object();
+    }
+    json.end_array();
+    const auto write_row = [&](const app::GainRow& row) {
+        json.begin_object();
+        json.member("label", row.label);
+        json.member_number("value", row.value.cents);
+        json.key("gain");
+        json.begin_array();
+        for (Money gain : row.gain) {
+            json.number(gain.cents);
+        }
+        json.end_array();
+        json.key("has_rate");
+        json.begin_array();
+        for (const std::optional<std::int64_t>& rate : row.rate_bp) {
+            json.boolean(rate.has_value());
+        }
+        json.end_array();
+        json.key("rate");
+        json.begin_array();
+        for (const std::optional<std::int64_t>& rate : row.rate_bp) {
+            json.number(rate.value_or(0));
+        }
+        json.end_array();
+        json.end_object();
+    };
+    json.key("accounts");
+    json.begin_array();
+    for (const app::GainRow& row : report.accounts) {
+        write_row(row);
+    }
+    json.end_array();
+    json.key("labels");
+    json.begin_array();
+    for (const app::GainRow& row : report.labels) {
+        write_row(row);
+    }
+    json.end_array();
+    json.key("total");
+    write_row(report.total);
+    json.end_object();
+    return duplicate(json.text());
+}
+
 char* pf_build_estimates(const char* data_dir_text, const char* start_text) {
     const auto start = parse_date(or_empty(start_text));
     if (!start) {
@@ -376,13 +538,70 @@ char* pf_history(const char* data_dir_text, int include_estimates) {
         loaded.push_back(std::move(*portfolio));
     }
 
+    app::MoneyHistory money;
+    if (app::has_history(data_dir)) {
+        const auto read = app::money_history(data_dir);
+        if (read) {
+            money = *read;
+        }
+    }
     std::vector<std::int64_t> contributed(dates->size(), 0);
     std::vector<std::int64_t> earned(dates->size(), 0);
     std::vector<std::int64_t> unclassified(dates->size(), 0);
     std::vector<std::int64_t> period_return(dates->size(), 0);
     std::vector<std::int64_t> cumulative_return(dates->size(), 0);
+    std::vector<std::int64_t> income(dates->size(), 0);
+    std::vector<std::int64_t> price(dates->size(), 0);
+    std::vector<std::string> flow_accounts;
+    std::vector<std::vector<std::int64_t>> account_deposits;
+    std::vector<std::vector<std::int64_t>> account_income;
+    bool is_exact = false;
     double growth = 1.0;
+    double weighted_deposits = 0.0;
+    std::vector<app::Deposit> deposits;
+    const double span_days =
+        dates->empty() ? 0.0
+                       : static_cast<double>(
+                             (std::chrono::sys_days{dates->back()} - std::chrono::sys_days{dates->front()}).count());
+    const auto days_remaining = [&](Date date) {
+        return static_cast<double>((std::chrono::sys_days{dates->back()} - std::chrono::sys_days{date}).count());
+    };
     for (std::size_t index = 1; index < dates->size(); ++index) {
+        const bool is_covered = money.first && (timeline[index - 1].second || !((*dates)[index - 1] < *money.first));
+        if (is_covered) {
+            is_exact = true;
+            for (const app::MoneyMove& move : money.moves) {
+                const oop::Account* account = loaded.back().find_account(move.account);
+                const bool in_period = (*dates)[index - 1] < move.date && !((*dates)[index] < move.date);
+                if (!in_period || account == nullptr || account->holdings().empty()) {
+                    continue;
+                }
+                std::size_t row = std::find(flow_accounts.begin(), flow_accounts.end(), move.account) -
+                                  flow_accounts.begin();
+                if (row == flow_accounts.size()) {
+                    flow_accounts.push_back(move.account);
+                    account_deposits.push_back(std::vector<std::int64_t>(dates->size(), 0));
+                    account_income.push_back(std::vector<std::int64_t>(dates->size(), 0));
+                }
+                if (move.kind == app::MoveKind::Deposit) {
+                    weighted_deposits += span_days > 0 ? move.amount.cents * days_remaining(move.date) / span_days : 0;
+                    deposits.push_back(app::Deposit{move.date, move.amount});
+                    contributed[index] += move.amount.cents;
+                    account_deposits[row][index] += move.amount.cents;
+                } else {
+                    income[index] += move.amount.cents;
+                    account_income[row][index] += move.amount.cents;
+                }
+            }
+            price[index] = totals[index] - totals[index - 1] - contributed[index] - income[index];
+            earned[index] = income[index] + price[index];
+            const double base = totals[index - 1] + contributed[index] / 2.0;
+            const double rate = base > 0 ? earned[index] / base : 0.0;
+            growth *= 1.0 + rate;
+            period_return[index] = std::llround(rate * 10'000);
+            cumulative_return[index] = std::llround((growth - 1.0) * 10'000);
+            continue;
+        }
         std::vector<oop::Review> reviews;
         if (!timeline[index].second && !timeline[index - 1].second) {
             const auto stored = oop::read_reviews(data_dir, (*dates)[index]);
@@ -393,8 +612,12 @@ char* pf_history(const char* data_dir_text, int include_estimates) {
         const app::Comparison comparison = app::compare_loaded(loaded[index - 1], loaded[index], renames, reviews);
         const app::EventTotals flows = app::event_totals(comparison);
         contributed[index] = flows.contributed().cents;
+        weighted_deposits += span_days > 0 ? contributed[index] * days_remaining((*dates)[index]) / span_days : 0;
+        deposits.push_back(app::Deposit{(*dates)[index], Money{contributed[index]}});
         earned[index] = flows.earned().cents;
         unclassified[index] = flows.other.cents;
+        income[index] = flows.dividends.cents;
+        price[index] = flows.price.cents;
         const double base = totals[index - 1] + contributed[index] / 2.0;
         const double rate = base > 0 ? earned[index] / base : 0.0;
         growth *= 1.0 + rate;
@@ -429,6 +652,8 @@ char* pf_history(const char* data_dir_text, int include_estimates) {
         {"unclassified", &unclassified},
         {"period_return", &period_return},
         {"cumulative_return", &cumulative_return},
+        {"income", &income},
+        {"price", &price},
     };
     for (const auto& [name, values] : flow_series) {
         json.key(name);
@@ -438,6 +663,58 @@ char* pf_history(const char* data_dir_text, int include_estimates) {
         }
         json.end_array();
     }
+    std::int64_t earned_total = 0;
+    for (std::int64_t value : earned) {
+        earned_total += value;
+    }
+    const double average_invested = totals.empty() ? 0.0 : totals.front() + weighted_deposits;
+    json.member_number("average_invested", std::llround(average_invested));
+    json.member_number("dollar_return",
+                       average_invested > 0 ? std::llround(earned_total / average_invested * 10'000) : 0);
+    json.member_boolean("exact_flows", is_exact);
+    json.key("benchmarks");
+    json.begin_array();
+    if (app::has_benchmarks(data_dir) && !totals.empty()) {
+        const auto compared = app::benchmarks(data_dir, *dates, Money{totals.front()}, deposits, average_invested);
+        if (!compared) {
+            return failure(compared.error());
+        }
+        for (const app::Benchmark& benchmark : *compared) {
+            json.begin_object();
+            json.member("symbol", benchmark.symbol);
+            json.member("name", benchmark.name);
+            json.member_number("fund_return", benchmark.return_bp);
+            json.member_number("dollar_return", benchmark.dollar_return_bp);
+            json.key("values");
+            json.begin_array();
+            for (Money value : benchmark.values) {
+                json.number(value.cents);
+            }
+            json.end_array();
+            json.end_object();
+        }
+    }
+    json.end_array();
+    json.key("account_flows");
+    json.begin_array();
+    for (std::size_t row = 0; row < flow_accounts.size(); ++row) {
+        json.begin_object();
+        json.member("label", flow_accounts[row]);
+        json.key("contributed");
+        json.begin_array();
+        for (std::int64_t value : account_deposits[row]) {
+            json.number(value);
+        }
+        json.end_array();
+        json.key("income");
+        json.begin_array();
+        for (std::int64_t value : account_income[row]) {
+            json.number(value);
+        }
+        json.end_array();
+        json.end_object();
+    }
+    json.end_array();
     json.key("dimensions");
     json.begin_array();
     for (const Dimension& dimension : dimensions) {

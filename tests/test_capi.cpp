@@ -290,6 +290,119 @@ TEST_CASE("a transaction history that does not explain the holdings is reported"
     CHECK(contains(built, R"("symbol":"BBB","held":"5.0000","rebuilt":"0.0000")"));
 }
 
+TEST_CASE("transactions dated a snapshot's own day that posted after it are not a mismatch") {
+    const std::filesystem::path directory = copy_samples();
+    std::filesystem::create_directories(directory / "history");
+    const auto write = [&](const char* first_day) {
+        std::ofstream file{directory / "history" / "transactions.csv"};
+        file << "date,account,symbol,type,units,amount\n" << first_day
+             << "2026-01-21,Brokerage,BBB,SELL,-5,100.00\n"
+                "2026-01-22,Brokerage,CCC,BUY,1,-50.00\n"
+                "2026-01-23,Brokerage,,WITHDRAWAL,,-30.00\n";
+    };
+    const std::string path = directory.string();
+
+    write("2026-01-01,Brokerage,AAA,BUY,2,-220.00\n");
+    const std::string late = take(pf_build_estimates(path.c_str(), "2026-01-01"));
+    CHECK(contains(late, R"("mismatches":[])"));
+    CHECK(contains(late, "AAA in Brokerage: 2.0000 shares dated 2026-01-01 posted after that day's snapshot was taken"));
+    CHECK(contains(late, "Brokerage cash: -220.00 dated 2026-01-01 posted after that day's snapshot was taken"));
+    const std::string audit = take(pf_overview(path.c_str(), "", ""));
+    CHECK(contains(audit, "allowing for Brokerage cash: -220.00 dated 2026-01-01"));
+
+    write("2026-01-01,Brokerage,AAA,BUY,3,-220.00\n");
+    const std::string wrong = take(pf_build_estimates(path.c_str(), "2026-01-01"));
+    CHECK(contains(wrong, R"("symbol":"AAA","held":"10.0000","rebuilt":"12.0000")"));
+    CHECK_FALSE(contains(wrong, "AAA in Brokerage"));
+}
+
+TEST_CASE("a week that starts at an estimate takes its deposits and income from the transactions") {
+    const std::filesystem::path directory = copy_samples();
+    std::filesystem::create_directories(directory / "history");
+    {
+        std::ofstream file{directory / "history" / "transactions.csv"};
+        file << "date,account,symbol,type,units,amount\n"
+                "2025-12-23,Brokerage,AAA,DIVIDEND,0,15.00\n"
+                "2025-12-24,Brokerage,,TRANSFER,,40.00\n";
+    }
+    {
+        std::ofstream file{directory / "history" / "prices.csv"};
+        file << "symbol,date,price\nAAA,2025-12-19,96.00\nBBB,2025-12-19,21.00\n";
+    }
+    const std::string path = directory.string();
+    CHECK(contains(take(pf_build_estimates(path.c_str(), "2025-12-19")), R"("ok":true)"));
+    const std::string weekly = take(pf_history(path.c_str(), 1));
+    CHECK(contains(weekly, R"("dates":["2025-12-19","2025-12-26","2026-01-01")"));
+    CHECK(contains(weekly, R"("contributed":[0,4000,0,)"));
+    CHECK(contains(weekly, R"("income":[0,1500,0,)"));
+}
+
+TEST_CASE("an index fund is compared by replaying the same deposits into it") {
+    const std::filesystem::path directory = copy_samples();
+    std::filesystem::create_directories(directory / "history");
+    {
+        std::ofstream file{directory / "history" / "transactions.csv"};
+        file << "date,account,symbol,type,units,amount\n"
+                "2025-12-20,Brokerage,,TRANSFER,,50.00\n"
+                "2026-01-10,Brokerage,,TRANSFER,,400.00\n"
+                "2026-01-12,Brokerage,,TRANSFER,,-100.00\n"
+                "2026-01-12,Plan,,TRANSFER,,100.00\n"
+                "2026-02-01,Plan,,CONTRIBUTION,,70.00\n";
+    }
+    const std::string path = directory.string();
+    CHECK(contains(take(pf_history(path.c_str(), 0)), R"("benchmarks":[])"));
+    {
+        std::ofstream file{directory / "history" / "benchmarks.csv"};
+        file << "symbol,name,date,price\n"
+                "IDX,Index,2025-12-31,100.00\nIDX,Index,2026-01-09,80.00\n"
+                "IDX,Index,2026-01-12,100.00\nIDX,Index,2026-01-30,110.00\n"
+                "OLD,Stopped,2025-11-01,50.00\n"
+                "NEW,Too new,2026-01-20,50.00\nNEW,Too new,2026-01-30,55.00\n";
+    }
+    const std::string history = take(pf_history(path.c_str(), 0));
+    CHECK(contains(history, R"("average_invested":288387,)"));
+    CHECK(contains(
+        history,
+        R"("benchmarks":[{"symbol":"IDX","name":"Index","fund_return":1000,"dollar_return":1422,"values":[260000,348000]}])"));
+}
+
+TEST_CASE("gains split what was earned by account and by label, and add up") {
+    const std::filesystem::path directory = copy_samples();
+    const std::string path = directory.string();
+    CHECK(contains(take(pf_gains(path.c_str())), R"("periods":[],"accounts":[],"labels":[])"));
+    std::filesystem::create_directories(directory / "history");
+    {
+        std::ofstream file{directory / "history" / "transactions.csv"};
+        file << "date,account,symbol,type,units,amount\n"
+                "2026-01-20,Brokerage,AAA,BUY,2,-220.00\n"
+                "2026-01-21,Brokerage,BBB,SELL,-5,100.00\n"
+                "2026-01-22,Brokerage,CCC,BUY,1,-50.00\n"
+                "2026-01-23,Brokerage,,WITHDRAWAL,,-30.00\n";
+    }
+    const std::string gains = take(pf_gains(path.c_str()));
+    CHECK(contains(gains, R"("to":"2026-02-01","periods":[{"name":"1 month","from":"2026-01-01"}])"));
+    CHECK(contains(gains, R"({"label":"Brokerage","value":167000,"gain":[10000],"has_rate":[true],"rate":[628]})"));
+    CHECK(contains(gains, R"({"label":"Plan","value":110000,"gain":[10000],"has_rate":[true],"rate":[1000]})"));
+    CHECK(contains(gains, R"({"label":"U.S. Growth","value":137000,"gain":[10000],"has_rate":[true],"rate":[908]})"));
+    CHECK(contains(
+        gains, R"({"label":"International Equity","value":110000,"gain":[10000],"has_rate":[true],"rate":[939]})"));
+    CHECK(contains(gains, R"({"label":"Cash & Substitutes","value":30000,"gain":[0],"has_rate":[true],"rate":[0]})"));
+    CHECK(contains(gains, R"("total":{"label":"Everything","value":277000,"gain":[20000],"has_rate":[true],"rate":[772]})"));
+}
+
+TEST_CASE("a holding with no price near a week is held at its nearest traded price, not dropped") {
+    const std::filesystem::path directory = copy_samples();
+    std::filesystem::create_directories(directory / "history");
+    {
+        std::ofstream file{directory / "history" / "transactions.csv"};
+        file << "date,account,symbol,type,units,amount\n2026-01-28,Brokerage,OLD,SELL,-4,100.00\n";
+    }
+    CHECK(contains(take(pf_build_estimates(directory.string().c_str(), "2025-10-01")), "OLD has no price near some weeks"));
+    std::ifstream file{directory / "estimates" / "2025-10-03.csv"};
+    const std::string early{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+    CHECK(contains(early, "Brokerage,OLD,OLD,Uncategorized,4.0000,25.0000"));
+}
+
 TEST_CASE("estimates follow renames, use signed units and price from the owner's own trades") {
     const std::filesystem::path directory = copy_samples();
     std::filesystem::create_directories(directory / "history");
@@ -444,4 +557,42 @@ TEST_CASE("a sale and an unrelated purchase are not mistaken for a ticker change
     const std::string result = take(pf_import(directory.string().c_str(), positions.string().c_str()));
     CHECK(contains(result, R"("renamed":[])"));
     CHECK(contains(result, R"("added_securities":["ZZZ","YYY"])"));
+}
+
+TEST_CASE("deposits and dividends in the transaction history give an exact split") {
+    const std::filesystem::path directory = copy_samples();
+    std::filesystem::create_directories(directory / "history");
+    {
+        std::ofstream file{directory / "history" / "transactions.csv"};
+        file << "date,account,symbol,type,units,amount\n"
+                "2025-12-20,Brokerage,,TRANSFER,,50.00\n"
+                "2026-01-10,Brokerage,SWEEP,TRANSFER,0,400.00\n"
+                "2026-01-12,Brokerage,,TRANSFER,,-100.00\n"
+                "2026-01-12,Plan,,TRANSFER,,100.00\n"
+                "2026-01-15,Brokerage,AAA,DIVIDEND,0,20.00\n"
+                "2026-01-15,Brokerage,AAA,BUY,0.2,-20.00\n"
+                "2026-01-20,Plan,FUND,DIVIDEND,1,25.00\n"
+                "2026-01-25,Brokerage,,INTEREST,,5.00\n"
+                "2026-01-26,Brokerage,AAA,FEE,,-3.00\n"
+                "2026-01-27,Elsewhere,,TRANSFER,,999.00\n"
+                "2026-02-01,Plan,,CONTRIBUTION,,70.00\n";
+    }
+    const std::string path = directory.string();
+    const std::string history = take(pf_history(path.c_str(), 0));
+    CHECK(contains(history, R"("contributed":[0,47000],"earned":[0,-30000],"unclassified":[0,0])"));
+    CHECK(contains(history, R"("income":[0,5000],"price":[0,-35000])"));
+    CHECK(contains(history, R"("exact_flows":true)"));
+    CHECK(contains(history, R"("average_invested":288387,"dollar_return":-1040,)"));
+    CHECK(contains(history, R"({"label":"Brokerage","contributed":[0,30000],"income":[0,2500]})"));
+    CHECK(contains(history, R"({"label":"Plan","contributed":[0,17000],"income":[0,2500]})"));
+
+    const std::string monthly = take(pf_contributions(path.c_str()));
+    CHECK(contains(monthly, R"("months":["2025-12","2026-01","2026-02"])"));
+    CHECK(contains(monthly, R"({"label":"Brokerage","values":[5000,30000,0]})"));
+    CHECK(contains(monthly, R"({"label":"Plan","values":[0,10000,7000]})"));
+    CHECK(contains(monthly, R"("income":[0,5000,0])"));
+    CHECK_FALSE(contains(monthly, "Elsewhere"));
+
+    const std::string none = take(pf_contributions(copy_samples().string().c_str()));
+    CHECK(contains(none, R"("months":[],"accounts":[],"income":[])"));
 }

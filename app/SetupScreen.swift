@@ -51,7 +51,7 @@ struct SetupScreen: View {
                             Text(security.symbol).frame(width: 90, alignment: .leading).fontWeight(.semibold)
                             Text(security.name).frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
                                 .foregroundStyle(.secondary)
-                            Text(Format.money(security.value)).frame(width: 140, alignment: .trailing)
+                            Text(Format.money(security.value)).frame(width: 120, alignment: .trailing)
                                 .monospacedDigit()
                             Picker(
                                 "Label",
@@ -71,11 +71,12 @@ struct SetupScreen: View {
                                 Text("New label…").tag(SetupScreen.newLabelTag)
                             }
                             .labelsHidden()
-                            .frame(width: 330)
+                            .frame(width: 300)
                         }
                         .font(.title3)
                     }
                 }
+                .frame(maxWidth: 900, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Accounts").font(.title2).fontWeight(.semibold)
@@ -84,7 +85,7 @@ struct SetupScreen: View {
                             Text(account.name).frame(width: 300, alignment: .leading).fontWeight(.semibold)
                             Text(account.broker).frame(maxWidth: .infinity, alignment: .leading)
                                 .foregroundStyle(.secondary)
-                            Text(Format.money(account.value)).frame(width: 140, alignment: .trailing)
+                            Text(Format.money(account.value)).frame(width: 120, alignment: .trailing)
                                 .monospacedDigit()
                             Picker(
                                 "Tax treatment",
@@ -95,11 +96,12 @@ struct SetupScreen: View {
                                 ForEach(taxTypes, id: \.self) { Text(Format.taxType($0)).tag($0) }
                             }
                             .labelsHidden()
-                            .frame(width: 330)
+                            .frame(width: 300)
                         }
                         .font(.title3)
                     }
                 }
+                .frame(maxWidth: 900, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Backups").font(.title2).fontWeight(.semibold)
@@ -126,6 +128,7 @@ struct SetupScreen: View {
                     }
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(24)
         }
         .sheet(

@@ -8,6 +8,7 @@ enum Screen: String, CaseIterable, Identifiable {
     case overTime
     case accuracy
     case setup
+    case sources
 
     var id: String { rawValue }
 
@@ -19,6 +20,7 @@ enum Screen: String, CaseIterable, Identifiable {
         case .overTime: return "Over time"
         case .accuracy: return "Accuracy"
         case .setup: return "Labels & accounts"
+        case .sources: return "Data sources"
         }
     }
 
@@ -30,6 +32,7 @@ enum Screen: String, CaseIterable, Identifiable {
         case .overTime: return "chart.xyaxis.line"
         case .accuracy: return "checkmark.shield"
         case .setup: return "slider.horizontal.3"
+        case .sources: return "point.3.connected.trianglepath.dotted"
         }
     }
 }
@@ -77,6 +80,7 @@ struct ContentView: View {
                         }
                     case .accuracy: AccuracyScreen(overview: overview)
                     case .setup: SetupScreen(overview: overview)
+                    case .sources: DataSourcesScreen(overview: overview)
                     }
                 } else {
                     VStack(spacing: 12) {

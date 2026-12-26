@@ -9,6 +9,8 @@ final class Store: ObservableObject {
     @Published var notice: String?
     @Published var pdfURL: URL?
     @Published var history: History?
+    @Published var contributions: Contributions?
+    @Published var gains: Gains?
     @Published var isBuildingHistory = false
     @Published var weeklyResult: WeeklyResult?
     @Published var showsWeekly = UserDefaults.standard.bool(forKey: "weeklyDetail") {
@@ -35,6 +37,8 @@ final class Store: ObservableObject {
             overview = loaded
             compareFrom = from
             history = try? Engine.history(dataDirectory: dataDirectory, includeEstimates: showsWeekly)
+            contributions = try? Engine.contributions(dataDirectory: dataDirectory)
+            gains = try? Engine.gains(dataDirectory: dataDirectory)
             errorMessage = nil
             pdfURL = try? Report.write(loaded, to: FileManager.default.temporaryDirectory)
         } catch {
@@ -215,7 +219,14 @@ final class Store: ObservableObject {
                 let prices = await Prices.csv(for: Array(symbols.union(transactions.symbols)))
                 try prices.csv.write(
                     to: folder.appendingPathComponent("prices.csv"), atomically: true, encoding: .utf8)
+                let funds = await Prices.benchmarksCSV()
+                if funds.missing.count < Prices.benchmarks.count {
+                    try funds.csv.write(
+                        to: folder.appendingPathComponent("benchmarks.csv"), atomically: true, encoding: .utf8)
+                }
                 weeklyResult = try Engine.buildEstimates(dataDirectory: directory, start: start)
+                contributions = try? Engine.contributions(dataDirectory: directory)
+                gains = try? Engine.gains(dataDirectory: directory)
                 showsWeekly = true
             } catch {
                 notice = "Could not build the weekly history: \(error.localizedDescription)"

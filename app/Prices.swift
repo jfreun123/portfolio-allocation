@@ -9,7 +9,27 @@ enum Prices {
         return formatter
     }()
 
-    static func history(for symbol: String) async -> [(day: String, close: Double)] {
+    static let benchmarks: [(symbol: String, name: String)] = [
+        ("VOO", "S&P 500"), ("VT", "World stocks"), ("AOR", "60% stocks, 40% bonds"),
+    ]
+
+    static func benchmarksCSV() async -> (csv: String, missing: [String]) {
+        var lines = ["symbol,name,date,price"]
+        var missing: [String] = []
+        for fund in benchmarks {
+            let points = await history(for: fund.symbol, adjusted: true)
+            if points.isEmpty {
+                missing.append(fund.symbol)
+                continue
+            }
+            for point in points {
+                lines.append("\(fund.symbol),\"\(fund.name)\",\(point.day),\(String(format: "%.4f", point.close))")
+            }
+        }
+        return (lines.joined(separator: "\n") + "\n", missing)
+    }
+
+    static func history(for symbol: String, adjusted: Bool = false) async -> [(day: String, close: Double)] {
         let ticker = symbol.replacingOccurrences(of: ".", with: "-")
         guard let escaped = ticker.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
             let url = URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/\(escaped)?range=2y&interval=1d")
@@ -25,8 +45,15 @@ enum Prices {
             let stamps = result["timestamp"] as? [Double],
             let indicators = result["indicators"] as? [String: Any],
             let quote = (indicators["quote"] as? [[String: Any]])?.first,
-            let closes = quote["close"] as? [Any]
+            let raw = quote["close"] as? [Any]
         else { return [] }
+        var closes = raw
+        if adjusted {
+            guard let series = (indicators["adjclose"] as? [[String: Any]])?.first,
+                let values = series["adjclose"] as? [Any]
+            else { return [] }
+            closes = values
+        }
         var points: [(String, Double)] = []
         for (index, stamp) in stamps.enumerated() where index < closes.count {
             if let close = closes[index] as? Double, close > 0 {

@@ -70,6 +70,17 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   successor's label; a symbol that only trades at $1.00 is treated as cash; and at import, a new symbol
   replacing a holding with the same share count and a similar price is recorded as a ticker change.
 
+## Returns, gains and comparisons
+
+- Put in vs earned splits the change in value into money put in, dividends and interest, and price moves, and
+  gives two returns: time-weighted (how the investments did) and dollar-weighted (what the dollars earned).
+- The same starting value and deposits are replayed into index funds from `history/benchmarks.csv`
+  (dividend-adjusted prices), so the portfolio can be compared with them over the same dates.
+- Gains shows what each account and each label earned over the last month, three months, six months and year.
+  The rows add up to exactly what the whole portfolio earned.
+- The audit accepts a share count that differs from a snapshot by exactly the transactions dated that
+  snapshot's own day, and reports it as a late posting.
+
 ## Data folder
 
 - `accounts.csv` account, broker, tax_type, import_name
@@ -78,6 +89,7 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - `snapshots/YYYY-MM-DD.csv` one holdings file per date
 - `reconciliations/YYYY-MM-DD.csv` account, symbol, event, note
 - `sources/YYYY-MM-DD.csv` account, source, reported_total, as_of
-- `history/transactions.csv` date, account, symbol, type, units, amount
+- `history/transactions.csv` date, account, symbol, type, units, amount, description
 - `history/prices.csv` symbol, date, price
+- `history/benchmarks.csv` symbol, name, date, price
 - `estimates/YYYY-MM-DD.csv` rebuilt weekly snapshots, same format as real ones
