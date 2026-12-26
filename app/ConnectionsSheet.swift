@@ -80,6 +80,7 @@ struct ConnectionsSheet: View {
             }
             HStack {
                 Button(found.isEmpty ? "Save and check" : "Check again") { check() }
+                    .help("Save the keys in the Keychain and list the accounts SnapTrade can see")
                     .disabled(isChecking)
                 Button("Connect a brokerage…") {
                     guard let saved = SnapTradeCredentials.load() else {
@@ -95,6 +96,7 @@ struct ConnectionsSheet: View {
                         }
                     }
                 }
+                .help("Open SnapTrade in your browser to link a brokerage")
                 Button("Forget keys") {
                     SnapTradeCredentials.clear()
                     clientId = ""
@@ -102,6 +104,7 @@ struct ConnectionsSheet: View {
                     found = []
                     status = "Keys removed from the Keychain."
                 }
+                .help("Remove the SnapTrade keys from this Mac. Syncing stops until you enter them again; saved data stays")
                 Spacer()
             }
             if !status.isEmpty {
@@ -143,6 +146,7 @@ struct ConnectionsSheet: View {
                     store.sync()
                 }
                 .keyboardShortcut(.defaultAction)
+                .help("Save how accounts are matched, then get current positions")
                 .disabled(!isReady)
             }
         }

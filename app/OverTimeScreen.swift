@@ -211,6 +211,7 @@ struct OverTimeScreen: View {
                 HStack(spacing: 12) {
                     Toggle("Weekly detail", isOn: $store.showsWeekly)
                         .toggleStyle(.switch)
+                        .help("Fill in the weeks between real snapshots with estimates rebuilt from your transactions")
                     Button(store.isBuildingHistory ? "Building…" : "Build or refresh weekly history") {
                         store.buildWeeklyHistory()
                     }

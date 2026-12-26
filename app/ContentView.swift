@@ -12,6 +12,18 @@ enum Screen: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
+    var help: String {
+        switch self {
+        case .holdings: return "Everything you own, by label or by account"
+        case .allocation: return "How your money is divided up"
+        case .changes: return "What changed since an earlier snapshot, and review it"
+        case .overTime: return "Value, money put in, returns and gains over time"
+        case .accuracy: return "The checks run on your numbers, and comparing them with a broker file"
+        case .setup: return "Change labels and tax treatment, and manage backups"
+        case .sources: return "Where each number comes from and what it cannot tell you"
+        }
+    }
+
     var title: String {
         switch self {
         case .holdings: return "Holdings"
@@ -51,7 +63,7 @@ struct ContentView: View {
     var body: some View {
         NavigationSplitView {
             List(Screen.allCases, selection: $store.screen) { item in
-                Label(item.title, systemImage: item.icon).tag(item)
+                Label(item.title, systemImage: item.icon).tag(item).help(item.help)
             }
             .navigationSplitViewColumnWidth(200)
         } detail: {
@@ -100,6 +112,7 @@ struct ContentView: View {
                     Picker("Snapshot", selection: selectedDate) {
                         ForEach(overview.dates, id: \.self) { Text($0).tag($0) }
                     }
+                    .help("Snapshot: choose which saved date to look at")
                 }
                 Button {
                     store.sync()
@@ -107,31 +120,31 @@ struct ContentView: View {
                     Label("Sync", systemImage: "arrow.triangle.2.circlepath")
                 }
                 .disabled(store.isSyncing)
-                .help("Fetch current positions from your connected brokerages")
+                .help("Sync: get current positions from your brokerages and save a new snapshot")
                 Button {
                     store.showsConnections = true
                 } label: {
                     Label("Connections", systemImage: "link")
                 }
-                .help("Set up or change the SnapTrade connection")
+                .help("Connections: link brokerages, match their accounts to yours, turn daily sync on or off")
                 Button {
                     isImporting = true
                 } label: {
                     Label("Import", systemImage: "square.and.arrow.down")
                 }
-                .help("Import a Schwab or Fidelity positions export")
+                .help("Import: add a snapshot from a positions file you downloaded from Schwab or Fidelity")
                 if let pdfURL = store.pdfURL {
                     ShareLink(item: pdfURL) {
                         Label("Share PDF", systemImage: "square.and.arrow.up")
                     }
-                    .help("Share this snapshot as a PDF")
+                    .help("Share: send this snapshot as a PDF by Mail, Messages or AirDrop")
                 }
                 Button {
                     store.chooseDataDirectory()
                 } label: {
                     Label("Data Folder", systemImage: "folder")
                 }
-                .help(store.dataDirectory)
+                .help("Data folder: choose where the app keeps its files. Now \(store.dataDirectory)")
             }
         }
         .fileImporter(isPresented: $isImporting, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in

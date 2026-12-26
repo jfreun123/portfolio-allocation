@@ -277,7 +277,6 @@ struct AllocationShiftTable: View {
 struct ReviewDeck: View {
     let items: [ReviewItem]
     let total: Int
-    let diff: Diff
     let fromDate: String
     let toDate: String
     var scrolls = true
@@ -367,30 +366,19 @@ struct ReviewDeck: View {
                     } label: {
                         Label("Later", systemImage: "arrow.left")
                     }
+                    .help("Skip this change for now and come back to it")
                     Button {
                         finish(confirm: true)
                     } label: {
                         Label("Confirm", systemImage: "arrow.right")
                     }
+                    .help("Mark this change as reviewed")
                     .keyboardShortcut(.defaultAction)
                 }
                 .controlSize(.large)
                 Text("Swipe or drag right to confirm, left to come back to it later. Arrow keys and Return work too.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
-            } else {
-                MaybeScroll(enabled: scrolls) {
-                    VStack(spacing: 20) {
-                        Label("Every change has been reviewed", systemImage: "checkmark.circle.fill")
-                            .font(.title3)
-                            .foregroundStyle(Palette.good)
-                        AllocationShiftTable(diff: diff)
-                    }
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
-                    .frame(maxWidth: .infinity)
-                }
-                .frame(maxHeight: .infinity, alignment: .top)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

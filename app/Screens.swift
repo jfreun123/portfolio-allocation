@@ -497,6 +497,7 @@ struct ReviewRow: View {
                     }
                 }
                 .frame(width: 84)
+                .help(item.reviewed ? "Add or change the note on this change" : "Mark this change as reviewed")
             }
         }
         .monospacedDigit()
@@ -591,6 +592,7 @@ struct ReviewList: View {
                     Button("Confirm all \(openPrices) price changes") {
                         store.confirmAll(event: "price change")
                     }
+                    .help("Mark every change that is only a price move as reviewed")
                 }
             }
             HStack(spacing: 12) {
@@ -643,8 +645,10 @@ struct ChangesScreen: View {
     }
 
     var body: some View {
-        let showsList = wantsList || !(overview.reconcile?.reviewable ?? true)
-        MaybeScroll(enabled: scrolls && showsList) {
+        let isWide = !(overview.reconcile?.reviewable ?? true)
+        let openItems = overview.reconcile?.items.filter { !$0.reviewed } ?? []
+        let isReviewing = !isWide && !openItems.isEmpty
+        Group {
             if let diff = overview.diff, let reconcile = overview.reconcile {
                 VStack(alignment: .leading, spacing: 24) {
                     HStack(alignment: .top) {
@@ -671,7 +675,7 @@ struct ChangesScreen: View {
                                 ForEach(earlierDates, id: \.self) { Text(Format.snapshotLabel($0)).tag($0) }
                             }
                             .labelsHidden()
-                            .fixedSize()
+                            .frame(width: 220, alignment: .trailing)
                             Text("to \(Format.snapshotLabel(diff.to))").foregroundStyle(.secondary)
                         }
                     }
@@ -681,49 +685,63 @@ struct ChangesScreen: View {
                         StatTile(title: "Reinvested dividends", value: Format.signed(diff.dividends))
                         StatTile(title: "Price changes", value: Format.signed(diff.price))
                         StatTile(title: "Cash moved", value: Format.signed(diff.cash))
-                        if diff.other != 0 {
-                            StatTile(title: "Other", value: Format.signed(diff.other))
-                        }
+                        StatTile(title: "Other", value: Format.signed(diff.other))
                     }
 
                     HStack {
-                        Text(reconcile.reviewable ? "Review each change" : "Every change").font(.headline)
-                        if !reconcile.reviewable {
-                            Text("Reviewing is only for consecutive snapshots; this is a wider comparison.")
+                        Text("What changed").font(.headline)
+                        if isWide {
+                            Text("To review changes, compare with the snapshot just before this one.")
                                 .foregroundStyle(.secondary)
+                        } else if !isReviewing {
+                            Label("Every change has been reviewed", systemImage: "checkmark.circle.fill")
+                                .foregroundStyle(Palette.good)
                         }
                         Spacer()
-                        if reconcile.reviewable {
-                            Picker("View", selection: $wantsList) {
-                                Text("One at a time").tag(false)
-                                Text("List").tag(true)
-                            }
-                            .pickerStyle(.segmented)
-                            .labelsHidden()
-                            .fixedSize()
+                        Picker("View", selection: $wantsList) {
+                            Text(isReviewing ? "One at a time" : "Allocation").tag(false)
+                            Text("List").tag(true)
                         }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 220, alignment: .trailing)
+                        .help("Switch between the summary view and the full list of changes")
                     }
 
-                    if showsList {
-                        ReviewList(reconcile: reconcile)
-                        AllocationShiftTable(diff: diff)
-                    } else {
+                    if isReviewing && !wantsList {
                         ReviewDeck(
-                            items: reconcile.items.filter { !$0.reviewed }, total: reconcile.totalItems,
-                            diff: diff, fromDate: diff.from, toDate: diff.to, scrolls: scrolls)
-                    }
-
-                    if showsList, !reconcile.unmatched.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text("Reviews that match no change").font(.headline)
-                            ForEach(reconcile.unmatched) { entry in
-                                Text("\(entry.account) · \(entry.symbol) · \(EventName.title(entry.event))")
+                            items: openItems, total: reconcile.totalItems,
+                            fromDate: diff.from, toDate: diff.to, scrolls: scrolls)
+                    } else {
+                        MaybeScroll(enabled: scrolls) {
+                            VStack(alignment: .leading, spacing: 24) {
+                                if wantsList {
+                                    ReviewList(reconcile: reconcile)
+                                }
+                                if !wantsList || isReviewing {
+                                    AllocationShiftTable(diff: diff)
+                                        .frame(maxWidth: .infinity)
+                                }
+                                if wantsList, !reconcile.unmatched.isEmpty {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text("Reviews that match no change").font(.headline)
+                                        ForEach(reconcile.unmatched) { entry in
+                                            Text("\(entry.account) · \(entry.symbol) · \(EventName.title(entry.event))")
+                                        }
+                                    }
+                                }
                             }
+                            .padding(.horizontal, 20)
+                            .padding(.top, 12)
+                            .padding(.bottom, 24)
                         }
+                        .padding(.horizontal, -20)
+                        .padding(.top, -12)
+                        .frame(maxHeight: .infinity, alignment: .top)
                     }
                 }
-                .padding(20)
-                .frame(maxHeight: showsList ? nil : .infinity, alignment: .top)
+                .padding([.horizontal, .top], 20)
+                .frame(maxHeight: .infinity, alignment: .top)
             } else {
                 Text("This is the first snapshot, so there is nothing to compare it with yet.")
                     .foregroundStyle(.secondary)

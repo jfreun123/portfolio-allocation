@@ -119,11 +119,14 @@ struct SetupScreen: View {
                     }
                     HStack {
                         Button("Back up now") { store.backUpNow() }
+                            .help("Copy the data files into a new dated backup folder")
                         Button(store.backupDirectory.isEmpty ? "Also back up to another folder…" : "Change the other folder…") {
                             store.chooseBackupDirectory()
                         }
+                        .help("Choose a second place for backups, such as another disk or a cloud folder")
                         if !store.backupDirectory.isEmpty {
                             Button("Stop the second copy") { store.stopExtraBackups() }
+                                .help("Stop copying backups there. Copies already made stay")
                         }
                     }
                 }

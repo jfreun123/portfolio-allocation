@@ -64,6 +64,7 @@ struct AccuracyScreen: View {
                     )
                     .foregroundStyle(.secondary)
                     Button("Choose a positions export…") { isChoosing = true }
+                        .help("Compare this snapshot with a broker's file, line by line. Nothing is imported")
                     if let problem {
                         Text(problem).foregroundStyle(Palette.critical)
                     }

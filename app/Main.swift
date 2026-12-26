@@ -202,6 +202,7 @@ enum Main {
             let status = MainActor.assumeIsolated { runHeadless() }
             exit(status)
         }
+        UserDefaults.standard.register(defaults: ["NSInitialToolTipDelay": 250])
         PortfolioApp.main()
     }
 }
