@@ -12,6 +12,14 @@ final class Store: ObservableObject {
     @Published var flowHistory: History?
     @Published var risk: Risk?
     @Published var swings: Swings?
+    @Published var yearReview: YearReview?
+    @Published var life: Life?
+    @Published var yearAccount = UserDefaults.standard.string(forKey: "yearAccount") ?? "" {
+        didSet {
+            UserDefaults.standard.set(yearAccount, forKey: "yearAccount")
+            loadYears()
+        }
+    }
     @Published var flowPeriod = "1 year" {
         didSet { loadFlowHistory() }
     }
@@ -47,6 +55,7 @@ final class Store: ObservableObject {
             contributions = try? Engine.contributions(dataDirectory: dataDirectory)
             gains = try? Engine.gains(dataDirectory: dataDirectory)
             loadFlowHistory()
+            loadYears()
             errorMessage = nil
             let performance = Report.performance(loaded, dataDirectory: dataDirectory)
             pdfURL = try? Report.write(
@@ -155,6 +164,78 @@ final class Store: ObservableObject {
 
     var backupDirectory: String {
         UserDefaults.standard.string(forKey: Store.backupKey) ?? ""
+    }
+
+    private func loadYears() {
+        do {
+            yearReview = try Engine.years(dataDirectory: dataDirectory, account: yearAccount)
+            life = try Engine.life(dataDirectory: dataDirectory)
+        } catch {
+            notice = "Could not read the yearly review or life paths: \(error.localizedDescription)"
+        }
+    }
+
+    @discardableResult
+    private func change(_ what: String, _ action: () throws -> Void) -> Bool {
+        do {
+            try action()
+            notice = nil
+            loadYears()
+            return true
+        } catch {
+            notice = "Could not change \(what): \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    func setYear(_ year: Int, field: String, value: String) {
+        change("that figure") {
+            try Engine.setYear(dataDirectory: dataDirectory, year: year, field: field, value: value)
+        }
+    }
+
+    func setLife(_ kind: String, _ name: String, _ item: String, _ value: String) {
+        change("that") {
+            try Engine.setLife(dataDirectory: dataDirectory, kind: kind, name: name, item: item, value: value)
+        }
+    }
+
+    func setBirthDate(_ date: String) {
+        change("the date of birth") { try Engine.setBirthDate(dataDirectory: dataDirectory, date: date) }
+    }
+
+    private func unused(_ base: String, _ taken: [String]) -> String {
+        var name = base
+        var number = 2
+        while taken.contains(name) {
+            name = "\(base) \(number)"
+            number += 1
+        }
+        return name
+    }
+
+    func addDecision(_ template: String) -> String? {
+        let name = unused(template == "Something else" ? "New decision" : template, life?.decisions.map(\.name) ?? [])
+        let isAdded = change("the decisions") {
+            try Engine.addDecision(dataDirectory: dataDirectory, template: template, name: name)
+        }
+        return isAdded ? name : nil
+    }
+
+    func addPath() -> String? {
+        let name = unused("New path", life?.paths.map(\.name) ?? [])
+        let isAdded = change("the paths") {
+            try Engine.setLife(dataDirectory: dataDirectory, kind: "path", name: name, item: "", value: "")
+        }
+        return isAdded ? name : nil
+    }
+
+    func renameLife(_ kind: String, _ name: String, to new: String) -> Bool {
+        change("the name") { try Engine.renameLife(dataDirectory: dataDirectory, kind: kind, from: name, to: new) }
+    }
+
+    func deleteLife(_ kind: String, _ name: String) {
+        change("that") { try Engine.deleteLife(dataDirectory: dataDirectory, kind: kind, name: name) }
     }
 
     func setCategory(symbol: String, category: String) {

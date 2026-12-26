@@ -92,6 +92,17 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - The audit accepts a share count that differs from a snapshot by exactly the transactions dated that
   snapshot's own day, and reports it as a late posting.
 
+## Yearly review and what if
+
+- Yearly review keeps one row a year. Income, expenses and notes are typed; contribution, broker return and net worth
+  are filled in from the data for years it covers, and a typed figure always wins.
+- What if starts from life as it is now and adds decisions. A decision is a set of changes to pay, expenses, growth,
+  one-off amounts or a home, between two ages. A path is a choice of decisions, so one decision can be used in many
+  paths and new ones need no code.
+- An amount to leave behind can be set for every path or inside a decision, and each path shows how often it is met.
+- Every path also runs through 5,000 made-up market histories, to show bad and good luck and how often the money lasts.
+  Amounts are in today's dollars unless switched.
+
 ## Data folder
 
 - `accounts.csv` account, broker, tax_type, import_name
@@ -100,6 +111,9 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - `snapshots/YYYY-MM-DD.csv` one holdings file per date
 - `reconciliations/YYYY-MM-DD.csv` account, symbol, event, note
 - `sources/YYYY-MM-DD.csv` account, source, reported_total, as_of
+- `yearly.csv` year, income, expenses, contribution, performance, outside, net_worth, notes
+- `life.csv` kind, name, item, value (described in `src/app/life.hpp`)
+- `profile.csv` item, value (date of birth, for the current age in What if)
 - `history/transactions.csv` date, account, symbol, type, units, amount, description
 - `history/prices.csv` symbol, date, price
 - `history/benchmarks.csv` symbol, name, date, price

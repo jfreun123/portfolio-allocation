@@ -6,6 +6,8 @@ enum Screen: String, CaseIterable, Identifiable {
     case allocation
     case changes
     case overTime
+    case years
+    case life
     case accuracy
     case setup
     case sources
@@ -18,6 +20,8 @@ enum Screen: String, CaseIterable, Identifiable {
         case .allocation: return "How your money is divided up"
         case .changes: return "What changed since an earlier snapshot, and review it"
         case .overTime: return "Value, money put in, returns and gains over time"
+        case .years: return "Income, expenses, contributions and net worth, one row a year"
+        case .life: return "Try out how your net worth could grow under different choices"
         case .accuracy: return "The checks run on your numbers, and comparing them with a broker file"
         case .setup: return "Change labels and tax treatment, and manage backups"
         case .sources: return "Where each number comes from and what it cannot tell you"
@@ -30,6 +34,8 @@ enum Screen: String, CaseIterable, Identifiable {
         case .allocation: return "Allocation"
         case .changes: return "Changes"
         case .overTime: return "Over time"
+        case .years: return "Yearly review"
+        case .life: return "What if"
         case .accuracy: return "Accuracy"
         case .setup: return "Labels & accounts"
         case .sources: return "Data sources"
@@ -42,6 +48,8 @@ enum Screen: String, CaseIterable, Identifiable {
         case .allocation: return "chart.bar.xaxis"
         case .changes: return "arrow.left.arrow.right"
         case .overTime: return "chart.xyaxis.line"
+        case .years: return "calendar"
+        case .life: return "questionmark.diamond"
         case .accuracy: return "checkmark.shield"
         case .setup: return "slider.horizontal.3"
         case .sources: return "point.3.connected.trianglepath.dotted"
@@ -90,6 +98,10 @@ struct ContentView: View {
                         } else {
                             Text("No history could be loaded.").foregroundStyle(.secondary).padding(20)
                         }
+                    case .years:
+                        if let review = store.yearReview { YearsScreen(review: review) } else { Spacer() }
+                    case .life:
+                        if let life = store.life { LifeScreen(life: life) } else { Spacer() }
                     case .accuracy: AccuracyScreen(overview: overview)
                     case .setup: SetupScreen(overview: overview)
                     case .sources: DataSourcesScreen(overview: overview)

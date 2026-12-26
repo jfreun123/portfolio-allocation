@@ -209,6 +209,121 @@ struct Swings: Decodable {
     let holdings: [SwingShare]
 }
 
+struct YearFigure: Decodable {
+    let typed: Int?
+    let filled: Int?
+}
+
+struct YearRow: Decodable, Identifiable {
+    let year: Int
+    let filledThrough: String
+    let income: YearFigure
+    let expenses: YearFigure
+    let contribution: YearFigure
+    let performance: YearFigure
+    let outside: YearFigure
+    let netWorth: YearFigure
+    let change: Int?
+    let changeRate: Int?
+    let notes: String
+    var id: Int { year }
+
+    static func blank(_ year: Int) -> YearRow {
+        let empty = YearFigure(typed: nil, filled: nil)
+        return YearRow(
+            year: year, filledThrough: "", income: empty, expenses: empty, contribution: empty, performance: empty,
+            outside: empty, netWorth: empty, change: nil, changeRate: nil, notes: "")
+    }
+}
+
+struct YearReview: Decodable {
+    let account: String
+    let broker: String
+    let accounts: [String]
+    let rows: [YearRow]
+}
+
+struct LifeValue: Decodable, Identifiable {
+    let item: String
+    let value: Int
+    var id: String { item }
+}
+
+struct Decision: Decodable, Identifiable {
+    let name: String
+    let fromAge: Int?
+    let untilAge: Int?
+    let effects: [LifeValue]
+    var id: String { name }
+}
+
+struct LifeYear: Decodable, Identifiable {
+    let age: Int
+    let invested: Int
+    let netWorth: Int
+    let assets: Int
+    let investedToday: Int
+    let netWorthToday: Int
+    let assetsToday: Int
+    let low: Int
+    let high: Int
+    let lowToday: Int
+    let highToday: Int
+    let lasts: Int
+    var id: Int { age }
+}
+
+struct EndingBin: Decodable {
+    let from: Int
+    let to: Int
+    let share: Int
+    let hasRunOut: Bool
+}
+
+struct SampleYear: Decodable, Identifiable {
+    let age: Int
+    let growth: Int
+    let netWorth: Int
+    let netWorthToday: Int
+    var id: Int { age }
+}
+
+struct SampleRun: Decodable, Identifiable {
+    let name: String
+    let runsOut: Int?
+    let years: [SampleYear]
+    var id: String { name }
+}
+
+struct LifePath: Decodable, Identifiable {
+    let name: String
+    let decisions: [String]
+    let runsOut: Int?
+    let lastsIfSlower: Int
+    let goal: Int
+    let goalToday: Int
+    let leaves: Int
+    let years: [LifeYear]
+    let endings: [EndingBin]
+    let endingsToday: [EndingBin]
+    let samples: [SampleRun]
+    var id: String { name }
+}
+
+struct Life: Decodable {
+    let today: Int
+    let birthDate: String
+    let currentAge: Int?
+    let templates: [String]
+    let base: [LifeValue]
+    let decisions: [Decision]
+    let paths: [LifePath]
+
+    func value(_ item: String) -> Int? {
+        base.first { $0.item == item }?.value
+    }
+}
+
 struct GainPeriod: Decodable {
     let name: String
     let from: String
@@ -373,6 +488,38 @@ enum Engine {
 
     static func setTaxType(dataDirectory: String, account: String, taxType: String) throws {
         let _: Empty = try decode(pf_set_tax_type(dataDirectory, account, taxType))
+    }
+
+    static func years(dataDirectory: String, account: String) throws -> YearReview {
+        try decode(pf_years(dataDirectory, account))
+    }
+
+    static func setYear(dataDirectory: String, year: Int, field: String, value: String) throws {
+        let _: Empty = try decode(pf_set_year(dataDirectory, String(year), field, value))
+    }
+
+    static func life(dataDirectory: String) throws -> Life {
+        try decode(pf_life(dataDirectory))
+    }
+
+    static func setBirthDate(dataDirectory: String, date: String) throws {
+        let _: Empty = try decode(pf_set_birth_date(dataDirectory, date))
+    }
+
+    static func setLife(dataDirectory: String, kind: String, name: String, item: String, value: String) throws {
+        let _: Empty = try decode(pf_set_life(dataDirectory, kind, name, item, value))
+    }
+
+    static func addDecision(dataDirectory: String, template: String, name: String) throws {
+        let _: Empty = try decode(pf_add_decision(dataDirectory, template, name))
+    }
+
+    static func renameLife(dataDirectory: String, kind: String, from: String, to: String) throws {
+        let _: Empty = try decode(pf_rename_life(dataDirectory, kind, from, to))
+    }
+
+    static func deleteLife(dataDirectory: String, kind: String, name: String) throws {
+        let _: Empty = try decode(pf_delete_life(dataDirectory, kind, name))
     }
 
     static func backup(dataDirectory: String, destination: String) throws -> String {

@@ -467,6 +467,43 @@ TEST_CASE("swings are split between the holdings that caused them") {
     CHECK(contains(take(pf_swings(path.c_str(), "2026-03-01")), R"("weeks":0,"labels":[],"holdings":[])"));
 }
 
+TEST_CASE("the yearly review keeps what was typed and fills in the rest") {
+    const std::filesystem::path directory = copy_samples();
+    std::filesystem::rename(directory / "snapshots" / "2026-01-01.csv", directory / "snapshots" / "2025-12-31.csv");
+    std::filesystem::create_directories(directory / "history");
+    std::ofstream{directory / "history" / "transactions.csv"} << "date,account,symbol,type,units,amount\n"
+                                                                 "2025-12-31,Brokerage,,TRANSFER,,500.00\n"
+                                                                 "2026-02-01,Brokerage,,TRANSFER,,40.00\n"
+                                                                 "2026-02-01,Plan,,TRANSFER,,10.00\n";
+    const std::string path = directory.string();
+    const auto set = [&](const char* year, const char* field, const char* value) {
+        return take(pf_set_year(path.c_str(), year, field, value));
+    };
+    CHECK(contains(set("2025", "income", "$129,272"), R"("ok":true)"));
+    CHECK(contains(set("2025", "performance", "18.27%"), R"("ok":true)"));
+    CHECK(contains(set("2025", "net_worth", "2,000"), R"("ok":true)"));
+    CHECK(contains(set("2025", "notes", "New job, moved"), R"("ok":true)"));
+    CHECK(contains(set("2024", "net_worth", "1000"), R"("ok":true)"));
+    CHECK(contains(set("2026", "outside", "100"), R"("ok":true)"));
+    CHECK(contains(set("2026", "income", "lots"), R"("ok":false)"));
+    CHECK(contains(set("2026", "salary", "1"), R"("ok":false)"));
+    CHECK(contains(set("soon", "income", "1"), R"("ok":false)"));
+
+    const std::string review = take(pf_years(path.c_str(), ""));
+    CHECK(contains(review, R"("account":"Brokerage","broker":"Example Broker","accounts":["Brokerage"])"));
+    CHECK(contains(review, R"({"year":2024,"filled_through":"","income":{"typed":null,"filled":null})"));
+    CHECK(contains(review, R"("income":{"typed":12927200,"filled":null})"));
+    CHECK(contains(review, R"("performance":{"typed":1827,"filled":null})"));
+    CHECK(contains(review, R"("net_worth":{"typed":200000,"filled":260000},"change":100000,"change_rate":10000,"notes":"New job, moved")"));
+    CHECK(contains(review, R"("contribution":{"typed":null,"filled":4000})"));
+    CHECK(contains(review, R"("net_worth":{"typed":null,"filled":287000},"change":87000,"change_rate":4350)"));
+
+    set("2026", "contribution", "12.50");
+    CHECK(contains(take(pf_years(path.c_str(), "*")), R"("contribution":{"typed":1250,"filled":4000})"));
+    set("2024", "net_worth", "");
+    CHECK_FALSE(contains(take(pf_years(path.c_str(), "")), R"("year":2024)"));
+}
+
 TEST_CASE("a fetched window of transactions is merged into the stored history") {
     const std::filesystem::path directory = copy_samples();
     const std::filesystem::path stored = directory / "history" / "transactions.csv";

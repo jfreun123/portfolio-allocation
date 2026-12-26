@@ -47,6 +47,12 @@ enum Main {
             ("changes", AnyView(ChangesScreen(overview: overview, scrolls: false))),
         ]
         var all = screens
+        if let review = try? Engine.years(dataDirectory: value(after: "--data") ?? "", account: "") {
+            all.append(("years", AnyView(YearsScreen(review: review, scrolls: false))))
+        }
+        if let life = try? Engine.life(dataDirectory: value(after: "--data") ?? "") {
+            all.append(("life", AnyView(LifeScreen(life: life, scrolls: false))))
+        }
         if let history = try? Engine.history(
             dataDirectory: value(after: "--data") ?? "", includeEstimates: CommandLine.arguments.contains("--weekly"))
         {

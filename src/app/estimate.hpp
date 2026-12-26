@@ -80,6 +80,11 @@
  * money that was in it. A symbol held in several accounts is one row. The
  * report is empty for fewer than fewest_risk_weeks (benchmark.hpp) weeks.
  *
+ * year_facts gives, for every calendar year the history covers from its first
+ * day, what the yearly review (years.hpp) fills in: value at the close of the
+ * year before and at the year's end or the latest snapshot, deposits by
+ * account, and each broker's time-weighted return.
+ *
  * distributions lists what each holding paid between two dates: the cash
  * amount, and the units it bought back when it was reinvested.
  *
@@ -96,6 +101,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -190,8 +196,18 @@ struct SwingReport {
     std::vector<SwingShare> holdings;
 };
 
+struct YearFacts {
+    int year = 0;
+    Date through;
+    Money opening;
+    Money closing;
+    std::map<std::string, Money> deposits;
+    std::map<std::string, std::int64_t> broker_return_bp;
+};
+
 bool has_history(const std::filesystem::path& data_dir);
 std::expected<GainReport, std::string> gains(const std::filesystem::path& data_dir);
+std::expected<std::vector<YearFacts>, std::string> year_facts(const std::filesystem::path& data_dir);
 std::expected<SwingReport, std::string> swings(const std::filesystem::path& data_dir, Date from);
 std::expected<oop::Portfolio, std::string> portfolio_on(const std::filesystem::path& data_dir, Date date);
 std::expected<std::vector<Distribution>, std::string> distributions(const std::filesystem::path& data_dir, Date from,

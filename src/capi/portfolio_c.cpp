@@ -2,6 +2,8 @@
 
 #include "app/audit.hpp"
 #include "app/benchmark.hpp"
+#include "app/life.hpp"
+#include "app/years.hpp"
 #include "app/history.hpp"
 #include "app/estimate.hpp"
 #include "app/service.hpp"
@@ -1112,6 +1114,250 @@ char* pf_set_tax_type(const char* data_dir, const char* account, const char* tax
     const auto changed =
         app::set_tax_type(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(account)}, *tax_type);
     return changed ? succeeded() : failure(changed.error());
+}
+
+char* pf_years(const char* data_dir_text, const char* account_text) {
+    const auto review = app::years(std::filesystem::path{or_empty(data_dir_text)}, std::string{or_empty(account_text)});
+    if (!review) {
+        return failure(review.error());
+    }
+    Json json;
+    const auto optional_number = [&](std::string_view name, const std::optional<std::int64_t>& value) {
+        json.key(name);
+        if (value) {
+            json.number(*value);
+        } else {
+            json.null();
+        }
+    };
+    json.begin_object();
+    json.member_boolean("ok", true);
+    json.member("account", review->account);
+    json.member("broker", review->broker);
+    json.key("accounts");
+    json.begin_array();
+    for (const std::string& name : review->accounts) {
+        json.string(name);
+    }
+    json.end_array();
+    json.key("rows");
+    json.begin_array();
+    for (const app::YearRow& row : review->rows) {
+        json.begin_object();
+        json.member_number("year", row.year);
+        json.member("filled_through", row.filled_through ? format_date(*row.filled_through) : "");
+        const std::pair<std::string_view, const app::YearFigure*> figures[] = {
+            {"income", &row.income},           {"expenses", &row.expenses}, {"contribution", &row.contribution},
+            {"performance", &row.performance_bp}, {"outside", &row.outside},   {"net_worth", &row.net_worth}};
+        for (const auto& [name, figure] : figures) {
+            json.key(name);
+            json.begin_object();
+            optional_number("typed", figure->typed);
+            optional_number("filled", figure->filled);
+            json.end_object();
+        }
+        optional_number("change", row.change);
+        optional_number("change_rate", row.change_bp);
+        json.member("notes", row.notes);
+        json.end_object();
+    }
+    json.end_array();
+    json.end_object();
+    return duplicate(json.text());
+}
+
+char* pf_set_year(const char* data_dir, const char* year_text, const char* field, const char* value) {
+    const auto day = parse_date(std::string{or_empty(year_text)} + "-01-01");
+    if (!day) {
+        return failure("That is not a year.");
+    }
+    const auto saved = app::set_year(std::filesystem::path{or_empty(data_dir)}, static_cast<int>(day->year()),
+                                     std::string{or_empty(field)}, std::string{or_empty(value)});
+    return saved ? succeeded() : failure(saved.error());
+}
+
+char* pf_life(const char* data_dir_text) {
+    const std::filesystem::path data_dir{or_empty(data_dir_text)};
+    const auto review = app::years(data_dir, "");
+    if (!review) {
+        return failure(review.error());
+    }
+    Money today;
+    if (!review->rows.empty()) {
+        today = Money{review->rows.back().net_worth.shown().value_or(0)};
+    }
+    const auto birth = app::birth_date(data_dir);
+    if (!birth) {
+        return failure(birth.error());
+    }
+    std::optional<int> age;
+    const auto dates = oop::list_snapshots(data_dir);
+    if (*birth && dates && !dates->empty()) {
+        age = app::age_on(**birth, dates->back());
+    }
+    const auto life = app::life(data_dir, today, age);
+    if (!life) {
+        return failure(life.error());
+    }
+    Json json;
+    const auto optional_age = [&](std::string_view name, const std::optional<int>& value) {
+        json.key(name);
+        if (value) {
+            json.number(*value);
+        } else {
+            json.null();
+        }
+    };
+    const auto write_endings = [&](std::string_view name, const std::vector<app::EndingBin>& bins) {
+        json.key(name);
+        json.begin_array();
+        for (const app::EndingBin& bin : bins) {
+            json.begin_object();
+            json.member_number("from", bin.from.cents);
+            json.member_number("to", bin.to.cents);
+            json.member_number("share", bin.share);
+            json.member_boolean("has_run_out", bin.has_run_out);
+            json.end_object();
+        }
+        json.end_array();
+    };
+    const auto write_values = [&](std::string_view name, const std::vector<app::LifeValue>& values) {
+        json.key(name);
+        json.begin_array();
+        for (const app::LifeValue& value : values) {
+            json.begin_object();
+            json.member("item", value.item);
+            json.member_number("value", value.value);
+            json.end_object();
+        }
+        json.end_array();
+    };
+    json.begin_object();
+    json.member_boolean("ok", true);
+    json.member_number("today", today.cents);
+    json.member("birth_date", *birth ? format_date(**birth) : "");
+    optional_age("current_age", life->current_age);
+    json.key("templates");
+    json.begin_array();
+    for (const std::string& name : app::decision_templates()) {
+        json.string(name);
+    }
+    json.end_array();
+    write_values("base", life->base);
+    json.key("decisions");
+    json.begin_array();
+    for (const app::Decision& decision : life->decisions) {
+        json.begin_object();
+        json.member("name", decision.name);
+        optional_age("from_age", decision.from_age);
+        optional_age("until_age", decision.until_age);
+        write_values("effects", decision.effects);
+        json.end_object();
+    }
+    json.end_array();
+    json.key("paths");
+    json.begin_array();
+    for (const app::LifePath& path : life->paths) {
+        json.begin_object();
+        json.member("name", path.name);
+        optional_age("runs_out", path.runs_out);
+        json.member_number("lasts_if_slower", path.lasts_if_slower);
+        json.member_number("goal", path.goal.cents);
+        json.member_number("goal_today", path.goal_today.cents);
+        json.member_number("leaves", path.leaves);
+        json.key("decisions");
+        json.begin_array();
+        for (const std::string& name : path.decisions) {
+            json.string(name);
+        }
+        json.end_array();
+        json.key("years");
+        json.begin_array();
+        for (const app::LifeYear& year : path.years) {
+            json.begin_object();
+            json.member_number("age", year.age);
+            json.member_number("invested", year.invested.cents);
+            json.member_number("net_worth", year.net_worth.cents);
+            json.member_number("assets", year.assets.cents);
+            json.member_number("invested_today", year.invested_today.cents);
+            json.member_number("net_worth_today", year.net_worth_today.cents);
+            json.member_number("assets_today", year.assets_today.cents);
+            json.member_number("low", year.low.cents);
+            json.member_number("middle", year.middle.cents);
+            json.member_number("high", year.high.cents);
+            json.member_number("low_today", year.low_today.cents);
+            json.member_number("middle_today", year.middle_today.cents);
+            json.member_number("high_today", year.high_today.cents);
+            json.member_number("lasts", year.lasts);
+            json.end_object();
+        }
+        json.end_array();
+        write_endings("endings", path.endings);
+        write_endings("endings_today", path.endings_today);
+        json.key("samples");
+        json.begin_array();
+        for (const app::SampleRun& run : path.samples) {
+            json.begin_object();
+            json.member("name", run.name);
+            optional_age("runs_out", run.runs_out);
+            json.key("years");
+            json.begin_array();
+            for (const app::SampleYear& year : run.years) {
+                json.begin_object();
+                json.member_number("age", year.age);
+                json.member_number("growth", year.growth);
+                json.member_number("net_worth", year.net_worth.cents);
+                json.member_number("net_worth_today", year.net_worth_today.cents);
+                json.end_object();
+            }
+            json.end_array();
+            json.end_object();
+        }
+        json.end_array();
+        json.end_object();
+    }
+    json.end_array();
+    json.end_object();
+    return duplicate(json.text());
+}
+
+char* pf_set_life(const char* data_dir, const char* kind, const char* name, const char* item, const char* value) {
+    const auto saved =
+        app::set_life(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(kind)}, std::string{or_empty(name)},
+                      std::string{or_empty(item)}, std::string{or_empty(value)});
+    return saved ? succeeded() : failure(saved.error());
+}
+
+char* pf_add_decision(const char* data_dir, const char* template_name, const char* name) {
+    const auto saved = app::add_decision(std::filesystem::path{or_empty(data_dir)},
+                                         std::string{or_empty(template_name)}, std::string{or_empty(name)});
+    return saved ? succeeded() : failure(saved.error());
+}
+
+char* pf_rename_life(const char* data_dir, const char* kind, const char* from, const char* to) {
+    const auto saved = app::rename_life(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(kind)},
+                                        std::string{or_empty(from)}, std::string{or_empty(to)});
+    return saved ? succeeded() : failure(saved.error());
+}
+
+char* pf_delete_life(const char* data_dir, const char* kind, const char* name) {
+    const auto saved = app::delete_life(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(kind)},
+                                        std::string{or_empty(name)});
+    return saved ? succeeded() : failure(saved.error());
+}
+
+char* pf_set_birth_date(const char* data_dir_text, const char* date_text) {
+    const std::filesystem::path data_dir{or_empty(data_dir_text)};
+    std::optional<Date> birth;
+    if (!or_empty(date_text).empty()) {
+        const auto parsed = parse_date(or_empty(date_text));
+        if (!parsed) {
+            return failure(parsed.error());
+        }
+        birth = *parsed;
+    }
+    const auto saved = app::set_birth_date(data_dir, birth);
+    return saved ? succeeded() : failure(saved.error());
 }
 
 char* pf_backup(const char* data_dir_text, const char* destination_text) {
