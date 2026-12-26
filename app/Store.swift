@@ -10,6 +10,7 @@ final class Store: ObservableObject {
     @Published var pdfURL: URL?
     @Published var history: History?
     @Published var flowHistory: History?
+    @Published var risk: Risk?
     @Published var flowPeriod = "1 year" {
         didSet { loadFlowHistory() }
     }
@@ -58,12 +59,14 @@ final class Store: ObservableObject {
     }
 
     private func loadFlowHistory() {
-        guard let period = gains?.periods.first(where: { $0.name == flowPeriod }) else {
-            flowHistory = nil
-            return
+        let period = gains?.periods.first { $0.name == flowPeriod }
+        flowHistory = period.flatMap {
+            try? Engine.history(dataDirectory: dataDirectory, includeEstimates: showsWeekly, from: $0.from)
         }
-        flowHistory = try? Engine.history(
-            dataDirectory: dataDirectory, includeEstimates: showsWeekly, from: period.from)
+        let weekly = showsWeekly
+            ? flowHistory ?? history
+            : try? Engine.history(dataDirectory: dataDirectory, includeEstimates: true, from: period?.from ?? "")
+        risk = weekly?.risk
     }
 
     func reload() {

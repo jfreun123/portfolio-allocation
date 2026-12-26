@@ -70,6 +70,7 @@ add_executable(portfolio_tests
     tests/test_dod.cpp
     tests/test_import.cpp
     tests/test_oop.cpp
+    tests/test_risk.cpp
 )
 target_link_libraries(portfolio_tests PRIVATE portfolio_core Catch2::Catch2WithMain)
 add_test(NAME portfolio_tests COMMAND portfolio_tests)

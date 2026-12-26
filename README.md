@@ -82,6 +82,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   (dividend-adjusted prices), so the portfolio can be compared with them over the same dates.
 - Put in vs earned can cover any of the Gains periods or all history. A period starts on the same exact date as on
   Gains, so the dollars earned are the same on both. The PDF covers one year.
+- Below it, risk compares volatility, worst drop, Sharpe, Sortino and beta with the same funds, from Friday-to-Friday
+  returns over periods of about six months or longer. The risk-free rate is a Treasury bill fund (BIL).
 - Gains shows what each account and each label earned over the last month, three months, six months, year to date and year.
   The rows add up to exactly what the whole portfolio earned, and each opens to show its holdings. The PDF
   has the same tables on its second page.

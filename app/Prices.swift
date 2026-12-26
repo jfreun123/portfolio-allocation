@@ -13,10 +13,12 @@ enum Prices {
         ("VOO", "S&P 500"), ("VT", "World stocks"), ("AOR", "60% stocks, 40% bonds"),
     ]
 
+    static let riskFree = (symbol: "BIL", name: "Treasury bills")
+
     static func benchmarksCSV(from start: String) async -> (csv: String, missing: [String]) {
         var lines = ["symbol,name,date,price"]
         var missing: [String] = []
-        for fund in benchmarks {
+        for fund in benchmarks + [riskFree] {
             let points = await history(for: fund.symbol, from: start, adjusted: true)
             if points.isEmpty {
                 missing.append(fund.symbol)

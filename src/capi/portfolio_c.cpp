@@ -613,6 +613,7 @@ char* pf_history(const char* data_dir_text, int include_estimates, const char* f
     std::vector<std::vector<std::int64_t>> account_income;
     bool is_exact = false;
     double growth = 1.0;
+    std::vector<double> growth_on(dates->size(), 1.0);
     double weighted_deposits = 0.0;
     std::vector<app::Deposit> deposits;
     const double span_days =
@@ -655,6 +656,7 @@ char* pf_history(const char* data_dir_text, int include_estimates, const char* f
             const double rate = base > 0 ? earned[index] / base : 0.0;
             growth *= 1.0 + rate;
             period_return[index] = std::llround(rate * 10'000);
+            growth_on[index] = growth;
             cumulative_return[index] = std::llround((growth - 1.0) * 10'000);
             continue;
         }
@@ -678,6 +680,7 @@ char* pf_history(const char* data_dir_text, int include_estimates, const char* f
         const double rate = base > 0 ? earned[index] / base : 0.0;
         growth *= 1.0 + rate;
         period_return[index] = std::llround(rate * 10'000);
+        growth_on[index] = growth;
         cumulative_return[index] = std::llround((growth - 1.0) * 10'000);
     }
 
@@ -751,6 +754,31 @@ char* pf_history(const char* data_dir_text, int include_estimates, const char* f
         }
     }
     json.end_array();
+    const auto risk = app::risk(data_dir, *dates, growth_on);
+    if (!risk) {
+        return failure(risk.error());
+    }
+    json.key("risk");
+    json.begin_object();
+    json.member_number("weeks", static_cast<std::int64_t>(risk->weeks));
+    json.member_number("fewest_weeks", static_cast<std::int64_t>(app::fewest_risk_weeks));
+    json.member_number("risk_free", risk->risk_free_bp);
+    json.key("rows");
+    json.begin_array();
+    for (const app::RiskRow& row : risk->rows) {
+        json.begin_object();
+        json.member("symbol", row.symbol);
+        json.member("name", row.name);
+        json.member_number("volatility", row.volatility_bp);
+        json.member_number("sharpe", row.sharpe);
+        json.member_boolean("has_sortino", row.sortino.has_value());
+        json.member_number("sortino", row.sortino.value_or(0));
+        json.member_number("worst_drop", row.worst_drop_bp);
+        json.member_number("beta", row.beta);
+        json.end_object();
+    }
+    json.end_array();
+    json.end_object();
     json.key("account_flows");
     json.begin_array();
     for (std::size_t row = 0; row < flow_accounts.size(); ++row) {

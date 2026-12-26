@@ -176,6 +176,25 @@ struct BenchmarkLine: Decodable, Identifiable {
     var id: String { symbol }
 }
 
+struct RiskRow: Decodable, Identifiable {
+    let symbol: String
+    let name: String
+    let volatility: Int
+    let sharpe: Int
+    let hasSortino: Bool
+    let sortino: Int
+    let worstDrop: Int
+    let beta: Int
+    var id: String { symbol }
+}
+
+struct Risk: Decodable {
+    let weeks: Int
+    let fewestWeeks: Int
+    let riskFree: Int
+    let rows: [RiskRow]
+}
+
 struct GainPeriod: Decodable {
     let name: String
     let from: String
@@ -233,6 +252,7 @@ struct History: Decodable {
     let dollarReturn: Int
     let exactFlows: Bool
     let benchmarks: [BenchmarkLine]
+    let risk: Risk
     let accountFlows: [AccountFlow]
     let dimensions: [HistoryDimension]
 }

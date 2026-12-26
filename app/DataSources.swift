@@ -88,10 +88,11 @@ struct DataSources: View {
                     "Daily closing price of each symbol you hold or held",
                     "Dividend-adjusted daily price of the comparison funds: "
                         + Prices.benchmarks.map(\.symbol).joined(separator: ", "),
+                    "The same for a Treasury bill fund (\(Prices.riskFree.symbol)), used as the risk-free rate",
                 ],
                 lacks: ["Retirement-plan funds with no public ticker; those are priced from your own trades"],
                 kept: "history/prices.csv, history/benchmarks.csv",
-                feeds: "Weekly estimates between real snapshots, the index fund comparison"),
+                feeds: "Weekly estimates between real snapshots, the index fund and risk comparisons"),
             Source(
                 name: "You",
                 covers: "What no outside source knows.",
@@ -108,6 +109,7 @@ struct DataSources: View {
                 gives: [
                     "Weekly estimates: your latest snapshot with later transactions undone, at that week's prices",
                     "Price moves, both return figures and what the same money would be worth in an index fund",
+                    "Volatility, Sharpe, Sortino, worst drop and beta, from weekly returns",
                     "The accuracy checks",
                 ],
                 lacks: [],

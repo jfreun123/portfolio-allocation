@@ -87,6 +87,84 @@ std::expected<std::vector<Fund>, std::string> read_funds(const std::filesystem::
     return funds;
 }
 
+double mean(const std::vector<double>& values) {
+    double sum = 0.0;
+    for (double value : values) {
+        sum += value;
+    }
+    return sum / values.size();
+}
+
+double deviation(const std::vector<double>& values) {
+    const double average = mean(values);
+    double sum = 0.0;
+    for (double value : values) {
+        sum += (value - average) * (value - average);
+    }
+    return std::sqrt(sum / (values.size() - 1));
+}
+
+std::vector<double> weekly_returns(const std::vector<double>& levels) {
+    std::vector<double> returns;
+    for (std::size_t index = 1; index < levels.size(); ++index) {
+        returns.push_back(levels[index] / levels[index - 1] - 1.0);
+    }
+    return returns;
+}
+
+std::optional<std::vector<double>> prices_on(const Fund& fund, const std::vector<Date>& dates) {
+    std::vector<double> prices;
+    for (Date date : dates) {
+        if (is_stale(fund, date)) {
+            return std::nullopt;
+        }
+        prices.push_back(*price_on(fund, date));
+    }
+    return prices;
+}
+
+std::optional<RiskRow> measure(const std::string& symbol, const std::string& name, const std::vector<double>& levels,
+                               const std::vector<double>& risk_free, const std::vector<double>& market_excess) {
+    const double weeks_a_year = 52.0;
+    const std::vector<double> returns = weekly_returns(levels);
+    std::vector<double> excess;
+    for (std::size_t week = 0; week < returns.size(); ++week) {
+        excess.push_back(returns[week] - risk_free[week]);
+    }
+    const double spread = deviation(excess);
+    const double market_spread = deviation(market_excess);
+    if (!(spread > 0.0) || !(market_spread > 0.0)) {
+        return std::nullopt;
+    }
+    const double average = mean(excess);
+    const double market_average = mean(market_excess);
+    double below = 0.0;
+    double together = 0.0;
+    for (std::size_t week = 0; week < excess.size(); ++week) {
+        const double shortfall = std::min(excess[week], 0.0);
+        below += shortfall * shortfall;
+        together += (excess[week] - average) * (market_excess[week] - market_average);
+    }
+    double high = levels.front();
+    double worst = 0.0;
+    for (double level : levels) {
+        high = std::max(high, level);
+        worst = std::min(worst, level / high - 1.0);
+    }
+
+    RiskRow row;
+    row.symbol = symbol;
+    row.name = name;
+    row.volatility_bp = std::llround(deviation(returns) * std::sqrt(weeks_a_year) * 10'000);
+    row.sharpe = std::llround(average / spread * std::sqrt(weeks_a_year) * 100);
+    if (below > 0.0) {
+        row.sortino = std::llround(average / std::sqrt(below / excess.size()) * std::sqrt(weeks_a_year) * 100);
+    }
+    row.worst_drop_bp = std::llround(worst * 10'000);
+    row.beta = std::llround(together / (excess.size() - 1) / (market_spread * market_spread) * 100);
+    return row;
+}
+
 }
 
 bool has_benchmarks(const std::filesystem::path& data_dir) {
@@ -109,6 +187,9 @@ std::expected<std::vector<Benchmark>, std::string> benchmarks(const std::filesys
     std::sort(ordered.begin(), ordered.end(), [](const Deposit& a, const Deposit& b) { return a.date < b.date; });
 
     for (const Fund& fund : *funds) {
+        if (fund.symbol == risk_free_symbol) {
+            continue;
+        }
         const std::optional<double> first = price_on(fund, dates.front());
         const std::optional<double> last = price_on(fund, dates.back());
         if (!first || !last || is_stale(fund, dates.front()) || is_stale(fund, dates.back())) {
@@ -137,6 +218,65 @@ std::expected<std::vector<Benchmark>, std::string> benchmarks(const std::filesys
         result.push_back(std::move(benchmark));
     }
     return result;
+}
+
+std::expected<RiskReport, std::string> risk(const std::filesystem::path& data_dir, const std::vector<Date>& dates,
+                                            const std::vector<double>& growth) {
+    RiskReport report;
+    std::vector<Date> fridays;
+    std::vector<double> owned;
+    for (std::size_t index = 0; index < dates.size(); ++index) {
+        const std::chrono::sys_days day{dates[index]};
+        if (std::chrono::weekday{day} != std::chrono::Friday) {
+            continue;
+        }
+        if (!fridays.empty() && day - std::chrono::sys_days{fridays.back()} != std::chrono::days{7}) {
+            return report;
+        }
+        fridays.push_back(dates[index]);
+        owned.push_back(growth[index]);
+    }
+    report.weeks = fridays.empty() ? 0 : fridays.size() - 1;
+    if (report.weeks < fewest_risk_weeks || !has_benchmarks(data_dir)) {
+        return report;
+    }
+    const auto funds = read_funds(data_dir);
+    if (!funds) {
+        return std::unexpected(funds.error());
+    }
+    std::optional<std::vector<double>> bills;
+    std::optional<std::vector<double>> market;
+    bool has_market = false;
+    for (const Fund& fund : *funds) {
+        if (fund.symbol == risk_free_symbol) {
+            bills = prices_on(fund, fridays);
+        } else if (!has_market) {
+            market = prices_on(fund, fridays);
+            has_market = true;
+        }
+    }
+    if (!bills || !market) {
+        return report;
+    }
+    const std::vector<double> risk_free = weekly_returns(*bills);
+    std::vector<double> market_excess = weekly_returns(*market);
+    for (std::size_t week = 0; week < market_excess.size(); ++week) {
+        market_excess[week] -= risk_free[week];
+    }
+    const auto owner = measure("", "", owned, risk_free, market_excess);
+    if (!owner) {
+        return report;
+    }
+    report.risk_free_bp = std::llround((bills->back() / bills->front() - 1.0) * 10'000);
+    report.rows.push_back(*owner);
+    for (const Fund& fund : *funds) {
+        const auto prices = fund.symbol == risk_free_symbol ? std::nullopt : prices_on(fund, fridays);
+        const auto row = prices ? measure(fund.symbol, fund.name, *prices, risk_free, market_excess) : std::nullopt;
+        if (row) {
+            report.rows.push_back(*row);
+        }
+    }
+    return report;
 }
 
 }
