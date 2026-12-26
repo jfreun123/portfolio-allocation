@@ -151,7 +151,7 @@ TEST_CASE("any earlier snapshot can be compared, without reviews") {
 
 TEST_CASE("history gives every total and rollup for every snapshot") {
     const std::string directory = copy_samples().string();
-    const std::string history = take(pf_history(directory.c_str(), 0));
+    const std::string history = take(pf_history(directory.c_str(), 0, ""));
     CHECK(contains(history, R"("dates":["2026-01-01","2026-02-01"],"estimated":[false,false],"total":[260000,277000])"));
     CHECK(contains(history, R"({"name":"Label","series":[{"label":"U.S. Growth","values":[100000,137000]})"));
     CHECK(contains(history, R"({"label":"Brokerage","values":[160000,167000]})"));
@@ -161,12 +161,12 @@ TEST_CASE("history gives every total and rollup for every snapshot") {
 
 TEST_CASE("history separates money put in from money earned") {
     const std::string directory = copy_samples().string();
-    const std::string before = take(pf_history(directory.c_str(), 0));
+    const std::string before = take(pf_history(directory.c_str(), 0, ""));
     CHECK(contains(before, R"("contributed":[0,-3000],"earned":[0,10000],"unclassified":[0,10000])"));
     CHECK(contains(before, R"("period_return":[0,387],"cumulative_return":[0,387])"));
 
     CHECK(contains(take(pf_review(directory.c_str(), "2026-02-01", "", "FUND", "bought", "")), R"("ok":true)"));
-    const std::string after = take(pf_history(directory.c_str(), 0));
+    const std::string after = take(pf_history(directory.c_str(), 0, ""));
     CHECK(contains(after, R"("contributed":[0,7000],"earned":[0,10000],"unclassified":[0,0])"));
 }
 
@@ -270,9 +270,9 @@ TEST_CASE("weekly estimates are rebuilt from transactions and prices") {
     CHECK(contains(early_december, "Brokerage,CASH,Cash,Cash & Substitutes,,,480.00"));
     CHECK_FALSE(std::filesystem::exists(directory / "estimates" / "2026-02-06.csv"));
 
-    const std::string real_only = take(pf_history(path.c_str(), 0));
+    const std::string real_only = take(pf_history(path.c_str(), 0, ""));
     CHECK(contains(real_only, R"("dates":["2026-01-01","2026-02-01"])"));
-    const std::string weekly = take(pf_history(path.c_str(), 1));
+    const std::string weekly = take(pf_history(path.c_str(), 1, ""));
     CHECK(contains(weekly, R"("dates":["2025-12-05","2025-12-12","2025-12-19","2025-12-26","2026-01-01","2026-01-02")"));
     CHECK(contains(weekly, R"("estimated":[true,true,true,true,false,true,true,true,true,true,false])"));
     CHECK(contains(take(pf_overview(path.c_str(), "", "")), R"("dates":["2026-01-01","2026-02-01"])"));
@@ -331,7 +331,7 @@ TEST_CASE("a week that starts at an estimate takes its deposits and income from 
     }
     const std::string path = directory.string();
     CHECK(contains(take(pf_build_estimates(path.c_str(), "2025-12-19")), R"("ok":true)"));
-    const std::string weekly = take(pf_history(path.c_str(), 1));
+    const std::string weekly = take(pf_history(path.c_str(), 1, ""));
     CHECK(contains(weekly, R"("dates":["2025-12-19","2025-12-26","2026-01-01")"));
     CHECK(contains(weekly, R"("contributed":[0,4000,0,)"));
     CHECK(contains(weekly, R"("income":[0,1500,0,)"));
@@ -350,7 +350,7 @@ TEST_CASE("an index fund is compared by replaying the same deposits into it") {
                 "2026-02-01,Plan,,CONTRIBUTION,,70.00\n";
     }
     const std::string path = directory.string();
-    CHECK(contains(take(pf_history(path.c_str(), 0)), R"("benchmarks":[])"));
+    CHECK(contains(take(pf_history(path.c_str(), 0, "")), R"("benchmarks":[])"));
     {
         std::ofstream file{directory / "history" / "benchmarks.csv"};
         file << "symbol,name,date,price\n"
@@ -359,7 +359,7 @@ TEST_CASE("an index fund is compared by replaying the same deposits into it") {
                 "OLD,Stopped,2025-11-01,50.00\n"
                 "NEW,Too new,2026-01-20,50.00\nNEW,Too new,2026-01-30,55.00\n";
     }
-    const std::string history = take(pf_history(path.c_str(), 0));
+    const std::string history = take(pf_history(path.c_str(), 0, ""));
     CHECK(contains(history, R"("average_invested":288387,)"));
     CHECK(contains(
         history,
@@ -402,6 +402,35 @@ TEST_CASE("year to date runs from the close of the year before") {
     const std::string gains = take(pf_gains(directory.string().c_str()));
     CHECK(contains(gains, R"({"name":"Year to date","from":"2025-12-31"}])"));
     CHECK(contains(gains, R"({"label":"Plan","value":110000,"gain":[-4000,6000])"));
+}
+
+TEST_CASE("history can start on an exact date and earns what gains says for the same period") {
+    const std::filesystem::path directory = copy_samples();
+    std::filesystem::rename(directory / "snapshots" / "2026-01-01.csv", directory / "snapshots" / "2025-12-20.csv");
+    std::filesystem::create_directories(directory / "history");
+    std::ofstream{directory / "history" / "transactions.csv"} << "date,account,symbol,type,units,amount\n"
+                                                                 "2025-12-20,Brokerage,,TRANSFER,,70.00\n"
+                                                                 "2025-12-28,Brokerage,,TRANSFER,,60.00\n"
+                                                                 "2026-01-10,Brokerage,AAA,BUY,2,-220.00\n"
+                                                                 "2026-01-12,Brokerage,,TRANSFER,,40.00\n";
+    std::ofstream{directory / "history" / "prices.csv"} << "symbol,date,price\nAAA,2025-12-31,90.00\n";
+    const std::string path = directory.string();
+    const std::string gains = take(pf_gains(path.c_str()));
+    CHECK(contains(gains, R"("name":"Year to date","from":"2025-12-31")"));
+    const std::string history = take(pf_history(path.c_str(), 0, "2025-12-31"));
+    CHECK(contains(history, R"("dates":["2025-12-31","2026-02-01"],"estimated":[true,false])"));
+    CHECK(contains(history, R"("contributed":[0,4000])"));
+    const auto after = [](const std::string& text, const std::string& key) {
+        const std::size_t start = text.find(key) + key.size();
+        return text.substr(start, text.find_first_of(",]", start) - start);
+    };
+    const std::string total = gains.substr(gains.find(R"("total":)"));
+    const std::string year_to_date = total.substr(total.find(R"("gain":[)") + 8);
+    CHECK(after(history, R"("earned":[0,)") == year_to_date.substr(year_to_date.find(',') + 1, year_to_date.find(']') - year_to_date.find(',') - 1));
+
+    CHECK(contains(take(pf_history(path.c_str(), 0, "2025-12-20")), R"("estimated":[false,false])"));
+    CHECK(contains(take(pf_history(path.c_str(), 0, "2026-02-01")), R"("ok":false)"));
+    CHECK(contains(take(pf_history(path.c_str(), 0, "soon")), R"("ok":false)"));
 }
 
 TEST_CASE("a fetched window of transactions is merged into the stored history") {
@@ -630,7 +659,7 @@ TEST_CASE("deposits and dividends in the transaction history give an exact split
                 "2026-02-01,Plan,,CONTRIBUTION,,70.00\n";
     }
     const std::string path = directory.string();
-    const std::string history = take(pf_history(path.c_str(), 0));
+    const std::string history = take(pf_history(path.c_str(), 0, ""));
     CHECK(contains(history, R"("contributed":[0,47000],"earned":[0,-30000],"unclassified":[0,0])"));
     CHECK(contains(history, R"("income":[0,5000],"price":[0,-35000])"));
     CHECK(contains(history, R"("exact_flows":true)"));

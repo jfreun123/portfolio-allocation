@@ -1080,6 +1080,23 @@ std::expected<GainReport, std::string> gains(const std::filesystem::path& data_d
     return report;
 }
 
+std::expected<oop::Portfolio, std::string> portfolio_on(const std::filesystem::path& data_dir, Date date) {
+    auto prepared = prepare(data_dir, false);
+    if (!prepared) {
+        return std::unexpected(prepared.error());
+    }
+    const auto real = std::find(prepared->real_dates.begin(), prepared->real_dates.end(), date);
+    if (real != prepared->real_dates.end()) {
+        return std::move(prepared->real[real - prepared->real_dates.begin()]);
+    }
+    const auto accounts = read_csv(data_dir / "accounts.csv");
+    if (!accounts) {
+        return std::unexpected(accounts.error());
+    }
+    std::vector<std::string> notes;
+    return rebuild_week(*prepared, *accounts, date, notes);
+}
+
 std::expected<std::vector<Distribution>, std::string> distributions(const std::filesystem::path& data_dir, Date from,
                                                                     Date to) {
     const auto prepared = prepare(data_dir, false);

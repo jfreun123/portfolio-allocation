@@ -86,7 +86,7 @@ struct ContentView: View {
                     case .changes: ChangesScreen(overview: overview)
                     case .overTime:
                         if let history = store.history {
-                            OverTimeScreen(history: history)
+                            OverTimeScreen(history: history, flowHistory: store.flowHistory)
                         } else {
                             Text("No history could be loaded.").foregroundStyle(.secondary).padding(20)
                         }

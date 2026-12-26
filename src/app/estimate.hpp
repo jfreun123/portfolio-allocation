@@ -67,6 +67,10 @@
  * earned worked out without looking at any holding (change in value less
  * deposits), for the audit to hold the rows to.
  *
+ * portfolio_on is what was held on one date: the real snapshot if there is
+ * one, otherwise rebuilt the same way as a week. gains starts each period
+ * from it, so anything else that does starts from the same value.
+ *
  * distributions lists what each holding paid between two dates: the cash
  * amount, and the units it bought back when it was reinvested.
  *
@@ -77,6 +81,7 @@
 
 #include "core/date.hpp"
 #include "core/money.hpp"
+#include "oop/portfolio.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -165,6 +170,7 @@ struct GainReport {
 
 bool has_history(const std::filesystem::path& data_dir);
 std::expected<GainReport, std::string> gains(const std::filesystem::path& data_dir);
+std::expected<oop::Portfolio, std::string> portfolio_on(const std::filesystem::path& data_dir, Date date);
 std::expected<std::vector<Distribution>, std::string> distributions(const std::filesystem::path& data_dir, Date from,
                                                                     Date to);
 std::expected<MoneyHistory, std::string> money_history(const std::filesystem::path& data_dir);

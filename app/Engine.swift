@@ -305,8 +305,8 @@ enum Engine {
         try decode(pf_overview(dataDirectory, date, from))
     }
 
-    static func history(dataDirectory: String, includeEstimates: Bool = false) throws -> History {
-        try decode(pf_history(dataDirectory, includeEstimates ? 1 : 0))
+    static func history(dataDirectory: String, includeEstimates: Bool = false, from: String = "") throws -> History {
+        try decode(pf_history(dataDirectory, includeEstimates ? 1 : 0, from))
     }
 
     static func mergeTransactions(dataDirectory: String, fetched: String) throws -> MergedHistory {

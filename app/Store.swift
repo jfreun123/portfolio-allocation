@@ -9,6 +9,10 @@ final class Store: ObservableObject {
     @Published var notice: String?
     @Published var pdfURL: URL?
     @Published var history: History?
+    @Published var flowHistory: History?
+    @Published var flowPeriod = "1 year" {
+        didSet { loadFlowHistory() }
+    }
     @Published var contributions: Contributions?
     @Published var gains: Gains?
     @Published var isBuildingHistory = false
@@ -17,6 +21,7 @@ final class Store: ObservableObject {
         didSet {
             UserDefaults.standard.set(showsWeekly, forKey: "weeklyDetail")
             history = try? Engine.history(dataDirectory: dataDirectory, includeEstimates: showsWeekly)
+            loadFlowHistory()
         }
     }
     @Published var compareFrom = ""
@@ -39,6 +44,7 @@ final class Store: ObservableObject {
             history = try? Engine.history(dataDirectory: dataDirectory, includeEstimates: showsWeekly)
             contributions = try? Engine.contributions(dataDirectory: dataDirectory)
             gains = try? Engine.gains(dataDirectory: dataDirectory)
+            loadFlowHistory()
             errorMessage = nil
             let performance = Report.performance(loaded, dataDirectory: dataDirectory)
             pdfURL = try? Report.write(
@@ -49,6 +55,15 @@ final class Store: ObservableObject {
             pdfURL = nil
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func loadFlowHistory() {
+        guard let period = gains?.periods.first(where: { $0.name == flowPeriod }) else {
+            flowHistory = nil
+            return
+        }
+        flowHistory = try? Engine.history(
+            dataDirectory: dataDirectory, includeEstimates: showsWeekly, from: period.from)
     }
 
     func reload() {

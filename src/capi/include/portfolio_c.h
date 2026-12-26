@@ -7,6 +7,10 @@
  *
  * pf_overview compares the snapshot with the one before it unless
  * compare_from names an earlier date; reviews apply only to the default pair.
+ *
+ * pf_history covers everything stored when from is empty. Otherwise it
+ * starts on that exact date, rebuilding what was held then if there is no
+ * snapshot or estimate for it, and every return is measured from there.
  */
 #ifndef PORTFOLIO_C_H
 #define PORTFOLIO_C_H
@@ -16,7 +20,7 @@ extern "C" {
 #endif
 
 char* pf_overview(const char* data_dir, const char* date, const char* compare_from);
-char* pf_history(const char* data_dir, int include_estimates);
+char* pf_history(const char* data_dir, int include_estimates, const char* from);
 char* pf_contributions(const char* data_dir);
 char* pf_gains(const char* data_dir);
 char* pf_merge_transactions(const char* data_dir, const char* fetched_path);

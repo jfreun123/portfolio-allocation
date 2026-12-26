@@ -24,7 +24,9 @@ enum Report {
 
     static func performance(_ overview: Overview, dataDirectory: String) -> (history: History?, gains: Gains?) {
         guard let gains = try? Engine.gains(dataDirectory: dataDirectory), gains.to == overview.date,
-            let history = try? Engine.history(dataDirectory: dataDirectory, includeEstimates: true)
+            let history = try? Engine.history(
+                dataDirectory: dataDirectory, includeEstimates: true,
+                from: gains.periods.first { $0.name == "1 year" }?.from ?? "")
         else { return (nil, nil) }
         return (history, gains)
     }

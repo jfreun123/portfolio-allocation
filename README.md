@@ -80,6 +80,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   gives two returns: time-weighted (how the investments did) and dollar-weighted (what the dollars earned).
 - The same starting value and deposits are replayed into index funds from `history/benchmarks.csv`
   (dividend-adjusted prices), so the portfolio can be compared with them over the same dates.
+- Put in vs earned can cover any of the Gains periods or all history. A period starts on the same exact date as on
+  Gains, so the dollars earned are the same on both. The PDF covers one year.
 - Gains shows what each account and each label earned over the last month, three months, six months, year to date and year.
   The rows add up to exactly what the whole portfolio earned, and each opens to show its holdings. The PDF
   has the same tables on its second page.

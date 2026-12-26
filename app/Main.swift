@@ -56,6 +56,18 @@ enum Main {
             all.append(
                 ("overtime-flows", AnyView(OverTimeScreen(history: history, scrolls: false, startDimension: "Flows"))))
             if let gains = try? Engine.gains(dataDirectory: value(after: "--data") ?? "") {
+                for (name, file) in [("Year to date", "overtime-flows-ytd"), ("1 month", "overtime-flows-month")] {
+                    if let period = gains.periods.first(where: { $0.name == name }),
+                        let recent = try? Engine.history(
+                            dataDirectory: value(after: "--data") ?? "",
+                            includeEstimates: CommandLine.arguments.contains("--weekly"), from: period.from)
+                    {
+                        all.append(
+                            (file, AnyView(
+                                OverTimeScreen(
+                                    history: history, flowHistory: recent, scrolls: false, startDimension: "Flows"))))
+                    }
+                }
                 all.append(("gains", AnyView(GainsView(gains: gains).padding(24))))
                 all.append(("gains-open", AnyView(GainsView(gains: gains, startsOpen: true).padding(24))))
             }

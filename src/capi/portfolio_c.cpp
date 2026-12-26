@@ -506,7 +506,7 @@ char* pf_build_estimates(const char* data_dir_text, const char* start_text) {
     return duplicate(json.text());
 }
 
-char* pf_history(const char* data_dir_text, int include_estimates) {
+char* pf_history(const char* data_dir_text, int include_estimates, const char* from_text) {
     const std::filesystem::path data_dir{or_empty(data_dir_text)};
     const auto real_dates = oop::list_snapshots(data_dir);
     if (!real_dates) {
@@ -535,6 +535,27 @@ char* pf_history(const char* data_dir_text, int include_estimates) {
         }
     }
     std::sort(timeline.begin(), timeline.end());
+    std::optional<oop::Portfolio> opening;
+    const std::string_view from_date = or_empty(from_text);
+    if (!from_date.empty()) {
+        const auto from = parse_date(from_date);
+        if (!from) {
+            return failure(from.error());
+        }
+        if (timeline.empty() || !(*from < timeline.back().first)) {
+            return failure("The period has to start before the latest snapshot.");
+        }
+        const Date opening_date = *from;
+        std::erase_if(timeline, [opening_date](const std::pair<Date, bool>& point) { return point.first < opening_date; });
+        if (timeline.front().first != *from) {
+            auto rebuilt = app::portfolio_on(data_dir, *from);
+            if (!rebuilt) {
+                return failure(rebuilt.error());
+            }
+            opening = std::move(*rebuilt);
+            timeline.insert(timeline.begin(), {*from, true});
+        }
+    }
     std::vector<Date> merged;
     for (const auto& [date, estimated] : timeline) {
         merged.push_back(date);
@@ -553,8 +574,10 @@ char* pf_history(const char* data_dir_text, int include_estimates) {
     std::vector<std::int64_t> totals;
     Dimension dimensions[] = {{"Label", {}, {}}, {"Group", {}, {}}, {"Account", {}, {}}, {"Tax treatment", {}, {}}};
     for (std::size_t index = 0; index < dates->size(); ++index) {
-        auto portfolio =
-            oop::read_snapshot(data_dir, *scheme, (*dates)[index], timeline[index].second ? "estimates" : "snapshots");
+        auto portfolio = index == 0 && opening
+                             ? std::expected<oop::Portfolio, std::string>{std::move(*opening)}
+                             : oop::read_snapshot(data_dir, *scheme, (*dates)[index],
+                                                  timeline[index].second ? "estimates" : "snapshots");
         if (!portfolio) {
             return failure(portfolio.error());
         }

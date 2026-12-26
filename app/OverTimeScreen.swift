@@ -2,10 +2,12 @@ import Charts
 import SwiftUI
 
 struct OverTimeScreen: View {
-    let history: History
+    private let fullHistory: History
+    private let flowHistory: History?
     var scrolls = true
     var startDimension = "Total"
-    private let days: [Date]
+    private let fullDays: [Date]
+    private let flowDays: [Date]
     @EnvironmentObject private var store: Store
     @State private var chosenDimension = ""
     @State private var shownFunds: Set<String> = []
@@ -36,11 +38,21 @@ struct OverTimeScreen: View {
         chosenDimension.isEmpty ? startDimension : chosenDimension
     }
 
-    init(history: History, scrolls: Bool = true, startDimension: String = "Total") {
-        self.history = history
+    private var history: History {
+        dimension == "Flows" ? flowHistory ?? fullHistory : fullHistory
+    }
+
+    private var days: [Date] {
+        dimension == "Flows" && flowHistory != nil ? flowDays : fullDays
+    }
+
+    init(history: History, flowHistory: History? = nil, scrolls: Bool = true, startDimension: String = "Total") {
+        self.fullHistory = history
+        self.flowHistory = flowHistory
         self.scrolls = scrolls
         self.startDimension = startDimension
-        self.days = history.dates.map { OverTimeScreen.isoDay.date(from: $0) ?? Date() }
+        self.fullDays = history.dates.map { OverTimeScreen.isoDay.date(from: $0) ?? Date() }
+        self.flowDays = (flowHistory?.dates ?? []).map { OverTimeScreen.isoDay.date(from: $0) ?? Date() }
     }
 
     private func title(_ label: String) -> String {
@@ -182,14 +194,6 @@ struct OverTimeScreen: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
-                    if dimension == "Flows" {
-                        Picker("Accounts", selection: $flowAccount) {
-                            Text("All accounts").tag("")
-                            ForEach(history.accountFlows) { Text($0.label).tag($0.label) }
-                        }
-                        .labelsHidden()
-                        .fixedSize()
-                    }
                     if dimension != "Total" && dimension != "Flows" && dimension != "Monthly" && dimension != "Gains" {
                         Picker("Unit", selection: $showsShare) {
                             Text("Dollars").tag(false)
@@ -221,13 +225,34 @@ struct OverTimeScreen: View {
                         ProgressView().controlSize(.small)
                     }
                     Spacer()
+                    if dimension == "Flows" {
+                        Picker("Accounts", selection: $flowAccount) {
+                            Text("All accounts").tag("")
+                            ForEach(fullHistory.accountFlows) { Text($0.label).tag($0.label) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        .help("Show every account together or just one")
+                        Picker(
+                            "Period",
+                            selection: Binding(
+                                get: { flowHistory == nil ? "All history" : store.flowPeriod },
+                                set: { store.flowPeriod = $0; selected = nil })
+                        ) {
+                            ForEach(store.gains?.periods ?? [], id: \.name) { Text($0.name).tag($0.name) }
+                            Text("All history").tag("All history")
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                        .help("Choose how far back this view starts. The periods are the same as on Gains")
+                    }
                 }
                 let estimates = history.estimated.filter { $0 }.count
                 Text(
                     history.dates.count < 2
                         ? "One snapshot so far. A line appears once there are two."
                         : "\(history.dates.count - estimates) real snapshots"
-                            + (estimates > 0 ? " (dots) and \(estimates) weekly estimates (line only)" : "")
+                            + (estimates > 0 ? " (dots) and \(estimates) estimates (line only)" : "")
                             + ", \(Format.snapshotLabel(history.dates.first ?? "")) to "
                             + "\(Format.snapshotLabel(history.dates.last ?? ""))"
                 )
