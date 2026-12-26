@@ -22,6 +22,13 @@ enum Report {
         "Portfolio snapshot \(overview.version) - \(overview.date).pdf"
     }
 
+    static func performance(_ overview: Overview, dataDirectory: String) -> (history: History?, gains: Gains?) {
+        guard let gains = try? Engine.gains(dataDirectory: dataDirectory), gains.to == overview.date,
+            let history = try? Engine.history(dataDirectory: dataDirectory, includeEstimates: true)
+        else { return (nil, nil) }
+        return (history, gains)
+    }
+
     static func chunks(_ lines: [Line]) -> [[Line]] {
         var pages: [[Line]] = []
         var index = 0
@@ -34,7 +41,7 @@ enum Report {
     }
 
     @MainActor
-    static func pages(_ overview: Overview) -> [AnyView] {
+    static func pages(_ overview: Overview, history: History?, gains: Gains?) -> [AnyView] {
         var holdingLines: [Line] = []
         for account in overview.accounts {
             holdingLines.append(.account(account))
@@ -43,6 +50,9 @@ enum Report {
         let changeLines = (overview.reconcile?.items ?? []).map { Line.change($0) }
 
         var bodies: [AnyView] = [AnyView(ReportSummary(overview: overview))]
+        if let history, let gains, history.exactFlows, !gains.periods.isEmpty {
+            bodies.append(AnyView(ReportPerformance(history: history, gains: gains)))
+        }
         for chunk in chunks(holdingLines) {
             bodies.append(AnyView(ReportLines(title: "Holdings", overview: overview, lines: chunk)))
         }
@@ -58,19 +68,19 @@ enum Report {
     }
 
     @MainActor
-    static func write(_ overview: Overview, to directory: URL) throws -> URL {
+    static func write(_ overview: Overview, history: History?, gains: Gains?, to directory: URL) throws -> URL {
         let url = directory.appendingPathComponent(fileName(overview))
-        try write(overview, file: url)
+        try write(overview, history: history, gains: gains, file: url)
         return url
     }
 
     @MainActor
-    static func write(_ overview: Overview, file url: URL) throws {
+    static func write(_ overview: Overview, history: History?, gains: Gains?, file url: URL) throws {
         var box = CGRect(origin: .zero, size: pageSize)
         guard let context = CGContext(url as CFURL, mediaBox: &box, nil) else {
             throw EngineError(message: "Cannot create \(url.path).")
         }
-        for page in pages(overview) {
+        for page in pages(overview, history: history, gains: gains) {
             let renderer = ImageRenderer(content: page)
             renderer.proposedSize = ProposedViewSize(pageSize)
             renderer.render { _, draw in

@@ -190,11 +190,25 @@ struct GainRow: Decodable, Identifiable {
     var id: String { label }
 }
 
+struct HoldingGain: Decodable {
+    let account: String
+    let category: String
+    let row: GainRow
+}
+
+struct MergedHistory: Decodable {
+    let kept: Int
+    let fetched: Int
+    let first: String
+    let symbols: [String]
+}
+
 struct Gains: Decodable {
     let to: String
     let periods: [GainPeriod]
     let accounts: [GainRow]
     let labels: [GainRow]
+    let holdings: [HoldingGain]
     let total: GainRow
 }
 
@@ -293,6 +307,10 @@ enum Engine {
 
     static func history(dataDirectory: String, includeEstimates: Bool = false) throws -> History {
         try decode(pf_history(dataDirectory, includeEstimates ? 1 : 0))
+    }
+
+    static func mergeTransactions(dataDirectory: String, fetched: String) throws -> MergedHistory {
+        try decode(pf_merge_transactions(dataDirectory, fetched))
     }
 
     static func gains(dataDirectory: String) throws -> Gains {

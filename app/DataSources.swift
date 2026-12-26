@@ -61,16 +61,16 @@ struct DataSources: View {
                 feeds: "Holdings, Allocation, Changes, the broker-total accuracy check"),
             Source(
                 name: "SnapTrade, transactions",
-                covers: "The last year of activity in the same accounts.",
+                covers: "Activity in the same accounts. Each refresh asks for the last year and adds it to what is already stored.",
                 gives: [
                     "Date, account, symbol, type, units and dollar amount of each transaction",
                     "Types: buy, sell, dividend, interest, capital gain, fee, transfer or contribution",
-                    "The broker's own description of each transaction, from the next refresh on",
+                    "The broker's own description of each transaction",
                 ],
                 lacks: [
-                    "Who paid a retirement-plan contribution. Every one arrives with the same type, a transfer "
-                        + "into the plan, whether the money is yours or your employer's",
-                    "Anything older than a year",
+                    "Who paid a retirement-plan contribution. Fidelity describes every one as "
+                        + "\"contribution\" and the fund's name, whether the money is yours or your employer's",
+                    "Anything from more than a year before your first refresh",
                 ],
                 kept: "history/transactions.csv",
                 feeds: "Money you put in, Dividends and interest, Invested per month, weekly estimates"),

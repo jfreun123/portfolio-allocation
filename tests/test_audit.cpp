@@ -128,6 +128,33 @@ TEST_CASE("large moves are flagged without failing") {
     CHECK(moves.detail.find("CCC") == std::string::npos);
 }
 
+TEST_CASE("a distribution that lowers the price and adds shares is not an unusual move") {
+    const std::filesystem::path directory = fresh_samples("portfolio_audit_payout");
+    write(directory / "snapshots" / "2026-03-01.csv",
+          "account,symbol,name,category,shares,price,value,note\n"
+          "Brokerage,AAA,Alpha Corp,U.S. Growth,16,82.50,,\n"
+          "Brokerage,CCC,Gamma Corp,U.S. Growth,1,50.00,,\n"
+          "Brokerage,CASH,Cash,Cash & Substitutes,,,300.00,\n"
+          "Plan,FUND,Plan Fund,International Equity,,,1100.00,\n");
+    CHECK(check_named(audit_latest(directory), "No price or share count").verdict == app::Verdict::Warn);
+
+    std::filesystem::create_directories(directory / "history");
+    write(directory / "history" / "transactions.csv",
+          "date,account,symbol,type,units,amount\n"
+          "2026-02-10,Brokerage,AAA,DIVIDEND,0,330.00\n"
+          "2026-02-10,Brokerage,AAA,BUY,4,-330.00\n");
+    const app::AuditReport explained = audit_latest(directory);
+    const app::Check& moves = check_named(explained, "No price or share count");
+    CHECK(moves.verdict == app::Verdict::Pass);
+    CHECK(moves.detail.find("AAA in Brokerage paid out $330.00") != std::string::npos);
+    CHECK(check_named(explained, "Gains by account").verdict == app::Verdict::Pass);
+
+    write(directory / "history" / "transactions.csv",
+          "date,account,symbol,type,units,amount\n2026-02-10,Brokerage,AAA,DIVIDEND,0,12.00\n");
+    const app::AuditReport unexplained = audit_latest(directory);
+    CHECK(check_named(unexplained, "No price or share count").verdict == app::Verdict::Warn);
+}
+
 TEST_CASE("a snapshot is checked against a broker file position by position") {
     const std::filesystem::path directory = fresh_samples("portfolio_audit_verify");
     write(directory / "new.csv", positions);

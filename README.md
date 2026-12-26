@@ -50,7 +50,9 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 
 - `portfolio audit data` runs every check that can be made from the data alone: totals add up along
   every dimension, the two engines agree on every total and change, changes add up to the difference
-  between snapshots, each account matches the total its broker reported, and nothing moved implausibly.
+  between snapshots, gains add up to what the portfolio earned, each account matches the total its broker
+  reported, no holding is missing from the weekly history, and nothing moved implausibly. A price drop and
+  extra shares that a distribution explains are recognised and reported.
   The app runs the same audit on every snapshot and shows the result in the header and on the Accuracy
   screen.
 - `portfolio verify data <export.csv>` compares a stored snapshot with a broker's own export, position
@@ -61,6 +63,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - The app's "Build or refresh weekly history" fetches a year of transactions from SnapTrade and daily
   public prices, writes them to `history/`, and rebuilds an estimated snapshot for every Friday into
   `estimates/`. `portfolio estimates data <start>` reruns the rebuild from the files already fetched.
+- Each refresh fetches the last year and merges it into `history/transactions.csv`; older rows are kept, so
+  the history grows past what the broker still sends. Backups include it.
 - Each week is rebuilt by starting from the latest real snapshot and undoing every later transaction.
   Earlier real snapshots are rebuilt the same way as a check; any share count or cash balance that does
   not come back exactly is reported.
@@ -76,8 +80,9 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   gives two returns: time-weighted (how the investments did) and dollar-weighted (what the dollars earned).
 - The same starting value and deposits are replayed into index funds from `history/benchmarks.csv`
   (dividend-adjusted prices), so the portfolio can be compared with them over the same dates.
-- Gains shows what each account and each label earned over the last month, three months, six months and year.
-  The rows add up to exactly what the whole portfolio earned.
+- Gains shows what each account and each label earned over the last month, three months, six months, year to date and year.
+  The rows add up to exactly what the whole portfolio earned, and each opens to show its holdings. The PDF
+  has the same tables on its second page.
 - The audit accepts a share count that differs from a snapshot by exactly the transactions dated that
   snapshot's own day, and reports it as a late posting.
 

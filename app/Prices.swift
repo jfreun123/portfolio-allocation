@@ -13,11 +13,11 @@ enum Prices {
         ("VOO", "S&P 500"), ("VT", "World stocks"), ("AOR", "60% stocks, 40% bonds"),
     ]
 
-    static func benchmarksCSV() async -> (csv: String, missing: [String]) {
+    static func benchmarksCSV(from start: String) async -> (csv: String, missing: [String]) {
         var lines = ["symbol,name,date,price"]
         var missing: [String] = []
         for fund in benchmarks {
-            let points = await history(for: fund.symbol, adjusted: true)
+            let points = await history(for: fund.symbol, from: start, adjusted: true)
             if points.isEmpty {
                 missing.append(fund.symbol)
                 continue
@@ -29,10 +29,23 @@ enum Prices {
         return (lines.joined(separator: "\n") + "\n", missing)
     }
 
-    static func history(for symbol: String, adjusted: Bool = false) async -> [(day: String, close: Double)] {
+    static func keeping(_ missing: [String], of file: URL, in csv: String) -> String {
+        guard !missing.isEmpty, let earlier = try? String(contentsOf: file, encoding: .utf8) else { return csv }
+        let kept = earlier.split(separator: "\n").dropFirst().filter { line in
+            missing.contains(String(line.prefix { $0 != "," }))
+        }
+        return kept.isEmpty ? csv : csv + kept.joined(separator: "\n") + "\n"
+    }
+
+    static func history(for symbol: String, from start: String, adjusted: Bool = false) async -> [(day: String, close: Double)] {
         let ticker = symbol.replacingOccurrences(of: ".", with: "-")
+        let twoYears: TimeInterval = 730 * 86_400
+        let margin: TimeInterval = 14 * 86_400
+        let first = min(
+            (isoDay.date(from: start) ?? Date()).addingTimeInterval(-margin), Date().addingTimeInterval(-twoYears))
+        let span = "period1=\(Int(first.timeIntervalSince1970))&period2=\(Int(Date().timeIntervalSince1970))"
         guard let escaped = ticker.addingPercentEncoding(withAllowedCharacters: .alphanumerics),
-            let url = URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/\(escaped)?range=2y&interval=1d")
+            let url = URL(string: "https://query1.finance.yahoo.com/v8/finance/chart/\(escaped)?\(span)&interval=1d")
         else { return [] }
         var request = URLRequest(url: url)
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
@@ -63,11 +76,11 @@ enum Prices {
         return points
     }
 
-    static func csv(for symbols: [String]) async -> (csv: String, missing: [String]) {
+    static func csv(for symbols: [String], from start: String) async -> (csv: String, missing: [String]) {
         var lines = ["symbol,date,price"]
         var missing: [String] = []
         for symbol in symbols.sorted() {
-            let points = await history(for: symbol)
+            let points = await history(for: symbol, from: start)
             if points.isEmpty {
                 missing.append(symbol)
                 continue

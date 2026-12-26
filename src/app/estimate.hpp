@@ -49,8 +49,10 @@
  * instead of a mismatch.
  *
  * gains answers "what did each account and each label earn" over the last
- * month, three months, six months and year, for as far back as the history
- * reaches. Each position's gain is its value at the end, less its value at
+ * month, three months, six months, year to date (from the close of 31
+ * December) and year, for as far back as the history reaches. Estimates begin
+ * on the first Friday of the history, so it is taken to reach up to six days
+ * further back than the first of them. Each position's gain is its value at the end, less its value at
  * the start, less the money that went into it: purchases, exchanges in and
  * plan contributions count in, sales and exchanges out count out, and cash
  * it paid (dividends, interest, distributions) or was charged counts as
@@ -59,7 +61,17 @@
  * cash. The rows therefore add up to exactly what the whole portfolio earned.
  * The rate divides a gain by the money that was in: the starting value plus
  * each amount put in, counted for the part of the period it was there. It is
- * left out when that is under $100.
+ * left out when that is under $100. holdings gives the same figures for each
+ * position, and one Cash row per account, so the holdings of an account or of
+ * a label add up to its row. portfolio_gain is what the whole portfolio
+ * earned worked out without looking at any holding (change in value less
+ * deposits), for the audit to hold the rows to.
+ *
+ * distributions lists what each holding paid between two dates: the cash
+ * amount, and the units it bought back when it was reinvested.
+ *
+ * unpriced in HistoryCheck names holdings the weekly history has to leave
+ * out, and price_fallbacks those held at a price from far away in time.
  */
 #pragma once
 
@@ -112,6 +124,8 @@ struct HistoryCheck {
     std::size_t snapshots_checked = 0;
     std::vector<ShareMismatch> mismatches;
     std::vector<std::string> late_postings;
+    std::vector<std::string> left_out;
+    std::vector<std::string> price_fallbacks;
 };
 
 struct GainPeriod {
@@ -126,16 +140,33 @@ struct GainRow {
     std::vector<std::optional<std::int64_t>> rate_bp;
 };
 
+struct HoldingGain {
+    std::string account;
+    std::string category;
+    GainRow row;
+};
+
+struct Distribution {
+    std::string account;
+    std::string symbol;
+    Money amount;
+    std::int64_t reinvested_ten_thousandths = 0;
+};
+
 struct GainReport {
     Date to;
     std::vector<GainPeriod> periods;
     std::vector<GainRow> accounts;
     std::vector<GainRow> labels;
+    std::vector<HoldingGain> holdings;
+    std::vector<Money> portfolio_gain;
     GainRow total;
 };
 
 bool has_history(const std::filesystem::path& data_dir);
 std::expected<GainReport, std::string> gains(const std::filesystem::path& data_dir);
+std::expected<std::vector<Distribution>, std::string> distributions(const std::filesystem::path& data_dir, Date from,
+                                                                    Date to);
 std::expected<MoneyHistory, std::string> money_history(const std::filesystem::path& data_dir);
 std::expected<HistoryCheck, std::string> check_history(const std::filesystem::path& data_dir);
 std::expected<EstimateResult, std::string> build_estimates(const std::filesystem::path& data_dir, Date start);

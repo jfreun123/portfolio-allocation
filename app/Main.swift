@@ -57,6 +57,7 @@ enum Main {
                 ("overtime-flows", AnyView(OverTimeScreen(history: history, scrolls: false, startDimension: "Flows"))))
             if let gains = try? Engine.gains(dataDirectory: value(after: "--data") ?? "") {
                 all.append(("gains", AnyView(GainsView(gains: gains).padding(24))))
+                all.append(("gains-open", AnyView(GainsView(gains: gains, startsOpen: true).padding(24))))
             }
             if let monthly = try? Engine.contributions(dataDirectory: value(after: "--data") ?? "") {
                 all.append(
@@ -92,7 +93,9 @@ enum Main {
             let overview = try Engine.overview(
                 dataDirectory: directory, date: value(after: "--date") ?? "", from: value(after: "--from") ?? "")
             if let path = value(after: "--export-pdf") {
-                try Report.write(overview, file: URL(fileURLWithPath: path))
+                let performance = Report.performance(overview, dataDirectory: directory)
+                try Report.write(
+                    overview, history: performance.history, gains: performance.gains, file: URL(fileURLWithPath: path))
                 print("Wrote \(path)")
             }
             if let path = value(after: "--render-screens") {
@@ -182,7 +185,7 @@ enum Main {
             var status: Int32 = 0
             Task.detached {
                 let directory = value(after: "--data") ?? NSHomeDirectory() + "/portfolio/data"
-                let funds = await Prices.benchmarksCSV()
+                let funds = await Prices.benchmarksCSV(from: value(after: "--from") ?? "2025-12-26")
                 let file = URL(fileURLWithPath: directory).appendingPathComponent("history/benchmarks.csv")
                 if funds.missing.isEmpty, (try? funds.csv.write(to: file, atomically: true, encoding: .utf8)) != nil {
                     print("Wrote \(file.path)")

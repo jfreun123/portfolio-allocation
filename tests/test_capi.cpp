@@ -387,7 +387,59 @@ TEST_CASE("gains split what was earned by account and by label, and add up") {
     CHECK(contains(
         gains, R"({"label":"International Equity","value":110000,"gain":[10000],"has_rate":[true],"rate":[939]})"));
     CHECK(contains(gains, R"({"label":"Cash & Substitutes","value":30000,"gain":[0],"has_rate":[true],"rate":[0]})"));
+    CHECK(contains(gains, R"({"account":"Brokerage","category":"U.S. Growth","row":{"label":"AAA","value":132000,"gain":[10000])"));
+    CHECK(contains(gains, R"({"account":"Plan","category":"International Equity","row":{"label":"FUND","value":110000,"gain":[10000])"));
     CHECK(contains(gains, R"("total":{"label":"Everything","value":277000,"gain":[20000],"has_rate":[true],"rate":[772]})"));
+}
+
+TEST_CASE("year to date runs from the close of the year before") {
+    const std::filesystem::path directory = copy_samples();
+    std::filesystem::rename(directory / "snapshots" / "2026-01-01.csv", directory / "snapshots" / "2025-12-31.csv");
+    std::filesystem::create_directories(directory / "history");
+    std::ofstream{directory / "history" / "transactions.csv"} << "date,account,symbol,type,units,amount\n"
+                                                                 "2025-12-31,Plan,,TRANSFER,,500.00\n"
+                                                                 "2026-01-02,Plan,,TRANSFER,,40.00\n";
+    const std::string gains = take(pf_gains(directory.string().c_str()));
+    CHECK(contains(gains, R"({"name":"Year to date","from":"2025-12-31"}])"));
+    CHECK(contains(gains, R"({"label":"Plan","value":110000,"gain":[-4000,6000])"));
+}
+
+TEST_CASE("a fetched window of transactions is merged into the stored history") {
+    const std::filesystem::path directory = copy_samples();
+    const std::filesystem::path stored = directory / "history" / "transactions.csv";
+    const std::filesystem::path fetched = directory / "fetched.csv";
+    std::filesystem::create_directories(directory / "history");
+    const auto read = [&] {
+        std::ifstream file{stored};
+        return std::string{std::istreambuf_iterator<char>{file}, std::istreambuf_iterator<char>{}};
+    };
+    std::ofstream{stored} << "date,account,symbol,type,units,amount\n"
+                             "2025-01-05,Brokerage,AAA,BUY,1,-90.00\n"
+                             "2026-01-10,Brokerage,AAA,BUY,2,-200.00\n"
+                             "2026-01-20,Brokerage,WRONG,BUY,3,-300.00\n"
+                             "2026-01-15,Plan,FUND,TRANSFER,1,50.00\n";
+    std::ofstream{fetched} << "date,account,symbol,type,units,amount,description\n"
+                              "2026-01-10,Brokerage,AAA,BUY,2,-200.00,\"Bought, reinvested\"\n"
+                              "2026-01-21,Brokerage,BBB,BUY,3,-300.00,Corrected\n";
+    const std::string expected = "date,account,symbol,type,units,amount,description\n"
+                                 "2026-01-21,Brokerage,BBB,BUY,3,-300.00,Corrected\n"
+                                 "2026-01-15,Plan,FUND,TRANSFER,1,50.00,\n"
+                                 "2026-01-10,Brokerage,AAA,BUY,2,-200.00,\"Bought, reinvested\"\n"
+                                 "2025-01-05,Brokerage,AAA,BUY,1,-90.00,\n";
+    const std::string merged = take(pf_merge_transactions(directory.string().c_str(), fetched.string().c_str()));
+    CHECK(contains(merged, R"("kept":2,"fetched":2,"first":"2025-01-05","symbols":["AAA","BBB","FUND"])"));
+    CHECK(read() == expected);
+
+    take(pf_merge_transactions(directory.string().c_str(), fetched.string().c_str()));
+    CHECK(read() == expected);
+
+    std::ofstream{fetched} << "date,account,symbol,type,units,amount,description\n";
+    take(pf_merge_transactions(directory.string().c_str(), fetched.string().c_str()));
+    CHECK(read() == expected);
+
+    std::ofstream{fetched} << "date,account,symbol,type,units,amount\nnot a date,Brokerage,AAA,BUY,1,-1\n";
+    CHECK(contains(take(pf_merge_transactions(directory.string().c_str(), fetched.string().c_str())), R"("ok":false)"));
+    CHECK(read() == expected);
 }
 
 TEST_CASE("a holding with no price near a week is held at its nearest traded price, not dropped") {

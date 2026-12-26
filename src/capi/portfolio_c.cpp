@@ -2,6 +2,7 @@
 
 #include "app/audit.hpp"
 #include "app/benchmark.hpp"
+#include "app/history.hpp"
 #include "app/estimate.hpp"
 #include "app/service.hpp"
 #include "capi/json.hpp"
@@ -370,6 +371,27 @@ char* pf_contributions(const char* data_dir_text) {
     return duplicate(json.text());
 }
 
+char* pf_merge_transactions(const char* data_dir_text, const char* fetched_path) {
+    const auto merged = app::merge_transactions(or_empty(data_dir_text), or_empty(fetched_path));
+    if (!merged) {
+        return failure(merged.error());
+    }
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    json.member_number("kept", merged->kept);
+    json.member_number("fetched", merged->fetched);
+    json.member("first", merged->first ? format_date(*merged->first) : "");
+    json.key("symbols");
+    json.begin_array();
+    for (const std::string& symbol : merged->symbols) {
+        json.string(symbol);
+    }
+    json.end_array();
+    json.end_object();
+    return duplicate(json.text());
+}
+
 char* pf_gains(const char* data_dir_text) {
     const std::filesystem::path data_dir{or_empty(data_dir_text)};
     Json json;
@@ -427,6 +449,17 @@ char* pf_gains(const char* data_dir_text) {
     json.begin_array();
     for (const app::GainRow& row : report.labels) {
         write_row(row);
+    }
+    json.end_array();
+    json.key("holdings");
+    json.begin_array();
+    for (const app::HoldingGain& holding : report.holdings) {
+        json.begin_object();
+        json.member("account", holding.account);
+        json.member("category", holding.category);
+        json.key("row");
+        write_row(holding.row);
+        json.end_object();
     }
     json.end_array();
     json.key("total");

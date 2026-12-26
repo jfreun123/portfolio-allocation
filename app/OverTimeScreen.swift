@@ -9,6 +9,8 @@ struct OverTimeScreen: View {
     @EnvironmentObject private var store: Store
     @State private var chosenDimension = ""
     @State private var shownFunds: Set<String> = []
+    @State private var showsRebuildNotes = false
+    @State private var pieFocus: String?
     @State private var showsShare = false
     @State private var hidden: Set<String> = []
     @State private var flowAccount = ""
@@ -139,6 +141,19 @@ struct OverTimeScreen: View {
         asShare ? String(format: "%.1f%%", value) : Format.money(Int((value * 100).rounded()))
     }
 
+    private func mixPie(_ visible: [HistorySeries], slot: [String: Int], index: Int) -> some View {
+        let isHeld = { (line: HistorySeries) in index < line.values.count && line.values[index] > 0 }
+        let held = visible.filter(isHeld)
+        return MixPie(
+            parts: held.map {
+                MixPie.Part(
+                    label: $0.label, title: title($0.label), value: $0.values[index],
+                    color: Palette.categorical(slot[$0.label] ?? 0, colorScheme))
+            },
+            wholeTotal: index < history.total.count ? history.total[index] : 0,
+            isPartial: held.count < allSeries.filter(isHeld).count, focus: $pieFocus)
+    }
+
     private var nearestIndex: Int? {
         guard let selected, !days.isEmpty else { return nil }
         return days.indices.min {
@@ -155,7 +170,7 @@ struct OverTimeScreen: View {
         MaybeScroll(enabled: scrolls) {
             VStack(alignment: .leading, spacing: 20) {
                 HStack(spacing: 16) {
-                    Picker("Show", selection: Binding(get: { dimension }, set: { chosenDimension = $0; hidden = [] })) {
+                    Picker("Show", selection: Binding(get: { dimension }, set: { chosenDimension = $0; hidden = []; pieFocus = nil })) {
                         Text("Total value").tag("Total")
                         Text("Put in vs earned").tag("Flows")
                         Text("Invested per month").tag("Monthly")
@@ -217,26 +232,39 @@ struct OverTimeScreen: View {
                 )
                 .foregroundStyle(.secondary)
                 if let result = store.weeklyResult {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(
-                            "Rebuilt \(result.weeks) weeks from \(result.transactions) transactions. "
-                                + (result.mismatches.isEmpty
-                                    ? "The transactions account for every share count between your real snapshots."
-                                    : "\(result.mismatches.count) share counts did not rebuild to what you actually "
-                                        + "held, so the estimates near them are less reliable.")
-                        )
-                        .foregroundStyle(result.mismatches.isEmpty ? Palette.good : Palette.critical)
-                        ForEach(result.mismatches.prefix(12)) { mismatch in
+                    if !result.mismatches.isEmpty {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(
-                                "\(mismatch.date) · \(mismatch.account) · \(mismatch.symbol): held \(mismatch.held), "
-                                    + "rebuilt \(mismatch.rebuilt)"
+                                "\(result.mismatches.count) share counts did not rebuild to what you actually held, so "
+                                    + "the estimates near them are less reliable."
                             )
-                            .monospacedDigit()
+                            .foregroundStyle(Palette.critical)
+                            ForEach(result.mismatches.prefix(12)) { mismatch in
+                                Text(
+                                    "\(mismatch.date) · \(mismatch.account) · \(mismatch.symbol): held "
+                                        + "\(mismatch.held), rebuilt \(mismatch.rebuilt)"
+                                )
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
+                            }
                         }
-                        ForEach(result.notes, id: \.self) { Text($0) }
+                        .font(.callout)
+                    }
+                    DisclosureGroup(
+                        "Rebuilt \(result.weeks) weeks from \(result.transactions) transactions",
+                        isExpanded: $showsRebuildNotes
+                    ) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            if result.mismatches.isEmpty {
+                                Text("The transactions account for every share count between your real snapshots.")
+                            }
+                            ForEach(result.notes, id: \.self) { Text($0) }
+                        }
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
                     }
                     .font(.callout)
-                    .foregroundStyle(.secondary)
                 }
 
                 if dimension == "Flows" {
@@ -303,63 +331,76 @@ struct OverTimeScreen: View {
                             : ""
                     )
                     .font(.headline)
-                    Grid(alignment: .trailing, horizontalSpacing: 28, verticalSpacing: 7) {
-                        GridRow {
-                            Text("").gridColumnAlignment(.leading)
-                            Text("Value")
-                            if dimension != "Flows" {
-                                Text("Share")
-                            }
-                            Text("Since the point before")
-                        }
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        ForEach(series) { line in
-                            let isHidden = isHiddenLine(line.label)
-                            let now = index >= 0 && index < line.values.count ? line.values[index] : 0
-                            let before = previous >= 0 && previous < line.values.count ? line.values[previous] : now
-                            let total = index >= 0 && index < history.total.count ? history.total[index] : 0
+                    HStack(alignment: .center, spacing: 48) {
+                        Grid(alignment: .trailing, horizontalSpacing: 28, verticalSpacing: 7) {
                             GridRow {
-                                HStack(spacing: 10) {
-                                    RoundedRectangle(cornerRadius: 3)
-                                        .fill(Palette.categorical(slot[line.label] ?? 0, colorScheme))
-                                        .frame(width: 14, height: 14)
-                                    Text(title(line.label))
-                                }
-                                Text(Format.money(now))
+                                Text("").gridColumnAlignment(.leading)
+                                Text("Value")
                                 if dimension != "Flows" {
-                                    Text(Format.percent(now, of: total)).foregroundStyle(.secondary)
+                                    Text("Share")
                                 }
-                                Text(previous >= 0 ? Format.signed(now - before) : "")
-                                    .foregroundStyle(Palette.tone(now - before))
+                                Text("Since the point before")
                             }
-                            .opacity(isHidden ? 0.3 : 1)
-                            .contentShape(Rectangle())
-                            .onTapGesture(count: 2) {
-                                let others = Set(series.map(\.label).filter { !isFund($0) }).subtracting([line.label])
-                                let only: Set<String> = isFund(line.label) ? [line.label] : []
-                                if hidden == others && shownFunds == only {
-                                    hidden = []
-                                    shownFunds = []
-                                } else {
-                                    hidden = others
-                                    shownFunds = only
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            ForEach(series) { line in
+                                let isHidden = isHiddenLine(line.label)
+                                let now = index >= 0 && index < line.values.count ? line.values[index] : 0
+                                let before = previous >= 0 && previous < line.values.count ? line.values[previous] : now
+                                let total = index >= 0 && index < history.total.count ? history.total[index] : 0
+                                GridRow {
+                                    HStack(spacing: 10) {
+                                        RoundedRectangle(cornerRadius: 3)
+                                            .fill(Palette.categorical(slot[line.label] ?? 0, colorScheme))
+                                            .frame(width: 14, height: 14)
+                                        Text(title(line.label)).lineLimit(1).fixedSize()
+                                    }
+                                    Text(Format.money(now))
+                                    if dimension != "Flows" {
+                                        Text(Format.percent(now, of: total)).foregroundStyle(.secondary)
+                                    }
+                                    Text(previous >= 0 ? Format.signed(now - before) : "")
+                                        .foregroundStyle(Palette.tone(now - before))
                                 }
-                            }
-                            .onTapGesture {
-                                if isFund(line.label) {
-                                    shownFunds.formSymmetricDifference([line.label])
-                                } else if isHidden {
-                                    hidden.remove(line.label)
-                                } else if hidden.count < series.count - 1 {
-                                    hidden.insert(line.label)
+                                .opacity(isHidden ? 0.3 : pieFocus == nil || pieFocus == line.label ? 1 : 0.45)
+                                .onHover { inside in
+                                    if inside && dimension != "Total" && dimension != "Flows" && !isHidden {
+                                        pieFocus = line.label
+                                    } else if pieFocus == line.label {
+                                        pieFocus = nil
+                                    }
                                 }
+                                .contentShape(Rectangle())
+                                .onTapGesture(count: 2) {
+                                    let others = Set(series.map(\.label).filter { !isFund($0) }).subtracting([line.label])
+                                    let only: Set<String> = isFund(line.label) ? [line.label] : []
+                                    if hidden == others && shownFunds == only {
+                                        hidden = []
+                                        shownFunds = []
+                                    } else {
+                                        hidden = others
+                                        shownFunds = only
+                                    }
+                                }
+                                .onTapGesture {
+                                    if isFund(line.label) {
+                                        shownFunds.formSymmetricDifference([line.label])
+                                    } else if isHidden {
+                                        hidden.remove(line.label)
+                                    } else if hidden.count < series.count - 1 {
+                                        hidden.insert(line.label)
+                                    }
+                                }
+                                .help("Click to hide or show this line. Double-click to show only this one; double-click again for all.")
                             }
-                            .help("Click to hide or show this line. Double-click to show only this one; double-click again for all.")
+                        }
+                        .font(.title3)
+                        .monospacedDigit()
+                        if dimension != "Total" && dimension != "Flows" && index >= 0 {
+                            mixPie(visible, slot: slot, index: index)
+                                .frame(maxWidth: .infinity)
                         }
                     }
-                    .font(.title3)
-                    .monospacedDigit()
                 }
                 }
                 }

@@ -12,6 +12,7 @@
 #include "oop/loader.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <fstream>
 #include <memory>
@@ -162,7 +163,7 @@ std::string accounts_of(const Comparison& comparison, const oop::ReviewItem& ite
     return text;
 }
 
-void check_changes(AuditReport& report, const Comparison& comparison) {
+void check_changes(AuditReport& report, const Comparison& comparison, const std::vector<Distribution>& paid) {
     const oop::PortfolioDiff& changes = comparison.changes;
     const Money difference = changes.new_total - changes.old_total;
     const Money explained = changes.market_total + changes.activity_total + changes.unattributed_total;
@@ -184,12 +185,33 @@ void check_changes(AuditReport& report, const Comparison& comparison) {
                               format_signed_money(reviewed)));
 
     std::vector<std::string> large;
+    std::vector<std::string> explained_by_payout;
     for (const oop::ReviewItem& item : comparison.report.items) {
         const oop::Change& total = item.total;
+        Money payout;
+        std::int64_t reinvested = 0;
+        for (const Distribution& distribution : paid) {
+            for (std::size_t index : item.parts) {
+                if (distribution.symbol == item.symbol &&
+                    distribution.account == changes.changes[index].account) {
+                    payout += distribution.amount;
+                    reinvested += distribution.reinvested_ten_thousandths;
+                }
+            }
+        }
+        bool is_explained = false;
         if (total.old_price && total.new_price && total.old_price->ten_thousandths > 0) {
             const std::int64_t before = total.old_price->ten_thousandths;
             const std::int64_t moved = magnitude(total.new_price->ten_thousandths - before);
-            if (moved * 100 >= before * large_price_move_percent) {
+            const double payout_per_share = total.old_shares && total.old_shares->ten_thousandths > 0
+                                                ? payout.cents * 1'000'000.0 / total.old_shares->ten_thousandths
+                                                : 0.0;
+            const double moved_with_payout =
+                std::abs(total.new_price->ten_thousandths + payout_per_share - static_cast<double>(before));
+            const bool is_large = moved * 100 >= before * large_price_move_percent;
+            if (is_large && moved_with_payout * 100 < static_cast<double>(before) * large_price_move_percent) {
+                is_explained = true;
+            } else if (is_large) {
                 large.push_back(std::format("{}{} price {} to {}", item.symbol, accounts_of(comparison, item, false),
                                             format_price(*total.old_price), format_price(*total.new_price)));
             }
@@ -197,17 +219,66 @@ void check_changes(AuditReport& report, const Comparison& comparison) {
         if (total.kind == oop::ChangeKind::SharesChanged && total.old_shares->ten_thousandths > 0) {
             const std::int64_t before = total.old_shares->ten_thousandths;
             const std::int64_t moved = magnitude(total.new_shares->ten_thousandths - before);
-            if (moved * 100 >= before * large_share_move_percent) {
+            const std::int64_t bought = magnitude(total.new_shares->ten_thousandths - before - reinvested);
+            const bool is_large = moved * 100 >= before * large_share_move_percent;
+            if (is_large && bought * 100 < before * large_share_move_percent) {
+                is_explained = true;
+            } else if (is_large) {
                 large.push_back(std::format("{}{} shares {} to {}", item.symbol, accounts_of(comparison, item, true),
                                             format_quantity(*total.old_shares),
                                             format_quantity(*total.new_shares)));
             }
         }
+        if (is_explained) {
+            explained_by_payout.push_back(std::format("{}{} paid out {}", item.symbol,
+                                                      accounts_of(comparison, item, false), format_money(payout)));
+        }
+    }
+    std::string detail = large.empty() ? std::format("nothing{} moved {}% in price or {}% in shares",
+                                                     explained_by_payout.empty() ? "" : " else",
+                                                     large_price_move_percent, large_share_move_percent)
+                                       : joined(large);
+    if (!explained_by_payout.empty()) {
+        detail += "; allowing for distributions: " + joined(explained_by_payout);
     }
     add(report, "No price or share count moved by an unusual amount", large.empty() ? Verdict::Pass : Verdict::Warn,
-        large.empty() ? std::format("nothing moved {}% in price or {}% in shares", large_price_move_percent,
-                                    large_share_move_percent)
-                      : joined(large));
+        detail);
+}
+
+void check_gains(AuditReport& report, const std::filesystem::path& data_dir) {
+    const std::string name = "Gains by account, label and holding add up to what the portfolio earned";
+    const auto found = gains(data_dir);
+    if (!found) {
+        add(report, name, Verdict::Warn, found.error());
+        return;
+    }
+    std::vector<std::string> wrong;
+    for (std::size_t period = 0; period < found->periods.size(); ++period) {
+        Money accounts;
+        Money labels;
+        Money holdings;
+        for (const GainRow& row : found->accounts) {
+            accounts += row.gain[period];
+        }
+        for (const GainRow& row : found->labels) {
+            labels += row.gain[period];
+        }
+        for (const HoldingGain& holding : found->holdings) {
+            holdings += holding.row.gain[period];
+        }
+        const Money earned = found->portfolio_gain[period];
+        if (accounts != earned || labels != earned || holdings != earned) {
+            wrong.push_back(std::format("{}: earned {}, accounts {}, labels {}, holdings {}",
+                                        found->periods[period].name, format_signed_money(earned),
+                                        format_signed_money(accounts), format_signed_money(labels),
+                                        format_signed_money(holdings)));
+        }
+    }
+    add(report, name, wrong.empty() ? Verdict::Pass : Verdict::Fail,
+        !wrong.empty()             ? joined(wrong)
+        : found->periods.empty() ? "no period is covered by the history yet"
+                                   : std::format("{} periods, {} holdings", found->periods.size(),
+                                                 found->holdings.size()));
 }
 
 void check_sources(AuditReport& report, const std::filesystem::path& data_dir, const oop::Portfolio& portfolio,
@@ -370,7 +441,14 @@ std::expected<AuditReport, std::string> audit(const std::filesystem::path& data_
         if (!comparison) {
             return std::unexpected(comparison.error());
         }
-        check_changes(report, *comparison);
+        std::vector<Distribution> paid;
+        if (has_history(data_dir)) {
+            auto found = distributions(data_dir, *previous_date, date);
+            if (found) {
+                paid = std::move(*found);
+            }
+        }
+        check_changes(report, *comparison, paid);
     }
     check_sources(report, data_dir, *portfolio, date);
     check_labels(report, *portfolio);
@@ -401,6 +479,19 @@ std::expected<AuditReport, std::string> audit(const std::filesystem::path& data_
                 std::format("{} do not match; refresh the weekly history, or a snapshot has the wrong date: {}",
                             history->mismatches.size(), joined(shown)));
         }
+        if (history) {
+            const bool is_complete = history->left_out.empty();
+            std::string detail = is_complete ? "no holding is missing from any week"
+                                             : "left out of some weeks, which are too low by its value: " +
+                                                   joined(history->left_out);
+            if (!history->price_fallbacks.empty()) {
+                detail += "; with no price near some weeks and held at its nearest traded price: " +
+                          joined(history->price_fallbacks);
+            }
+            add(report, "Every holding is counted in the weekly history",
+                is_complete ? Verdict::Pass : Verdict::Warn, detail);
+        }
+        check_gains(report, data_dir);
     }
     return report;
 }

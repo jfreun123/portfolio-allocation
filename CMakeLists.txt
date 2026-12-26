@@ -1,4 +1,12 @@
 cmake_minimum_required(VERSION 3.28)
+if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
+    execute_process(COMMAND sysctl -n hw.optional.arm64 OUTPUT_VARIABLE is_apple_silicon
+                    OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(is_apple_silicon STREQUAL "1")
+        set(CMAKE_OSX_ARCHITECTURES arm64 CACHE STRING "Build for the processor, not for CMake's own architecture" FORCE)
+    endif()
+endif()
+
 project(portfolio LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -10,6 +18,7 @@ add_library(portfolio_core
     src/app/audit.cpp
     src/app/benchmark.cpp
     src/app/estimate.cpp
+    src/app/history.cpp
     src/app/service.cpp
     src/capi/json.cpp
     src/capi/portfolio_c.cpp

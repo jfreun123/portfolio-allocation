@@ -40,7 +40,10 @@ final class Store: ObservableObject {
             contributions = try? Engine.contributions(dataDirectory: dataDirectory)
             gains = try? Engine.gains(dataDirectory: dataDirectory)
             errorMessage = nil
-            pdfURL = try? Report.write(loaded, to: FileManager.default.temporaryDirectory)
+            let performance = Report.performance(loaded, dataDirectory: dataDirectory)
+            pdfURL = try? Report.write(
+                loaded, history: performance.history, gains: performance.gains,
+                to: FileManager.default.temporaryDirectory)
         } catch {
             overview = nil
             pdfURL = nil
@@ -199,7 +202,9 @@ final class Store: ObservableObject {
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.locale = Locale(identifier: "en_US_POSIX")
         let today = Date()
-        let start = formatter.string(from: calendar.date(byAdding: .year, value: -1, to: today) ?? today)
+        let yearAgo = calendar.date(byAdding: .year, value: -1, to: today) ?? today
+        let start = formatter.string(from: yearAgo)
+        let fetchStart = formatter.string(from: calendar.date(byAdding: .day, value: -7, to: yearAgo) ?? yearAgo)
         var symbols = Set<String>()
         for account in overview.accounts {
             for holding in account.holdings where holding.symbol != "CASH" {
@@ -212,22 +217,27 @@ final class Store: ObservableObject {
                 let folder = URL(fileURLWithPath: directory).appendingPathComponent("history")
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
                 let transactions = try await SnapTrade.transactionsCSV(
-                    SnapTrade.liveFetch(credentials), from: start, to: formatter.string(from: today),
+                    SnapTrade.liveFetch(credentials), from: fetchStart, to: formatter.string(from: today),
                     mapping: mapping)
-                try transactions.csv.write(
-                    to: folder.appendingPathComponent("transactions.csv"), atomically: true, encoding: .utf8)
-                let prices = await Prices.csv(for: Array(symbols.union(transactions.symbols)))
-                try prices.csv.write(
-                    to: folder.appendingPathComponent("prices.csv"), atomically: true, encoding: .utf8)
-                let funds = await Prices.benchmarksCSV()
-                if funds.missing.count < Prices.benchmarks.count {
-                    try funds.csv.write(
-                        to: folder.appendingPathComponent("benchmarks.csv"), atomically: true, encoding: .utf8)
-                }
-                weeklyResult = try Engine.buildEstimates(dataDirectory: directory, start: start)
-                contributions = try? Engine.contributions(dataDirectory: directory)
-                gains = try? Engine.gains(dataDirectory: directory)
+                let fetched = FileManager.default.temporaryDirectory
+                    .appendingPathComponent("transactions-\(UUID().uuidString).csv")
+                defer { try? FileManager.default.removeItem(at: fetched) }
+                try transactions.csv.write(to: fetched, atomically: true, encoding: .utf8)
+                let merged = try Engine.mergeTransactions(dataDirectory: directory, fetched: fetched.path)
+                let weeks = (try? FileManager.default.contentsOfDirectory(atPath: directory + "/estimates")) ?? []
+                let firstWeek = weeks.filter { $0.hasSuffix(".csv") }.min().map { String($0.dropLast(4)) }
+                let earliest = [start, merged.first, firstWeek ?? ""].filter { !$0.isEmpty }.min() ?? start
+                let priceFile = folder.appendingPathComponent("prices.csv")
+                let prices = await Prices.csv(for: Array(symbols.union(merged.symbols)), from: earliest)
+                try Prices.keeping(prices.missing, of: priceFile, in: prices.csv)
+                    .write(to: priceFile, atomically: true, encoding: .utf8)
+                let fundFile = folder.appendingPathComponent("benchmarks.csv")
+                let funds = await Prices.benchmarksCSV(from: earliest)
+                try Prices.keeping(funds.missing, of: fundFile, in: funds.csv)
+                    .write(to: fundFile, atomically: true, encoding: .utf8)
+                weeklyResult = try Engine.buildEstimates(dataDirectory: directory, start: earliest)
                 showsWeekly = true
+                reload()
             } catch {
                 notice = "Could not build the weekly history: \(error.localizedDescription)"
             }

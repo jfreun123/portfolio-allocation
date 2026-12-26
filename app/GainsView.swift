@@ -4,6 +4,8 @@ struct GainsView: View {
     let gains: Gains?
     @State private var sortPeriod = -1
     @State private var showsWorkings = false
+    @State private var opened: Set<String> = []
+    var startsOpen = false
 
     private func rate(_ row: GainRow, _ index: Int) -> String {
         guard index < row.hasRate.count, row.hasRate[index] else { return "" }
@@ -18,7 +20,26 @@ struct GainsView: View {
         }
     }
 
-    private func table(_ title: String, _ rows: [GainRow], _ gains: Gains, period: Int) -> some View {
+    private func cells(_ row: GainRow, _ gains: Gains) -> some View {
+        ForEach(gains.periods.indices, id: \.self) { index in
+            Text(Format.signedDollars(row.gain[index])).help(Format.signed(row.gain[index])).foregroundStyle(Palette.tone(row.gain[index]))
+                .padding(.leading, 8)
+            Text(rate(row, index)).foregroundStyle(Palette.tone(row.gain[index]))
+                .frame(minWidth: 58, alignment: .trailing)
+        }
+    }
+
+    private func holdings(in label: String, byAccount: Bool, _ gains: Gains, period: Int) -> [GainRow] {
+        let found = gains.holdings.filter { (byAccount ? $0.account : $0.category) == label }
+        let rows = found.map { holding in
+            GainRow(
+                label: byAccount ? holding.row.label : "\(holding.row.label) · \(holding.account)",
+                value: holding.row.value, gain: holding.row.gain, hasRate: holding.row.hasRate, rate: holding.row.rate)
+        }
+        return rows.sorted { $0.gain[period] > $1.gain[period] }
+    }
+
+    private func table(_ title: String, _ rows: [GainRow], _ gains: Gains, period: Int, byAccount: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title).font(.title2).fontWeight(.semibold)
             Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 8) {
@@ -35,23 +56,40 @@ struct GainsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 ForEach(sorted(rows, by: period)) { row in
+                    let key = "\(title)|\(row.label)"
+                    let isOpen = opened.contains(key) || (startsOpen && row.id == sorted(rows, by: period).first?.id)
                     GridRow {
-                        Text(row.label).lineLimit(1).fixedSize()
-                        Text(Format.money(row.value)).foregroundStyle(.secondary)
-                        ForEach(gains.periods.indices, id: \.self) { index in
-                            Text(Format.signed(row.gain[index])).foregroundStyle(Palette.tone(row.gain[index]))
-                                .padding(.leading, 8)
-                            Text(rate(row, index)).foregroundStyle(Palette.tone(row.gain[index]))
-                                .frame(minWidth: 58, alignment: .trailing)
+                        HStack(spacing: 6) {
+                            Image(systemName: "chevron.right")
+                                .font(.caption2)
+                                .foregroundStyle(.tertiary)
+                                .rotationEffect(.degrees(isOpen ? 90 : 0))
+                            Text(row.label).lineLimit(1).fixedSize()
+                        }
+                        Text(Format.dollars(row.value)).foregroundStyle(.secondary)
+                        cells(row, gains)
+                    }
+                    .contentShape(Rectangle())
+                    .onTapGesture { opened.formSymmetricDifference([key]) }
+                    .help("Click to show or hide the holdings in \(row.label)")
+                    if isOpen {
+                        ForEach(holdings(in: row.label, byAccount: byAccount, gains, period: period)) { holding in
+                            GridRow {
+                                Text(holding.label).lineLimit(1).fixedSize().padding(.leading, 20)
+                                Text(holding.value == 0 ? "no longer held" : Format.dollars(holding.value))
+                                    .foregroundStyle(.secondary)
+                                cells(holding, gains)
+                            }
+                            .font(.callout)
                         }
                     }
                 }
                 Divider()
                 GridRow {
                     Text(gains.total.label)
-                    Text(Format.money(gains.total.value)).foregroundStyle(.secondary)
+                    Text(Format.dollars(gains.total.value)).foregroundStyle(.secondary)
                     ForEach(gains.periods.indices, id: \.self) { index in
-                        Text(Format.signed(gains.total.gain[index]))
+                        Text(Format.signedDollars(gains.total.gain[index])).help(Format.signed(gains.total.gain[index]))
                             .foregroundStyle(Palette.tone(gains.total.gain[index]))
                             .padding(.leading, 8)
                         Text(rate(gains.total, index)).foregroundStyle(Palette.tone(gains.total.gain[index]))
@@ -83,10 +121,11 @@ struct GainsView: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .fixedSize()
+                    Text("click a row for its holdings ·").foregroundStyle(.secondary)
                     Text("ending \(Format.snapshotLabel(gains.to))").foregroundStyle(.secondary)
                 }
-                table("By account", gains.accounts, gains, period: period)
-                table("By label", gains.labels, gains, period: period)
+                table("By account", gains.accounts, gains, period: period, byAccount: true)
+                table("By label", gains.labels, gains, period: period, byAccount: false)
                 DisclosureGroup("How these are worked out", isExpanded: $showsWorkings) {
                     VStack(alignment: .leading, spacing: 12) {
                         working(

@@ -18,6 +18,14 @@ enum Format {
         cents > 0 ? "+" + money(cents) : money(cents)
     }
 
+    static func dollars(_ cents: Int) -> String {
+        String(money(Int((Double(cents) / 100).rounded()) * 100).dropLast(3))
+    }
+
+    static func signedDollars(_ cents: Int) -> String {
+        String(signed(Int((Double(cents) / 100).rounded()) * 100).dropLast(3))
+    }
+
     static func percent(_ part: Int, of whole: Int) -> String {
         guard whole != 0 else { return "0.0%" }
         return String(format: "%.1f%%", Double(part) / Double(whole) * 100)
