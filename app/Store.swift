@@ -14,6 +14,8 @@ final class Store: ObservableObject {
     @Published var swings: Swings?
     @Published var yearReview: YearReview?
     @Published var life: Life?
+    @Published var plans: [PlanSummary]?
+    @Published var tracks: [Track]?
     @Published var yearAccount = UserDefaults.standard.string(forKey: "yearAccount") ?? "" {
         didSet {
             UserDefaults.standard.set(yearAccount, forKey: "yearAccount")
@@ -212,6 +214,38 @@ final class Store: ObservableObject {
                 try Engine.setLife(dataDirectory: dataDirectory, kind: kind, name: name, item: item, value: value)
             }
         }
+    }
+
+    func loadPlans() {
+        do {
+            plans = try Engine.plans(dataDirectory: dataDirectory)
+        } catch {
+            plans = []
+            notice = "Could not compare your plans: \(error.localizedDescription)"
+        }
+    }
+
+    func loadTracks() {
+        do {
+            tracks = try Engine.tracks(dataDirectory: dataDirectory)
+        } catch {
+            tracks = []
+            notice = "Could not compare your plan with your history: \(error.localizedDescription)"
+        }
+    }
+
+    func savePlan(_ name: String) {
+        if change("that plan", onlyLife: true, { try Engine.savePlan(dataDirectory: dataDirectory, name: name) }) { loadPlans() }
+    }
+
+    func usePlan(_ name: String) {
+        guard change("your plan", onlyLife: true, { try Engine.usePlan(dataDirectory: dataDirectory, name: name) }) else { return }
+        loadPlans()
+        notice = "You switched to “\(name)”. The plan you had is saved as “Before switching”."
+    }
+
+    func deletePlan(_ name: String) {
+        if change("that plan", onlyLife: true, { try Engine.deletePlan(dataDirectory: dataDirectory, name: name) }) { loadPlans() }
     }
 
     func setBirthDate(_ date: String) {

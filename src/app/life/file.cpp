@@ -100,14 +100,17 @@ std::expected<void, std::string> add_row(Life& life, const Row& row) {
 }
 
 std::expected<CsvTable, std::string> read_life(const std::filesystem::path& data_dir) {
+    return read_life_file(data_dir / "life.csv");
+}
+
+std::expected<CsvTable, std::string> read_life_file(const std::filesystem::path& path) {
     const std::vector<std::string> header = {"kind", "name", "item", "value"};
-    const std::filesystem::path path = data_dir / "life.csv";
     if (!std::filesystem::exists(path)) {
         return CsvTable{header, {}};
     }
     auto table = read_csv(path);
     if (table && table->header != header) {
-        return std::unexpected("life.csv does not have the expected columns");
+        return std::unexpected(std::format("{} does not have the expected columns", path.filename().string()));
     }
     return table;
 }

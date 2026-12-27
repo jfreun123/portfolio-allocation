@@ -1,11 +1,16 @@
 #include "app/life.hpp"
 #include "app/life/kids.hpp"
 #include "app/life/path.hpp"
+#include "app/life/plans.hpp"
+#include "app/life/replay.hpp"
+#include "app/life/track.hpp"
 #include "app/profile.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <tuple>
@@ -345,7 +350,7 @@ TEST_CASE("a job lasts until the next one or retiring, and never comes back") {
     for (const auto& [name, item, value] : std::vector<std::tuple<std::string, std::string, std::string>>{
              {"Teach", "from_age", "40"}, {"Teach", "set:pay", "60000"}, {"Teach", "until_age", "45"},
              {"Job", "from_age", "31"}, {"Job", "set:pay", "200000"}, {"Job", "for_years", "2"},
-             {"Break", "from_age", "42"}, {"Break", "set:pay", "0"}, {"Break", "for_years", "1"}}) {
+             {"Break", "from_age", "42"}, {"Break", "set:pay", "0"}, {"Break", "for_years", "1"}, {"Teach", "pay_steps", "0"}, {"Teach", "pension", "0"}}) {
         CHECK(folder.decision(name, item, value));
     }
     const app::Life life = folder.read();
@@ -887,6 +892,8 @@ Folder working_life() {
     CHECK(folder.decision("Big job", "comp", "500000"));
     REQUIRE(app::add_decision(folder.path, "Become a teacher", "Teach"));
     CHECK(folder.decision("Teach", "from_age", "40"));
+    CHECK(folder.decision("Teach", "pay_steps", "0"));
+    CHECK(folder.decision("Teach", "pension", "0"));
     add_retirement(folder, "Retire");
     CHECK(folder.decision("Retire", "from_age", "65"));
     return folder;
@@ -1847,4 +1854,162 @@ TEST_CASE("total pay sets take-home pay and the 401(k), and is worked back when 
     CHECK(folder.read().steps[2].years[0].invested == app::paycheck(Money{8'016'600}, rules).take_home);
     add_retirement(folder, "Retire");
     CHECK_FALSE(folder.read().decisions[2].pay);
+}
+
+TEST_CASE("a teacher's pay follows the schedule and years taught earn a pension") {
+    const Folder folder = working_life();
+    CHECK(folder.decision("Teach", "pay_steps", "1"));
+    CHECK(folder.decision("Teach", "pension", ""));
+    CHECK(folder.decision("Teach", "comp", "80166"));
+    CHECK(folder.decision("Retire", "from_age", "62"));
+    app::Life life = folder.read();
+    CHECK_FALSE(life.mistake);
+    const auto year = [&](int age) -> const app::LifeYear& { return life.steps.back().years[static_cast<std::size_t>(age - 30)]; };
+    CHECK(year(40).pay_today == app::paycheck(Money{8'016'600}, {.is_married = false, .own_rate = 0.06, .match_rate = 0.0}).take_home);
+    CHECK(year(61).pay_today == app::paycheck(Money{13'410'600}, {.is_married = false, .own_rate = 0.06, .match_rate = 0.0}).take_home);
+    const double final_pay = (121'176.0 + 134'106.0 + 134'106.0) / 3.0;
+    CHECK(named(life, "Teach").pension_from == 63);
+    CHECK(std::abs(app::effect(named(life, "Teach"), "pension") / 100.0 - final_pay * 0.39) < 0.02);
+    CHECK(year(62).pay_today == Money{});
+    const Money kept = year(63).pay_today;
+    CHECK(std::abs(kept.cents / 100.0 - (final_pay * 0.39 - (50'400 - 12'400) * 0.12 - 1'240)) < 3'000.0);
+    CHECK(year(68).pay_today > kept);
+
+    CHECK(folder.decision("Retire", "from_age", "44"));
+    life = folder.read();
+    CHECK_FALSE(life.mistake);
+    CHECK(app::effect(named(life, "Teach"), "pension") == 0);
+
+    CHECK(folder.decision("Retire", "from_age", "50"));
+    CHECK(folder.base("raise", "3"));
+    CHECK(folder.base("growth", "5"));
+    life = folder.read();
+    CHECK_FALSE(life.mistake);
+    const double left_at_50 = (102'262.5 * std::pow(1.03, 17 - 16) + 104'967 * std::pow(1.03, 18 - 16) + 104'967 * std::pow(1.03, 19 - 16)) / 3.0;
+    CHECK(std::abs(app::effect(named(life, "Teach"), "pension") / 100.0 - left_at_50 / 6.0 * std::pow(1.03, 16 - 33)) < 0.02);
+    CHECK(year(75).pay_today < year(63).pay_today);
+    CHECK(folder.base("act_raise_for_years", "0"));
+    CHECK(folder.base("act_raise_years", "13"));
+    life = folder.read();
+    for (const app::Action& action : life.actions) {
+        if (action.item == "act_raise_years") {
+            CHECK(action.saved == Money{});
+            CHECK(action.months == 0);
+        }
+    }
+}
+
+TEST_CASE("selling a home pays off the mortgage, costs and tax, and rent starts again") {
+    const Folder folder = working_life();
+    CHECK(folder.base("expense:Rent / owning", "24000"));
+    REQUIRE(app::add_decision(folder.path, "Buy a home", "Home"));
+    CHECK(folder.decision("Home", "from_age", "36"));
+    CHECK(folder.decision("Home", "asset_price", "1000000"));
+    CHECK(folder.decision("Home", "asset_growth", "5"));
+    CHECK(folder.decision("Home", "set:expense:Rent / owning", "20000"));
+    CHECK(folder.decision("Home", "asset_sold", "50"));
+    const app::Life life = folder.read();
+    CHECK_FALSE(life.mistake);
+    const std::vector<app::LifeYear>& years = life.steps.back().years;
+    CHECK(years[19].assets > Money{});
+    CHECK(years[20].assets == Money{});
+    CHECK(years[20].housing_today == Money{2'400'000});
+    CHECK(years[19].housing_today > Money{2'000'000});
+    const double bought = 1'000'000 * std::pow(1.05, 6);
+    const double received = 1'000'000 * std::pow(1.05, 20) * 0.92;
+    const double rate = 0.072 / 12;
+    const double grown = std::pow(1 + rate, 14 * 12);
+    const double payment = bought * 0.8 * rate / (1 - std::pow(1 + rate, -360));
+    const double owed = bought * 0.8 * grown - payment * (grown - 1) / rate;
+    const double left = received - owed - (received - bought - 250'000) * 0.30;
+    const double gained = (years[20].net_worth - years[19].net_worth - years[19].invested).cents / 100.0;
+    CHECK(std::abs(gained - left) < 2.0);
+    CHECK(folder.decision("Home", "asset_sold", "36"));
+    CHECK(folder.read().steps.back().years.back().assets > Money{});
+}
+
+TEST_CASE("replayed markets average what the plan expects and only change their order") {
+    for (const double planned : {0.04, 0.05, 0.075}) {
+        const std::vector<double> ups = app::market_ups_and_downs(planned);
+        double logs = 0.0;
+        for (const double up : ups) {
+            logs += std::log(up);
+        }
+        CHECK(ups.size() == 98);
+        CHECK(std::abs(logs) < 1e-9);
+    }
+    const std::vector<double> stocks = app::market_ups_and_downs(0.08);
+    CHECK(std::abs(stocks[2008 - 1928] / stocks[2009 - 1928] - (1 - 0.3655) / (1 + 0.0009) / ((1 + 0.2594) / (1 + 0.0272))) < 0.001);
+}
+
+TEST_CASE("the safe age survives nearly every start and is never before the plain one") {
+    const Folder folder = working_life();
+    CHECK(folder.base("raise", "3"));
+    CHECK(folder.base("growth", "6"));
+    CHECK(folder.decision("Teach", "on", "0"));
+    CHECK(folder.decision("Retire", "leave", "0"));
+    CHECK(folder.decision("Retire", "set:growth", "6"));
+    const auto failures = [](const app::Replay& replay) {
+        return std::count_if(replay.starts.begin(), replay.starts.end(), [](const app::ReplayStart& start) { return start.runs_out.has_value(); });
+    };
+    app::Life life = folder.read();
+    const int plain = named(life, "Retire").earliest.value();
+    const int safe = life.replay.value().safe_age.value();
+    CHECK(life.replay->starts.size() == 98);
+    CHECK(safe >= plain);
+    CHECK(folder.decision("Retire", "from_age", std::to_string(safe)));
+    CHECK(failures(folder.read().replay.value()) <= 9);
+    CHECK(folder.decision("Retire", "from_age", std::to_string(safe - 1)));
+    life = folder.read();
+    CHECK((failures(life.replay.value()) > 9 || safe - 1 < 33));
+    CHECK(folder.decision("Retire", "on", "0"));
+    CHECK_FALSE(folder.read().replay);
+}
+
+TEST_CASE("saved plans are compared with the one being edited and can be put back") {
+    const Folder folder = working_life();
+    REQUIRE(app::save_plan(folder.path, "Teaching"));
+    CHECK(folder.decision("Teach", "on", "0"));
+    CHECK(folder.decision("Retire", "from_age", "60"));
+    CHECK(folder.base("wrong_growth", "1"));
+    CHECK(folder.base("act_raise", "7000"));
+    const app::Holdings today{Money{10'000'000}, {}, 1.0, {}};
+    const auto plans = app::compare_plans(folder.path, today, std::nullopt);
+    REQUIRE(plans);
+    REQUIRE(plans->size() == 2);
+    const app::PlanSummary& now = plans->front();
+    const app::PlanSummary& saved = plans->back();
+    CHECK(saved.name == "Teaching");
+    CHECK(now.ticked == 1);
+    CHECK(saved.stops == 65);
+    CHECK(now.outcome.earliest == folder.read().risks.with_plan_b.earliest);
+    REQUIRE(saved.changes.size() == 3);
+    CHECK(saved.changes[0].item == "wrong_growth");
+    CHECK(saved.changes[1].decision == "Retire");
+    CHECK(saved.changes[1].now == 60);
+    CHECK(saved.changes[1].there == 65);
+    CHECK(saved.changes[2].item == "on");
+
+    REQUIRE(app::use_plan(folder.path, "Teaching"));
+    CHECK(named(folder.read(), "Teach").is_on);
+    REQUIRE(app::use_plan(folder.path, std::string{app::replaced_plan}));
+    CHECK_FALSE(named(folder.read(), "Teach").is_on);
+    REQUIRE(app::use_plan(folder.path, std::string{app::replaced_plan}));
+    CHECK(named(folder.read(), "Teach").is_on);
+    CHECK_FALSE(app::use_plan(folder.path, "Nothing"));
+    for (const char* name : {"", "../life", ".hidden", "a/b"}) {
+        CHECK_FALSE(app::save_plan(folder.path, name));
+        CHECK_FALSE(app::delete_plan(folder.path, name));
+    }
+    CHECK(app::delete_plan(folder.path, "Teaching"));
+    CHECK_FALSE(app::delete_plan(folder.path, "Teaching"));
+}
+
+TEST_CASE("what the plan expects over part of a year") {
+    const app::Tally whole = app::planned_over(Money{10'000'000}, Money{1'200'000}, 0.10, 1.0);
+    CHECK(whole.saved == Money{1'200'000});
+    CHECK(whole.earned == Money{1'000'000 + 58'571});
+    const app::Tally half = app::planned_over(Money{10'000'000}, Money{1'200'000}, 0.0, 0.5);
+    CHECK(half.saved == Money{600'000});
+    CHECK(half.earned == Money{});
 }

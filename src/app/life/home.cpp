@@ -44,4 +44,10 @@ Home home_after(const Decision& decision, int bought_in, int since, double raise
             .interest = std::max(repaid - (owed - owed_after), 0.0) * (usual > limit ? limit / usual : 1.0)};
 }
 
+double left_from_sale(const Home& home, double paid, bool is_married) {
+    const double received = home.worth * (1.0 - cost_of_selling);
+    const double untaxed = (is_married ? untaxed_gain_married : untaxed_gain_alone) * 100.0;
+    return received - home.owed - std::max(received - paid - untaxed, 0.0) * home_gain_tax;
+}
+
 }

@@ -248,7 +248,7 @@
  *   templates         the kinds of decision
  *   defaults          every amount nobody typed
  *   path              the decisions that are on, and who is active when
- *   social_security, kids, home
+ *   social_security, kids, home, teaching
  *                     one kind of cost or income each
  *   timing            when each decision starts and ends
  *   walk              lives a path out year by year
@@ -256,11 +256,15 @@
  *   retire            the first age work could stop
  *   bets              the plan again with one thing gone wrong
  *   actions           the plan again with one thing done now
+ *   replay            the plan again through real markets
+ *   plans             saved plans side by side
+ *   track             what really happened next to the plan
  * edit.cpp holds the functions that change the file.
  */
 #pragma once
 
 #include "app/tax.hpp"
+#include "core/csv.hpp"
 #include "core/money.hpp"
 
 #include <cstdint>
@@ -288,6 +292,10 @@ inline constexpr int usual_kids_apart = 2;
 inline constexpr int school_from = 4;
 inline constexpr int college_from = 18;
 inline constexpr int college_years = 4;
+inline constexpr double cost_of_selling = 0.08;
+inline constexpr double home_gain_tax = 0.30;
+inline constexpr double untaxed_gain_alone = 250'000;
+inline constexpr double untaxed_gain_married = 500'000;
 
 struct Holdings {
     Money net_worth;
@@ -334,6 +342,8 @@ struct Decision {
     std::optional<Partner> partner;
     std::optional<int> earliest;
     std::optional<int> earliest_leaving_nothing;
+    std::optional<int> pension_from;
+    int years_before = 0;
     std::vector<Milestone> milestones;
     std::string warning;
 };
@@ -379,10 +389,20 @@ struct Stage {
     std::vector<BudgetLine> income;
 };
 
+struct Flow {
+    int age = 0;
+    double kept = 1.0;
+    double at_once = 0.0;
+    double growth = 0.0;
+    double invested = 0.0;
+    double saved = 0.0;
+};
+
 struct LifeStep {
     std::string decision;
     std::optional<int> runs_out;
     std::vector<LifeYear> years;
+    std::vector<Flow> flows;
 };
 
 struct Outcome {
@@ -421,6 +441,17 @@ struct Action {
     Money saved;
     bool could_stop = false;
     bool can_stop = false;
+};
+
+struct ReplayStart {
+    int year = 0;
+    std::optional<int> runs_out;
+};
+
+struct Replay {
+    int age = 0;
+    std::optional<int> safe_age;
+    std::vector<ReplayStart> starts;
 };
 
 struct PayFrom {
@@ -465,10 +496,12 @@ struct Life {
     std::vector<Stage> stages;
     Risks risks;
     std::vector<Action> actions;
+    std::optional<Replay> replay;
     std::optional<Shortfall> shortfall;
     std::optional<int> mistake;
 };
 
+std::expected<Life, std::string> life_of(const CsvTable& table, const Holdings& today, std::optional<int> age_from_birth);
 std::expected<Life, std::string> life(const std::filesystem::path& data_dir, const Holdings& today,
                                       std::optional<int> age_from_birth);
 std::expected<void, std::string> set_life(const std::filesystem::path& data_dir, const std::string& kind,

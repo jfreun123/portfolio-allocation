@@ -29,7 +29,7 @@ struct DecisionEditor: View {
         if decision.value("one_off") != nil { OneOffPart(edit: edit) }
     }
 
-    private var hasMoneyInParts: Bool { decision.partnerPay != nil || decision.kind == DecisionKind.benefits }
+    private var hasMoneyInParts: Bool { decision.partnerPay != nil || [DecisionKind.benefits, DecisionKind.teacher].contains(decision.kind) }
 
     private var hasMoneyOutParts: Bool {
         decision.effects.contains { ["asset_price", "spending"].contains($0.item) || LifeItem.kids.contains($0.item) } || otherChanges.contains(where: isCost)
@@ -38,6 +38,7 @@ struct DecisionEditor: View {
     @ViewBuilder private var moneyInParts: some View {
         if decision.partnerPay != nil { PartnerPart(life: life, edit: edit) }
         if decision.kind == DecisionKind.benefits { BenefitPart(life: life, edit: edit) }
+        if decision.kind == DecisionKind.teacher { TeachingPart(life: life, edit: edit) }
     }
 
     @ViewBuilder private var moneyOutParts: some View {

@@ -35,12 +35,16 @@ add_library(portfolio_core
     src/app/life/items.cpp
     src/app/life/kids.cpp
     src/app/life/path.cpp
+    src/app/life/plans.cpp
+    src/app/life/replay.cpp
     src/app/life/retire.cpp
     src/app/life/social_security.cpp
     src/app/life/stages.cpp
+    src/app/life/teaching.cpp
     src/app/life/templates.cpp
     src/app/life/timing.cpp
     src/app/life/today.cpp
+    src/app/life/track.cpp
     src/app/life/walk.cpp
     src/app/profile.cpp
     src/app/tax.cpp

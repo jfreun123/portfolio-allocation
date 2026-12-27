@@ -10,8 +10,10 @@ const std::vector<Template>& templates() {
     static const std::vector<Template> all = {
         {kinds::change_jobs, "", {{"set:pay", ""}, {"set:retirement", ""}}},
         {kinds::teacher,
-         "A New York City teacher's first-year pay with a master's. It rises with experience. Payments into the pension, "
-         "and the pension itself, are not counted.",
+         "A New York City teacher's first-year pay with a master's. It rises with experience, by the "
+         "union's schedule from September 2026. It stays level after 22 years. 6% of it goes into the pension, about what teachers pay. The "
+         "pension is Tier 6: a sixtieth of your last three years' pay for each year you teach, or 35% for 20 years and 2% for each one after. "
+         "It takes five years to earn one. It starts at 63, or as soon as you stop if you're 58 or older with 30 years. New York doesn't tax it.",
          {{"comp", "80166"}, {"set:pay", ""}, {"set:retirement", "0"}}},
         {kinds::retire,
          "Housing is about what a nice Brooklyn two-bedroom rents for. Vacation is a guess at traveling a lot: people over 50 "

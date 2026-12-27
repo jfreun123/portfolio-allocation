@@ -3,6 +3,7 @@
 #include "app/life/defaults.hpp"
 #include "app/life/items.hpp"
 #include "app/life/retire.hpp"
+#include "app/life/teaching.hpp"
 #include "app/life/templates.hpp"
 #include "app/life/timing.hpp"
 
@@ -100,6 +101,17 @@ const Decision* first_lower_paid(const Life& life) {
     return nullptr;
 }
 
+void carry_on(Decision& job, const Decision& held, int years) {
+    job.kind = held.kind;
+    job.years_before = held.years_before + years;
+    for (const LifeValue& change : held.effects) {
+        const bool is_pay = change.item == "pay_steps" || (change.item == "pension" && change.is_typed);
+        if (is_pay || change.item.starts_with(set_prefix) || change.item.starts_with(add_prefix)) {
+            job.effects.push_back(change);
+        }
+    }
+}
+
 Decision back_to_planned_pay(const Life& life, int age) {
     Decision job{.name = "The raise ends", .kind = std::string{kinds::change_jobs}, .is_on = true, .from_age = age, .is_from_age_typed = true};
     Money total = life.pay.check.total;
@@ -114,11 +126,7 @@ Decision back_to_planned_pay(const Life& life, int age) {
         take_home = effect(held, "set:pay");
         retirement = effect(held, "set:retirement");
         job.effects.clear();
-        for (const LifeValue& change : held.effects) {
-            if (change.item.starts_with(set_prefix) || change.item.starts_with(add_prefix)) {
-                job.effects.push_back(change);
-            }
-        }
+        carry_on(job, held, age - start_age(held, *life.current_age));
     }
     put_typed(job.effects, "comp", total.cents);
     put_typed(job.effects, "set:pay", take_home);
@@ -135,6 +143,13 @@ Result raise_for_a_while(const Life& given, const Life& life, const Holdings& to
         return while_raised;
     }
     Life ended = raised;
+    std::optional<std::size_t> held;
+    for (const std::size_t i : paid_jobs(life)) {
+        held = start_age(life.decisions[i], *life.current_age) <= until ? std::optional{i} : held;
+    }
+    if (held && is_teaching(life.decisions[*held])) {
+        put_typed(ended.decisions[*held].effects, "pension", 0);
+    }
     ended.decisions.push_back(back_to_planned_pay(life, until));
     if (stop && start_age(life.decisions[*stop], *life.current_age) <= until) {
         Decision& retiring = ended.decisions[*stop];
@@ -148,6 +163,14 @@ Result raise_for_a_while(const Life& given, const Life& life, const Holdings& to
     return result;
 }
 
+}
+
+std::optional<int> months_sooner(const Life& given, const Extra& extra, const Holdings& today) {
+    Life changed = with_event(given, *given.current_age, "add:pay", extra.yearly.cents, extra.until);
+    changed = with_event(std::move(changed), *given.current_age, "one_off", extra.once.cents);
+    const std::optional<double> before = work_out(given, today, oldest_age).months;
+    const std::optional<double> after = work_out(std::move(changed), today, oldest_age).months;
+    return before && after ? std::optional{static_cast<int>(std::llround(*before - *after))} : std::nullopt;
 }
 
 std::vector<Action> actions(const Life& given, const Life& life, const Holdings& today) {

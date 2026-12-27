@@ -291,6 +291,7 @@ struct Decision: Decodable, Identifiable {
     let forYears: Int?
     let earliest: Int?
     let earliestLeavingNothing: Int?
+    let pensionFrom: Int?
     let milestones: [Milestone]
     let effects: [LifeValue]
     let pay: Pay?
@@ -391,6 +392,66 @@ struct Action: Decodable {
     let canStop: Bool
 }
 
+struct ReplayStart: Decodable, Identifiable {
+    let year: Int
+    let runsOut: Int?
+    var id: Int { year }
+}
+
+struct Replay: Decodable {
+    let age: Int
+    let safeAge: Int?
+    let starts: [ReplayStart]
+}
+
+struct PlanChange: Decodable, Identifiable {
+    let decision: String
+    let item: String
+    let now: Int
+    let there: Int
+    var id: String { "\(decision)|\(item)" }
+}
+
+struct PlanSummary: Decodable, Identifiable {
+    let name: String
+    let problem: String
+    let outcome: BetOutcome
+    let safeAge: Int?
+    let stops: Int?
+    let atSixty: Int?
+    let spentAfter: Int?
+    let atEnd: Int
+    let homeAtEnd: Int
+    let lastAge: Int
+    let ticked: Int
+    let changes: [PlanChange]
+    var id: String { name }
+}
+
+struct Plans: Decodable {
+    let plans: [PlanSummary]
+}
+
+struct Track: Decodable, Identifiable {
+    let period: String
+    let from: String
+    let to: String
+    let opened: Int
+    let saved: Int
+    let earned: Int
+    let plannedSaved: Int
+    let plannedEarned: Int
+    let yearly: Int
+    let yearlyPlanned: Int
+    let months: Int?
+    let monthsAtPace: Int?
+    var id: String { period }
+}
+
+struct Tracks: Decodable {
+    let tracks: [Track]
+}
+
 protocol Tickable {
     var item: String { get }
     var isMoot: Bool { get }
@@ -448,6 +509,7 @@ struct Life: Decodable {
     let setbacks: [Setback]
     let fixes: [Fix]
     let actions: [Action]
+    let replay: Replay?
     let together: BetOutcome
     let withPlanB: BetOutcome
     let room: Int?
@@ -646,6 +708,28 @@ enum Engine {
 
     static func life(dataDirectory: String) throws -> Life {
         try decode(pf_life(dataDirectory))
+    }
+
+    static func plans(dataDirectory: String) throws -> [PlanSummary] {
+        let found: Plans = try decode(pf_plans(dataDirectory))
+        return found.plans
+    }
+
+    static func tracks(dataDirectory: String) throws -> [Track] {
+        let found: Tracks = try decode(pf_track(dataDirectory))
+        return found.tracks
+    }
+
+    static func savePlan(dataDirectory: String, name: String) throws {
+        let _: Empty = try decode(pf_save_plan(dataDirectory, name))
+    }
+
+    static func usePlan(dataDirectory: String, name: String) throws {
+        let _: Empty = try decode(pf_use_plan(dataDirectory, name))
+    }
+
+    static func deletePlan(dataDirectory: String, name: String) throws {
+        let _: Empty = try decode(pf_delete_plan(dataDirectory, name))
     }
 
     static func setBirthDate(dataDirectory: String, date: String) throws {

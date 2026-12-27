@@ -49,6 +49,11 @@ struct LifeAnswer: View {
                 .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(life.retiring.map { $0.earliest == nil } ?? isShort ? Palette.critical : .primary)
                 .fixedSize(horizontal: false, vertical: true)
+            if let ages = life.usualAges {
+                Text("One surprise, good or bad, usually makes that \(ages.lowerBound) to \(ages.upperBound).")
+                    .font(.title3)
+                    .help("Each thing under “What could change it”, one at a time. 3 out of 4 good ones and 3 out of 4 bad ones stay inside these ages. It's a rule of thumb, not odds, and a few big bets go well past it")
+            }
             HStack(spacing: 14) {
                 if life.retiring != nil { Text(life.outlook).foregroundStyle(isShort ? Palette.critical : .primary) }
                 InfoLabel(

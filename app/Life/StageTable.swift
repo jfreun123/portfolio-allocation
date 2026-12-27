@@ -31,7 +31,8 @@ struct StageTable: View {
         let old = before(index)
         let now = Dictionary(stage.budget.map { ($0.item, $0.amount) }, uniquingKeysWith: +)
         let moved = Set(old.keys).union(now.keys).map { ($0, (now[$0] ?? 0) - (old[$0] ?? 0)) }.max { abs($0.1) < abs($1.1) }
-        guard let moved, moved.1 != 0 else { return "Pay changes" }
+        let raise = stage.received - stages[index - 1].received
+        guard let moved, abs(moved.1) > abs(raise) else { return raise > 0 ? "Pay goes up" : raise < 0 ? "Pay goes down" : "Small changes" }
         return "\(LifeItem.title(moved.0)) \(moved.1 > 0 ? "goes up" : "goes down")"
     }
 

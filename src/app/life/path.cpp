@@ -1,6 +1,7 @@
 #include "app/life/path.hpp"
 
 #include "app/life/items.hpp"
+#include "app/life/teaching.hpp"
 #include "app/life/templates.hpp"
 
 #include <algorithm>
@@ -158,11 +159,21 @@ const Decision* Path::marriage(int age) const {
     return nullptr;
 }
 
+std::optional<int> Path::sold_at(const Decision& decision) const {
+    const auto age = static_cast<int>(effect(decision, "asset_sold"));
+    return owns_home(decision) && age > start(decision) ? std::optional{age} : std::nullopt;
+}
+
+bool Path::owns_home_at(const Decision& decision, int age) const {
+    const std::optional<int> sold = sold_at(decision);
+    return owns_home(decision) && (!sold || age < *sold);
+}
+
 Money Path::own_total(int age) const {
     Money total{std::llround(amount_of(base, "comp"))};
     for (const Decision* decision : decisions) {
         if (sets_pay(*decision) && covers(*decision, age)) {
-            total = decision->pay ? decision->pay->check.total : Money{};
+            total = total_after(*decision, age - start(*decision));
         }
     }
     return total;

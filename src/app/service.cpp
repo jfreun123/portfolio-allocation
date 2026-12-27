@@ -344,7 +344,7 @@ std::expected<std::filesystem::path, std::string> backup(const std::filesystem::
         const std::string name = entry.path().filename().string();
         const bool is_data_file = entry.is_regular_file() && entry.path().extension() == ".csv";
         const bool is_data_folder =
-            entry.is_directory() && (name == "snapshots" || name == "reconciliations" || name == "sources" || name == "history");
+            entry.is_directory() && (name == "snapshots" || name == "reconciliations" || name == "sources" || name == "history" || name == "plans");
         if (is_data_file || is_data_folder) {
             std::filesystem::copy(entry.path(), target / name, options, error);
             if (error) {

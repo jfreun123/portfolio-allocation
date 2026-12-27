@@ -42,6 +42,10 @@ std::int64_t wanted_at_end(const Path& path) {
     return most;
 }
 
+bool money_lasts(const Path& path, Savings start, int) {
+    return lasts(path, start);
+}
+
 bool lasts(const Path& path, Savings start) {
     const LifeStep step = walk_with_benefits(path, start, Keep::UntilBroke);
     if (step.runs_out) {
@@ -67,10 +71,10 @@ public:
     Stopping(const Stopping&) = delete;
     Stopping& operator=(const Stopping&) = delete;
 
-    std::optional<int> earliest() {
+    std::optional<int> earliest(const Passes& passes) {
         for (int age = ages_.first; age <= ages_.last; ++age) {
             const Path path = path_at(age);
-            if (path.next_job(moved_) == next_ && lasts(path, start_)) {
+            if (path.next_job(moved_) == next_ && passes(path, start_, age)) {
                 return age;
             }
         }
@@ -110,13 +114,13 @@ private:
 
 }
 
-std::optional<int> earliest_age(Life life, std::size_t index, Savings start) {
-    return Stopping{std::move(life), index, start}.earliest();
+std::optional<int> earliest_age(Life life, std::size_t index, Savings start, const Passes& passes) {
+    return Stopping{std::move(life), index, start}.earliest(passes);
 }
 
 std::optional<double> months_to_stop(Life life, std::size_t index, Savings start) {
     Stopping stopping{std::move(life), index, start};
-    const std::optional<int> age = stopping.earliest();
+    const std::optional<int> age = stopping.earliest(money_lasts);
     if (!age || *age == stopping.first_possible()) {
         return age ? std::optional{*age * 12.0} : std::nullopt;
     }

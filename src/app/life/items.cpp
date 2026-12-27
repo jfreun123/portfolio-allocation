@@ -164,6 +164,9 @@ constexpr Item decision_items[] = {
     {"asset_help", cost},
     {"asset_down", part},
     {"asset_growth", growth},
+    {"asset_sold", age},
+    {"pay_steps", on_or_off},
+    {"pension", cost},
     {"asset_rate", {Unit::Percent, 0, 30}},
 };
 

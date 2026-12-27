@@ -1195,6 +1195,41 @@ char* pf_life(const char* data_dir_text) {
     return duplicate(capi::life_json(*life, *today));
 }
 
+char* pf_plans(const char* data_dir_text) {
+    const std::filesystem::path data_dir{or_empty(data_dir_text)};
+    const auto today = app::read_today(data_dir);
+    if (!today) {
+        return failure(today.error());
+    }
+    const auto plans = app::compare_plans(data_dir, today->holdings, today->age);
+    return plans ? duplicate(capi::plans_json(*plans)) : failure(plans.error());
+}
+
+char* pf_track(const char* data_dir_text) {
+    const std::filesystem::path data_dir{or_empty(data_dir_text)};
+    const auto today = app::read_today(data_dir);
+    if (!today) {
+        return failure(today.error());
+    }
+    const auto tracks = app::track(data_dir, today->holdings, today->age);
+    return tracks ? duplicate(capi::track_json(*tracks)) : failure(tracks.error());
+}
+
+char* pf_save_plan(const char* data_dir, const char* name) {
+    const auto saved = app::save_plan(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(name)});
+    return saved ? succeeded() : failure(saved.error());
+}
+
+char* pf_use_plan(const char* data_dir, const char* name) {
+    const auto used = app::use_plan(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(name)});
+    return used ? succeeded() : failure(used.error());
+}
+
+char* pf_delete_plan(const char* data_dir, const char* name) {
+    const auto deleted = app::delete_plan(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(name)});
+    return deleted ? succeeded() : failure(deleted.error());
+}
+
 char* pf_set_life(const char* data_dir, const char* kind, const char* name, const char* item, const char* value) {
     const auto saved =
         app::set_life(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(kind)}, std::string{or_empty(name)},

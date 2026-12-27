@@ -118,7 +118,12 @@ extension Life {
             guard (job.partnerPay ?? 0) > 0, let until = job.value("partner_until"), until > start(job) else { return nil }
             return until < nextPartnerJob(job) ?? .max ? (until, "Partner stops working") : nil
         }
-        return Dictionary(starts + ends + milestones + stops, uniquingKeysWith: { "\($0), \($1)" })
+        let sales = path.compactMap { home -> (Int, String)? in
+            guard home.ownsHome, let age = home.value("asset_sold"), age > start(home) else { return nil }
+            return (age, "Sell the home")
+        }
+        let pensions = path.compactMap { job in job.pensionFrom.map { ($0, "Pension starts") } }
+        return Dictionary(starts + ends + milestones + stops + sales + pensions, uniquingKeysWith: { "\($0), \($1)" })
     }
 
     func stage(at age: Int) -> Stage? { stages.first { $0.firstAge <= age && age <= $0.lastAge } }

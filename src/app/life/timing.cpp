@@ -4,6 +4,7 @@
 #include "app/life/items.hpp"
 #include "app/life/kids.hpp"
 #include "app/life/social_security.hpp"
+#include "app/life/teaching.hpp"
 #include "app/life/templates.hpp"
 
 #include <algorithm>
@@ -66,6 +67,7 @@ void fill_from_path(std::vector<Decision>& decisions, const Path& path) {
     link_jobs(decisions, path);
     for (Decision& decision : decisions) {
         fill_partner(decision, path);
+        fill_pension(decision, path);
         if (decision.is_on && decision.kind == kinds::have_kids) {
             decision.milestones = kids_milestones(decision, path.start(decision), path.end(decision));
         }

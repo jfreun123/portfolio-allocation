@@ -31,6 +31,7 @@ enum LifeItem {
 enum DecisionKind {
     static let retire = "Retire / FI"
     static let marry = "Get married"
+    static let teacher = "Become a teacher"
     static let everythingElse = "expense:Everything else"
     static let kids = "Have kids"
     static let rent = "Pay more rent"

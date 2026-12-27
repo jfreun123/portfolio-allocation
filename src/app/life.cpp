@@ -6,6 +6,7 @@
 #include "app/life/defaults.hpp"
 #include "app/life/file.hpp"
 #include "app/life/items.hpp"
+#include "app/life/replay.hpp"
 #include "app/life/retire.hpp"
 #include "app/life/stages.hpp"
 #include "app/life/templates.hpp"
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <future>
 
 namespace portfolio::app {
 
@@ -154,12 +156,13 @@ void log_result(const Life& life, double milliseconds) {
 
 std::expected<Life, std::string> life(const std::filesystem::path& data_dir, const Holdings& today,
                                       std::optional<int> age_from_birth) {
-    const Stopwatch watch;
     const auto table = read_life(data_dir);
-    if (!table) {
-        return std::unexpected(table.error());
-    }
-    auto plan = read_plan(*table);
+    return table ? life_of(*table, today, age_from_birth) : std::unexpected(table.error());
+}
+
+std::expected<Life, std::string> life_of(const CsvTable& table, const Holdings& today, std::optional<int> age_from_birth) {
+    const Stopwatch watch;
+    auto plan = read_plan(table);
     if (!plan) {
         return plan;
     }
@@ -178,8 +181,10 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
     fill_left_behind(life, long_path, start);
     fill_earliest(life, start);
 
+    std::future<std::optional<Replay>> replayed = std::async(std::launch::async, replay, life, today);
     life.risks = risks(given, life, today);
     life.actions = actions(given, life, today);
+    life.replay = replayed.get();
     check(life);
     life.mistake = recheck(life, life.steps.back(), today);
     work_out_ticked(life, today);

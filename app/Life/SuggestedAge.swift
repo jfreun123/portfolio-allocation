@@ -13,6 +13,14 @@ extension Life {
         return age < lastAge ? age : nil
     }
 
+    var usualAges: ClosedRange<Int>? {
+        guard let late = suggestedAge, let earliest = planned.earliest else { return nil }
+        let ages = setbacks.filter(\.isGood).map { $0.alone.earliest ?? .max }.sorted(by: >)
+        guard !ages.isEmpty else { return nil }
+        let early = min(ages[Int((Double(ages.count) * Life.survivesShare).rounded(.up)) - 1], earliest)
+        return early < late ? early...late : nil
+    }
+
     var isRetiringOutOfReach: Bool { planned.earliest.map { $0 >= lastAge } ?? true }
 }
 

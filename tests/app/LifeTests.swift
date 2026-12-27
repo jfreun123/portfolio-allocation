@@ -362,3 +362,37 @@ final class Folder {
     try folder.set("decision", "Retire / FI", "leave", "90000000")
     #expect(try folder.life().suggestedAge == nil)
 }
+
+@Test func savedPlansSayWhatIsDifferent() throws {
+    let folder = try Folder()
+    try folder.add("Buy a home", at: 35)
+    try folder.add("Retire / FI", at: 60)
+    try Engine.savePlan(dataDirectory: folder.path, name: "With a home")
+    try folder.set("decision", "Buy a home", "on", "0")
+    try folder.set("decision", "Retire / FI", "from_age", "62")
+    try folder.set("base", "", "wrong_growth", "1")
+    try folder.set("base", "", "expense:Food", "24000")
+    let plans = try Engine.plans(dataDirectory: folder.path)
+    let life = try folder.life()
+    let changes = Dictionary(uniqueKeysWithValues: plans[1].changes.map { ($0.title(in: life), "\($0.text($0.now)) to \($0.text($0.there))") })
+    #expect(plans[0].isNow)
+    #expect(changes["Buy a home"] == "off to on")
+    #expect(changes["Retire / FI: starts at"] == "62 to 60")
+    #expect(changes["Food"] == "$2,000 a month to $1,000 a month")
+    #expect(changes.values.contains("ticked to not ticked"))
+    #expect(changes.count == 4)
+}
+
+@Test func aSoldHomeAndAPensionAreEvents() throws {
+    let folder = try Folder()
+    try folder.add("Buy a home", at: 32)
+    try folder.set("decision", "Buy a home", "asset_sold", "50")
+    try folder.add("Become a teacher", at: 35)
+    try folder.add("Retire / FI", at: 60)
+    let life = try folder.life()
+    #expect(life.mistake == nil)
+    #expect(life.events[50] == "Sell the home")
+    #expect(life.events[63] == "Pension starts")
+    #expect(life.replay?.starts.count == 98)
+    #expect(try Engine.tracks(dataDirectory: folder.path).isEmpty)
+}

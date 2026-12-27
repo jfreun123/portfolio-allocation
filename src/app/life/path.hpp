@@ -48,6 +48,8 @@ struct Path {
     std::vector<const Decision*> active(int age) const;
     const Decision* next_job(const Decision& decision) const;
     const Decision* marriage(int age) const;
+    std::optional<int> sold_at(const Decision& decision) const;
+    bool owns_home_at(const Decision& decision, int age) const;
 
     Money own_total(int age) const;
     Money partner_total(const Decision& marriage, int age) const;

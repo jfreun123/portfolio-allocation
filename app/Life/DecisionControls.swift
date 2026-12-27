@@ -31,6 +31,9 @@ struct DecisionControls: View {
             if used.contains("asset_price"), !used.contains("asset_help") {
                 Button("Help from family") { edit.set("asset_help", "") }
             }
+            if used.contains("asset_price"), !used.contains("asset_sold") {
+                Button("Selling the home later") { edit.set("asset_sold", "") }
+            }
             if !used.contains("leave"), decision.effect("set:pay") != nil {
                 Button("Money to leave behind") { edit.set("leave", "") }
             }

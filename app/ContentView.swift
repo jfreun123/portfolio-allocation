@@ -11,6 +11,8 @@ enum Screen: String, CaseIterable, Identifiable {
     case actions
     case reasonable
     case couldChange
+    case track
+    case plans
     case accuracy
     case setup
     case sources
@@ -28,6 +30,8 @@ enum Screen: String, CaseIterable, Identifiable {
         case .actions: return "What spending, saving or earning a little more today does to that plan"
         case .reasonable: return "Whether your goal holds up, and what would break it"
         case .couldChange: return "Which bets move your plan most, one at a time or together"
+        case .track: return "What you really saved and earned, next to what your plan expects"
+        case .plans: return "Save versions of your plan and see them side by side"
         case .accuracy: return "The checks run on your numbers, and comparing them with a broker file"
         case .setup: return "Change labels and tax treatment, and manage backups"
         case .sources: return "Where each number comes from and what it cannot tell you"
@@ -45,6 +49,8 @@ enum Screen: String, CaseIterable, Identifiable {
         case .actions: return "What I can do today"
         case .reasonable: return "Is it reasonable?"
         case .couldChange: return "What could change it"
+        case .track: return "Am I on track?"
+        case .plans: return "Compare plans"
         case .accuracy: return "Accuracy"
         case .setup: return "Labels & accounts"
         case .sources: return "Data sources"
@@ -62,6 +68,8 @@ enum Screen: String, CaseIterable, Identifiable {
         case .actions: return "hand.tap"
         case .reasonable: return "scalemass"
         case .couldChange: return "dice"
+        case .track: return "flag.checkered"
+        case .plans: return "square.split.2x1"
         case .accuracy: return "checkmark.shield"
         case .setup: return "slider.horizontal.3"
         case .sources: return "point.3.connected.trianglepath.dotted"
@@ -76,7 +84,7 @@ struct ScreenGroup: Identifiable {
 
     static let all = [
         ScreenGroup(title: "How am I investing?", screens: [.holdings, .allocation, .overTime, .changes, .years]),
-        ScreenGroup(title: "Where am I going?", screens: [.want, .actions, .reasonable, .couldChange]),
+        ScreenGroup(title: "Where am I going?", screens: [.want, .track, .actions, .reasonable, .couldChange, .plans]),
         ScreenGroup(title: "Behind the numbers", screens: [.accuracy, .setup, .sources]),
     ]
 }
@@ -138,6 +146,10 @@ struct ContentView: View {
                         if let life = store.life { ReasonableScreen(life: life) } else { Spacer() }
                     case .couldChange:
                         if let life = store.life { CouldChangeScreen(life: life) } else { Spacer() }
+                    case .track:
+                        if let life = store.life { TrackScreen(life: life, tracks: store.tracks).onAppear(perform: store.loadTracks) } else { Spacer() }
+                    case .plans:
+                        if let life = store.life { PlansScreen(life: life, plans: store.plans).onAppear(perform: store.loadPlans) } else { Spacer() }
                     case .accuracy: AccuracyScreen(overview: overview)
                     case .setup: SetupScreen(overview: overview)
                     case .sources: DataSourcesScreen(overview: overview)

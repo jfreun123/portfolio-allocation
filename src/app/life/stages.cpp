@@ -9,25 +9,25 @@ namespace {
 
 constexpr double most_drift = 0.03;
 constexpr double least_drift_cents = 100.0;
+constexpr double most_income_drift = 0.01;
 
-bool is_near(Money a, Money b) {
+bool is_near(Money a, Money b, double least = least_drift_cents) {
     const auto larger = static_cast<double>(std::max(std::abs(a.cents), std::abs(b.cents)));
     const auto moved = static_cast<double>(std::abs(a.cents - b.cents));
-    return moved <= std::max(larger * most_drift, least_drift_cents);
+    return moved <= std::max(larger * most_drift, least);
 }
 
-bool is_same_line(const BudgetLine& a, const BudgetLine& b) {
-    return a.item == b.item && a.source == b.source && is_near(a.amount, b.amount);
-}
-
-bool are_same_lines(const std::vector<BudgetLine>& a, const std::vector<BudgetLine>& b) {
-    return std::equal(a.begin(), a.end(), b.begin(), b.end(), is_same_line);
+bool are_same_lines(const std::vector<BudgetLine>& a, const std::vector<BudgetLine>& b, double least = least_drift_cents) {
+    return std::equal(a.begin(), a.end(), b.begin(), b.end(), [&](const BudgetLine& before, const BudgetLine& after) {
+        return before.item == after.item && before.source == after.source && is_near(before.amount, after.amount, least);
+    });
 }
 
 }
 
 bool is_same_stage(const LifeYear& before, const LifeYear& after) {
-    return is_near(before.contributed_today, after.contributed_today) && are_same_lines(before.income, after.income) &&
+    const double least_income = std::max(static_cast<double>(before.pay_today.cents) * most_income_drift, least_drift_cents);
+    return is_near(before.contributed_today, after.contributed_today) && are_same_lines(before.income, after.income, least_income) &&
            are_same_lines(before.budget, after.budget);
 }
 

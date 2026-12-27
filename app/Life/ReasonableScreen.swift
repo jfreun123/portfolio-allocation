@@ -111,6 +111,11 @@ struct ReasonableScreen: View {
                             }
                         }
                     }
+                    if let replay = life.replay {
+                        ReplayPart(life: life, replay: replay) { age in
+                            if let retiring = life.retiring { store.setLife("decision", retiring.name, "from_age", String(age)) }
+                        }
+                    }
                     HStack(alignment: .top, spacing: 48) {
                         list("What breaks it", verdict.broken, isBroken: true)
                         list("What it survives", verdict.survived, isBroken: false)

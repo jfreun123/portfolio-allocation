@@ -14,7 +14,7 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - `src/import` Schwab and Fidelity export readers, and the neutral positions format
 - `src/app`, `src/capi` operations shared by the front ends, and the C interface the Mac app calls
 - `src/cli`, `src/bench` command-line tool and benchmark
-- `app` SwiftUI Mac app. `app/Life` is the four planning screens: plain logic in `LifePlan`, `LifeBudget` and `HomeSums`, one view
+- `app` SwiftUI Mac app. `app/Life` is the six planning screens: plain logic in `LifePlan`, `LifeBudget` and `HomeSums`, one view
   a file for the rest
 - `samples` made-up data; real data lives in `data/`, which git ignores
 
@@ -132,6 +132,12 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   nobody typed, such as rent and food, follow how many there are.
 - **What could change it** lets you tick what goes wrong or right, a crash included, and what you would do about it. The
   answer, the budget at each stage and the chart follow what is ticked. The plan itself does not change.
+- Teaching follows New York City's pay schedule and earns a Tier 6 pension (`src/app/life/teaching.hpp`), and a home can be sold
+  later, after costs, the mortgage and tax (`src/app/life/home.hpp`).
+- `src/app/life/replay.hpp` retires into every year since 1928 and counts how often the money lasts. Real returns are levelled to the
+  average the plan expects, so only their order is real.
+- `src/app/life/track.hpp` puts what was really saved and earned next to what the plan expects.
+- `src/app/life/plans.hpp` keeps versions of the plan in `plans/` and compares them side by side.
 - `src/app/life.cpp` is the list of steps that work a plan out. Each step is a small file in `src/app/life` with its own
   tests.
 - `src/app/recheck.hpp` works every plan out a second way, sharing only the tax code, and the screen says if the two

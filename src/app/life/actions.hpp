@@ -15,6 +15,9 @@
  * when it could not stop with or without it. saved is how much more there would
  * be when work is planned to stop, or at the last age when it never is, in
  * today's money.
+ *
+ * months_sooner is the same for any amount more kept each year until an age, and
+ * any amount more right away.
  */
 #pragma once
 
@@ -22,6 +25,13 @@
 
 namespace portfolio::app {
 
+struct Extra {
+    Money yearly;
+    std::optional<int> until;
+    Money once;
+};
+
+std::optional<int> months_sooner(const Life& given, const Extra& extra, const Holdings& today);
 std::vector<Action> actions(const Life& given, const Life& life, const Holdings& today);
 
 }

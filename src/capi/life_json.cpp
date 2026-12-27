@@ -158,6 +158,19 @@ void write_action(Json& json, const app::Action& action) {
     json.end_object();
 }
 
+void write_replay(Json& json, const app::Replay& replay) {
+    json.begin_object();
+    json.member_number("age", replay.age);
+    write_age(json, "safe_age", replay.safe_age);
+    write_list(json, "starts", replay.starts, [](Json& to, const app::ReplayStart& start) {
+        to.begin_object();
+        to.member_number("year", start.year);
+        write_age(to, "runs_out", start.runs_out);
+        to.end_object();
+    });
+    json.end_object();
+}
+
 void write_milestone(Json& json, const app::Milestone& milestone) {
     json.begin_object();
     json.member_number("age", milestone.age);
@@ -185,6 +198,7 @@ void write_decision(Json& json, const app::Decision& decision) {
         write_partner(json, *decision.partner);
     }
     write_age(json, "earliest", decision.earliest);
+    write_age(json, "pension_from", decision.pension_from);
     write_age(json, "earliest_leaving_nothing", decision.earliest_leaving_nothing);
     write_list(json, "milestones", decision.milestones, write_milestone);
     write_list(json, "effects", decision.effects, write_value);
@@ -239,6 +253,54 @@ void write_ending(Json& json, const app::LifeStep& step) {
     write_step(json, step, years.empty() ? years : years.last(1));
 }
 
+void write_money(Json& json, std::string_view name, const std::optional<Money>& amount) {
+    if (amount) {
+        json.member_number(name, amount->cents);
+    }
+}
+
+void write_plan(Json& json, const app::PlanSummary& plan) {
+    json.begin_object();
+    json.member("name", plan.name);
+    json.member("problem", plan.problem);
+    json.key("outcome");
+    write_outcome(json, plan.outcome);
+    write_age(json, "safe_age", plan.safe_age);
+    write_age(json, "stops", plan.stops);
+    write_money(json, "at_sixty", plan.at_sixty);
+    write_money(json, "spent_after", plan.spent_after);
+    json.member_number("at_end", plan.at_end.cents);
+    json.member_number("home_at_end", plan.home_at_end.cents);
+    json.member_number("last_age", plan.last_age);
+    json.member_number("ticked", plan.ticked);
+    write_list(json, "changes", plan.changes, [](Json& to, const app::PlanChange& change) {
+        to.begin_object();
+        to.member("decision", change.decision);
+        to.member("item", change.item);
+        to.member_number("now", change.now);
+        to.member_number("there", change.there);
+        to.end_object();
+    });
+    json.end_object();
+}
+
+void write_track(Json& json, const app::Track& track) {
+    json.begin_object();
+    json.member("period", track.period);
+    json.member("from", format_date(track.from));
+    json.member("to", format_date(track.to));
+    json.member_number("opened", track.opened.cents);
+    json.member_number("saved", track.actual.saved.cents);
+    json.member_number("earned", track.actual.earned.cents);
+    json.member_number("planned_saved", track.planned.saved.cents);
+    json.member_number("planned_earned", track.planned.earned.cents);
+    json.member_number("yearly", track.yearly.cents);
+    json.member_number("yearly_planned", track.yearly_planned.cents);
+    write_age(json, "months", track.months);
+    write_age(json, "months_at_pace", track.months_at_pace);
+    json.end_object();
+}
+
 void write_life(Json& json, const app::Life& life, const app::Today& today) {
     json.begin_object();
     json.member_boolean("ok", true);
@@ -259,6 +321,10 @@ void write_life(Json& json, const app::Life& life, const app::Today& today) {
     write_list(json, "setbacks", life.risks.setbacks, write_setback);
     write_list(json, "fixes", life.risks.fixes, write_fix);
     write_list(json, "actions", life.actions, write_action);
+    if (life.replay) {
+        json.key("replay");
+        write_replay(json, *life.replay);
+    }
     json.key("together");
     write_outcome(json, life.risks.together);
     json.key("with_plan_b");
@@ -287,6 +353,24 @@ void write_life(Json& json, const app::Life& life, const app::Today& today) {
     json.end_object();
 }
 
+}
+
+std::string plans_json(const std::vector<app::PlanSummary>& plans) {
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    write_list(json, "plans", plans, write_plan);
+    json.end_object();
+    return json.text();
+}
+
+std::string track_json(const std::vector<app::Track>& tracks) {
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    write_list(json, "tracks", tracks, write_track);
+    json.end_object();
+    return json.text();
 }
 
 std::string life_json(const app::Life& life, const app::Today& today) {

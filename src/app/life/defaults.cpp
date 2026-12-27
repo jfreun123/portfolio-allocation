@@ -2,6 +2,7 @@
 
 #include "app/life/items.hpp"
 #include "app/life/kids.hpp"
+#include "app/life/teaching.hpp"
 #include "app/life/templates.hpp"
 
 #include <algorithm>
@@ -51,6 +52,8 @@ const std::map<std::string_view, std::int64_t>& usual_amounts() {
         {"asset_help", 10'000'000},
         {"asset_down", 2'000},
         {"asset_rate", 720},
+        {"asset_sold", 70},
+        {"pay_steps", 1},
         {"health_until_65", 1'400'000},
         {"kids_daycare", 2'760'000},
         {"kids_school", 800'000},
@@ -144,6 +147,7 @@ private:
             std::erase_if(decision.effects, [](const LifeValue& value) { return value.item == "comp" && !value.is_typed; });
         }
         add_kid_items(decision);
+        add_teacher_items(decision);
         for (LifeValue& change : decision.effects) {
             if (is_basis(change.item)) {
                 fill_amount(decision, change);
@@ -174,6 +178,14 @@ private:
         for (const KidExtra& extra : kid_extras) {
             const std::string item = std::string{set_prefix} + std::string{extra.item};
             if (base_.contains(std::string{extra.item}) && !has_item(decision, item)) {
+                put_fallback(decision.effects, item, 0);
+            }
+        }
+    }
+
+    static void add_teacher_items(Decision& decision) {
+        for (const char* item : {"pay_steps", "pension"}) {
+            if (decision.kind == kinds::teacher && !has_item(decision, item)) {
                 put_fallback(decision.effects, item, 0);
             }
         }
@@ -316,7 +328,7 @@ private:
             put_fallback(decision.effects, "comp", parse_value(Unit::Dollars, usual).value_or(0));
         }
         const PayItems items{"comp", "set:pay", "set:retirement"};
-        const PayRules rules = pay_rules(base_);
+        const PayRules rules = job_rules(decision, pay_rules(base_));
         const bool sets_retirement = kind == nullptr || kind->value("set:retirement").empty();
         decision.pay = effect(decision, "comp") > 0 ? pay_from_total(decision.effects, items, rules, sets_retirement)
                                                     : pay_from_take_home(decision.effects, items, rules);

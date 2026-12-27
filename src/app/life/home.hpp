@@ -9,6 +9,11 @@
  * upfront is the part of the price paid at once, after any help, in every year
  * and not only the first. It is below zero when the help is more than the price,
  * and the rest is yours to keep.
+ *
+ * left_from_sale is what selling it leaves, after agents and transfer taxes, the
+ * rest of the mortgage, and tax on the gain. The part of the gain nobody taxes
+ * is a fixed amount that does not rise with prices, so most of a home kept for
+ * decades is taxed. The rate is a rough one for federal, state and city.
  */
 #pragma once
 
@@ -33,5 +38,6 @@ struct Home {
 };
 
 Home home_after(const Decision& decision, int bought_in, int since, double raise);
+double left_from_sale(const Home& home, double paid, bool is_married);
 
 }

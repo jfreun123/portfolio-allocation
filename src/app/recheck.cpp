@@ -31,6 +31,8 @@ struct Home {
     double owed = 0.0;
     double monthly = 0.0;
     double upfront = 0.0;
+    double paid = 0.0;
+    int sold = never;
 };
 
 std::optional<double> given(const std::vector<LifeValue>& values, const std::string& item) {
@@ -79,6 +81,57 @@ std::vector<Period> periods(const Life& life) {
     return path;
 }
 
+int sells_at(const Period& period) {
+    const int age = static_cast<int>(std::llround(number(period.decision->effects, "asset_sold") * 100.0));
+    return age > period.from ? age : never;
+}
+
+struct Taught {
+    Money total;
+    double added = 0.0;
+};
+
+Taught taught(const Period& job, int age, const PayRules& rules) {
+    const Decision& decision = *job.decision;
+    const Money first = decision.pay ? decision.pay->check.total : Money{};
+    if (decision.kind != "Become a teacher" || number(decision.effects, "pay_steps") == 0.0) {
+        return {first, 0.0};
+    }
+    static const std::vector<std::pair<int, double>> pay_from = {
+        {0, 80'166}, {1, 81'584}, {2, 82'184}, {3, 83'247}, {4, 84'164}, {5, 87'355}, {6, 92'569}, {7, 102'262.5}, {8, 104'967},
+        {10, 109'604}, {13, 112'761}, {15, 119'425}, {18, 121'176}, {20, 134'106}, {22, 141'384}};
+    double times = 1.0;
+    for (const auto& [years, pay] : pay_from) {
+        times = age - job.from >= years ? pay / 80'166.0 : times;
+    }
+    const Money total{std::llround(first.cents * times)};
+    const PayRules own{rules.is_married, 0.06, 0.0};
+    return {total, (paycheck(total, own).take_home - paycheck(first, own).take_home).cents / 100.0};
+}
+
+double pension_kept(const Period& job, int age, double inflation, Money household, const PayRules& filing) {
+    const std::vector<LifeValue>& effects = job.decision->effects;
+    if (job.decision->kind != "Become a teacher" || !given(effects, "pension") || job.until == never) {
+        return 0.0;
+    }
+    const int years = job.until - job.from;
+    int from = std::max(job.until, 63);
+    if (years >= 30 && job.until >= 58) {
+        from = job.until;
+    }
+    if (age < from) {
+        return 0.0;
+    }
+    double prices = 1.0;
+    double paid = number(effects, "pension");
+    for (int year = from + 1; year <= age; ++year) {
+        prices *= 1.0 + inflation;
+        paid += year >= from + 5 ? std::min(paid, 18'000.0) * std::min(std::max(inflation / 2.0, 0.01), 0.03) : 0.0;
+    }
+    const Money today{std::llround(paid / prices * 100.0)};
+    return (today - (paycheck(household + today, filing).federal - paycheck(household, filing).federal)).cents / 100.0;
+}
+
 Home buy(const Period& period, int now, double inflation) {
     const std::vector<LifeValue>& effects = period.decision->effects;
     Home home{period.decision, period.from, number(effects, "asset_price")};
@@ -87,6 +140,8 @@ Home buy(const Period& period, int now, double inflation) {
         home.value *= 1.0 + percent(effects, "asset_growth");
         help *= 1.0 + inflation;
     }
+    home.paid = home.value;
+    home.sold = sells_at(period);
     const double down = home.value * std::clamp(percent(effects, "asset_down", 1.0), 0.0, 1.0);
     home.upfront = help > home.value ? home.value - help : std::max(down - help, 0.0);
     home.owed = std::max(home.value - down - std::max(help - down, 0.0), 0.0);
@@ -176,7 +231,7 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
         const auto decider = [&](const std::string& target) {
             const Period* last = nullptr;
             const bool owns = std::any_of(path.begin(), path.end(), [&](const Period& period) {
-                return period.covers(age) && number(period.decision->effects, "asset_price") > 0.0;
+                return period.covers(age) && number(period.decision->effects, "asset_price") > 0.0 && age < sells_at(period);
             });
             const bool has_kids = std::any_of(path.begin(), path.end(), [&](const Period& period) {
                 return period.covers(age) && period.decision->kind == "Have kids" && given(period.decision->effects, "set:" + target);
@@ -186,7 +241,7 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
                     continue;
                 }
                 const bool is_renter = number(period.decision->effects, "asset_price") <= 0.0;
-                if (period.covers(age) && given(period.decision->effects, "set:" + target) && !(target == rent && owns && is_renter)) {
+                if (period.covers(age) && given(period.decision->effects, "set:" + target) && !(target == rent && (is_renter ? owns : age >= sells_at(period)))) {
                     last = &period;
                 }
             }
@@ -197,6 +252,9 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
             const Period* chosen = decider(target);
             double total = chosen != nullptr ? number(chosen->decision->effects, "set:" + target) * crept_since(chosen->from)
                                              : number(base, target) * crept_since(now);
+            if (target == "pay" && chosen != nullptr) {
+                total += taught(*chosen, age, rules).added;
+            }
             for (const Period& period : path) {
                 total += period.covers(age) ? number(period.decision->effects, "add:" + target) * crept_since(period.from) : 0.0;
             }
@@ -228,7 +286,7 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
         }
 
         const Money own = job == nullptr         ? life.pay.check.total
-                          : job->decision->pay ? job->decision->pay->check.total
+                          : job->decision->pay ? taught(*job, age, rules).total
                                                : Money{};
         Money household = own;
         double once = 0.0;
@@ -271,6 +329,14 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
             }
         }
 
+        for (const Home& home : homes) {
+            if (age == home.sold) {
+                const double after_costs = home.value - home.value * cost_of_selling;
+                const double untaxed = rules.is_married || is_married ? untaxed_gain_married : untaxed_gain_alone;
+                once += after_costs - home.owed - home_gain_tax * std::max(after_costs - home.paid - untaxed, 0.0);
+            }
+        }
+        std::erase_if(homes, [&](const Home& home) { return age >= home.sold; });
         open = (open > 0.0 ? open * kept : open) + once;
         locked *= kept;
         if (open < 0.0 && locked > 0.0) {
@@ -288,6 +354,9 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
         }
         PayRules filing = rules;
         filing.is_married = rules.is_married || is_married;
+        for (const Period& period : path) {
+            pay += pension_kept(period, age, inflation, household, filing);
+        }
         pay += tax_saved_by_interest(household, Money{std::llround(interest * 100.0)}, prices, filing).cents / 100.0;
 
         const auto differs = [](Money shown, double worked_out) { return std::abs(shown.cents / 100.0 - worked_out) > 1.0; };
