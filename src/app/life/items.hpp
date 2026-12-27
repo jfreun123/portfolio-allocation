@@ -22,6 +22,7 @@ inline constexpr std::string_view set_prefix = "set:";
 inline constexpr std::string_view add_prefix = "add:";
 inline constexpr std::string_view set_expense_prefix = "set:expense:";
 inline constexpr std::string_view set_rent = "set:expense:Rent / owning";
+inline constexpr std::string_view from_savings_item = "from_savings";
 inline constexpr std::string_view until_decision_item = "until_decision";
 
 enum class Unit { Age, Dollars, Percent, Switch };

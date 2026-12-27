@@ -7,6 +7,12 @@ extension Decision {
 
     var isMarriage: Bool { value("partner_comp") != nil }
 
+    var savingsGoal: Int? { value("from_savings").flatMap { $0 > 0 ? $0 : nil } }
+
+    var counts: Bool { isOn && !isWaiting }
+
+    var canStartBySavings: Bool { isJob || ownsHome }
+
     var ownsHome: Bool { (value("asset_price") ?? 0) > 0 }
 
     var isOnce: Bool { !effects.isEmpty && effects.allSatisfy { ["one_off", "market_drop"].contains($0.item) } }
@@ -31,6 +37,10 @@ extension Life {
     var retiring: Decision? {
         path.filter { $0.isJob && $0.value("set:pay") == 0 && start($0) <= lastAge }.max { start($0) < start($1) }
     }
+    var worstBet: Setback? { setbacks.max { ($0.earliest ?? .max) < ($1.earliest ?? .max) } }
+
+    func savings(at age: Int) -> Int { steps.last?.years.first { $0.age == age }?.netWorthToday ?? 0 }
+
     var expenses: [LifeValue] {
         let all = base.filter { LifeItem.isExpense($0.item) }
         return all.filter { $0.item != LifeItem.everythingElse } + all.filter { $0.item == LifeItem.everythingElse }

@@ -873,6 +873,85 @@ TEST_CASE("every budget cost grows with prices and creep, whoever set it") {
     CHECK_FALSE(life.mistake);
 }
 
+namespace {
+
+Folder working_life() {
+    Folder folder;
+    for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{
+             {"current_age", "30"}, {"end_age", "80"}, {"growth", "0"}, {"raise", "0"}, {"start", "0"}, {"comp", "150000"},
+             {"expense:Living", "40000"}}) {
+        CHECK(folder.base(item, value));
+    }
+    REQUIRE(app::add_decision(folder.path, "Change jobs", "Big job"));
+    CHECK(folder.decision("Big job", "from_age", "32"));
+    CHECK(folder.decision("Big job", "comp", "500000"));
+    REQUIRE(app::add_decision(folder.path, "Become a teacher", "Teach"));
+    CHECK(folder.decision("Teach", "from_age", "40"));
+    add_retirement(folder, "Retire");
+    CHECK(folder.decision("Retire", "from_age", "65"));
+    return folder;
+}
+
+const app::Decision& named(const app::Life& life, const std::string& name) {
+    return *std::find_if(life.decisions.begin(), life.decisions.end(), [&](const app::Decision& decision) { return decision.name == name; });
+}
+
+}
+
+TEST_CASE("a decision can start once enough is saved, and moves when saving gets slower") {
+    const Folder folder = working_life();
+    CHECK(folder.decision("Teach", "from_savings", "1000000"));
+    const app::Life rich = folder.read();
+    const int start = *named(rich, "Teach").from_age;
+    const std::vector<app::LifeYear>& years = rich.steps.back().years;
+    CHECK(years[static_cast<std::size_t>(start - 30)].net_worth_today >= Money{100'000'000});
+    CHECK(years[static_cast<std::size_t>(start - 31)].net_worth_today < Money{100'000'000});
+    CHECK(named(rich, "Big job").until_decision == "Teach");
+    CHECK_FALSE(rich.mistake);
+
+    CHECK(folder.decision("Big job", "on", "0"));
+    CHECK(*named(folder.read(), "Teach").from_age > start);
+}
+
+TEST_CASE("a job waiting for savings that never come takes no part in the plan") {
+    const Folder folder = working_life();
+    CHECK(folder.decision("Teach", "from_savings", "900000000"));
+    const app::Life waiting = folder.read();
+    CHECK(named(waiting, "Teach").is_waiting);
+    CHECK_FALSE(named(waiting, "Teach").warning.empty());
+    CHECK(named(waiting, "Big job").until_decision == "Retire");
+    CHECK(folder.decision("Teach", "on", "0"));
+    CHECK(folder.read().steps.back().years.back().net_worth == waiting.steps.back().years.back().net_worth);
+    CHECK(app::set_life(folder.path, "default", "Teach", "from_savings", ""));
+    CHECK(named(folder.read(), "Teach").from_age == 40);
+}
+
+TEST_CASE("each bet gone wrong is the same as changing the plan by hand") {
+    const Folder folder = working_life();
+    const app::Life life = folder.read();
+    const auto setback = [&](const std::string& bet) {
+        const auto found = std::find_if(life.setbacks.begin(), life.setbacks.end(), [&](const app::Setback& known) { return known.bet == bet; });
+        REQUIRE(found != life.setbacks.end());
+        return *found;
+    };
+    CHECK(life.setbacks.size() == 4);
+    CHECK(setback("job_short").age == 35);
+    CHECK(setback("job_short").next == "Teach");
+    CHECK(setback("job_lost").age == 31);
+    const auto matches = [&](const app::Setback& expected) {
+        const app::Life changed = folder.read();
+        CHECK(changed.steps.back().runs_out == expected.runs_out);
+        CHECK(named(changed, "Retire").earliest == expected.earliest);
+    };
+    CHECK(folder.decision("Teach", "from_age", "35"));
+    matches(setback("job_short"));
+    CHECK(folder.decision("Teach", "from_age", "31"));
+    CHECK(folder.decision("Big job", "on", "0"));
+    matches(setback("job_lost"));
+    CHECK(folder.decision("Teach", "from_age", "40"));
+    matches(setback("job_never"));
+}
+
 TEST_CASE("money to leave behind delays retiring, and a home counts toward it") {
     const Folder folder;
     for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{

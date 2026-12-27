@@ -30,6 +30,7 @@ struct Plans {
             }
         };
         maybe(25, "set:pay", 0, 250'000);
+        maybe(15, "from_savings", 0, 3'000'000);
         maybe(10, "comp", 30'000, 600'000);
         maybe(15, "add:pay", -20'000, 40'000);
         maybe(15, "set:retirement", 0, 40'000);

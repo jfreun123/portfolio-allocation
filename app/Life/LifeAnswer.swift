@@ -14,6 +14,14 @@ struct LifeAnswer: View {
         return safe == age ? "You can retire at \(age), even if the market crashes then" : "You can retire at \(age), or \(safe) if the market crashes then"
     }
 
+    private var bets: String {
+        guard life.retiring?.earliest != nil, let worst = life.worstBet else { return "" }
+        let rescued = life.setbacks.filter { $0.planBEarliest != nil }.count
+        return "That's if every bet pays off. If one goes wrong, "
+            + (worst.earliest.map { "it could be as late as \($0)." } ?? "you might never get to.")
+            + " Plan B saves you in \(rescued) of \(life.setbacks.count) cases."
+    }
+
     private var outlook: String {
         let home = plan?.years.last?.assetsToday ?? 0
         let result = plan?.runsOut.map { "you'd run out of money at \($0)" }
@@ -40,6 +48,9 @@ struct LifeAnswer: View {
                     .foregroundStyle(.secondary)
             }
             .lineLimit(1)
+            if !bets.isEmpty {
+                Text(bets).foregroundStyle(.secondary).help("See “What could go wrong” below your decisions")
+            }
             if let age = life.mistake {
                 WarningLine(text: "The app works this plan out twice, and the two disagree from \(age). Don't rely on these numbers.")
             }

@@ -23,6 +23,7 @@ add_library(portfolio_core
     src/app/recheck.cpp
     src/app/benefits.cpp
     src/app/life.cpp
+    src/app/life/bets.cpp
     src/app/life/defaults.cpp
     src/app/life/edit.cpp
     src/app/life/file.cpp
@@ -34,6 +35,7 @@ add_library(portfolio_core
     src/app/life/social_security.cpp
     src/app/life/stages.cpp
     src/app/life/templates.cpp
+    src/app/life/timing.cpp
     src/app/life/today.cpp
     src/app/life/walk.cpp
     src/app/profile.cpp

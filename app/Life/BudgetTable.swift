@@ -100,7 +100,10 @@ struct BudgetTable: View {
             if row.detail.isEmpty {
                 Text(row.title).lineLimit(1).help(row.math)
             } else {
-                InfoLabel(title: row.title, detail: row.detail)
+                HStack(spacing: 6) {
+                    InfoLabel(title: row.title, detail: row.detail)
+                    if row.isBet { BetMark() }
+                }
             }
             before(row.before, isShown: row.isChanged)
             month(row)

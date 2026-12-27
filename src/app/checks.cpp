@@ -38,7 +38,7 @@ std::vector<Placed> place(Life& life) {
     const int now = life.current_age.value_or(0);
     std::vector<Placed> path;
     for (Decision& decision : life.decisions) {
-        if (decision.is_on) {
+        if (decision.is_on && !decision.is_waiting) {
             path.push_back({&decision, std::max(decision.from_age.value_or(now), now), decision.until_age.value_or(never), decision.from_age.value_or(never)});
         }
     }
@@ -128,6 +128,12 @@ std::string problem(const std::vector<Placed>& path, std::size_t index, int now)
 }
 
 void check(Life& life) {
+    for (Decision& decision : life.decisions) {
+        if (decision.is_waiting) {
+            decision.warning = decision.is_job ? "You never have that much saved before you stop working, so this never starts."
+                                               : "You never have that much saved, so this never starts.";
+        }
+    }
     const std::vector<Placed> path = place(life);
     int retired = never;
     for (std::size_t i = 0; i < path.size(); ++i) {

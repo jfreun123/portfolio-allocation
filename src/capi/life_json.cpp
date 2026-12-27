@@ -91,6 +91,19 @@ void write_stage(Json& json, const app::Stage& stage) {
     json.end_object();
 }
 
+void write_setback(Json& json, const app::Setback& setback) {
+    json.begin_object();
+    json.member("bet", setback.bet);
+    json.member("decision", setback.decision);
+    json.member("next", setback.next);
+    json.member_number("age", setback.age);
+    write_age(json, "runs_out", setback.runs_out);
+    write_age(json, "earliest", setback.earliest);
+    write_age(json, "plan_b_runs_out", setback.plan_b_runs_out);
+    write_age(json, "plan_b_earliest", setback.plan_b_earliest);
+    json.end_object();
+}
+
 void write_milestone(Json& json, const app::Milestone& milestone) {
     json.begin_object();
     json.member_number("age", milestone.age);
@@ -107,6 +120,7 @@ void write_decision(Json& json, const app::Decision& decision) {
     json.member("warning", decision.warning);
     json.member_boolean("is_job", decision.is_job);
     json.member_boolean("is_on", decision.is_on);
+    json.member_boolean("is_waiting", decision.is_waiting);
     write_age(json, "from_age", decision.from_age);
     write_age(json, "from_age_fallback", decision.from_age_fallback);
     json.member_boolean("is_from_age_typed", decision.is_from_age_typed);
@@ -191,6 +205,7 @@ std::string life_json(const app::Life& life, const app::Today& today) {
     }
     write_age(json, "mistake", life.mistake);
     write_list(json, "stages", life.stages, write_stage);
+    write_list(json, "setbacks", life.setbacks, write_setback);
     if (life.left_behind) {
         json.member_number("left_behind", life.left_behind->cents);
         json.member_number("left_in_home", life.left_in_home.cents);

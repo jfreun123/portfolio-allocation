@@ -19,6 +19,7 @@ struct BudgetRow: Identifiable {
     var isLater = false
     var isBeforeTax = false
     var isPart = false
+    var isBet = false
     var alwaysCompares = false
     var entry: LifeValue?
     var owner: Owner?
@@ -110,7 +111,7 @@ extension Budget {
 
     func retirement(from decision: Decision) -> BudgetRow? {
         guard let entry = decision.effect("set:retirement"), entry.value != 0 || entry.isTyped else { return nil }
-        let isWhole = !decision.isOn || !BudgetRow.isWorthShowing(stage.contributed - entry.value)
+        let isWhole = !decision.counts || !BudgetRow.isWorthShowing(stage.contributed - entry.value)
         return BudgetRow(
             id: "retirement", title: isWhole ? "Into 401(k) plans" : "Your 401(k)", before: isWhole ? old?.contributed : nil, now: entry.value,
             note: isWhole ? "" : "part of the next line", isIncome: true, isTypedYearly: true, isRemovable: true, isPart: !isWhole, entry: entry,
@@ -185,7 +186,7 @@ extension Budget {
         var row = row
         if row.source == decision.name { row.source = "" }
         guard let entry = decision.effect(row.id) else { return row }
-        row.now = decision.isOn ? row.now : entry.value
+        row.now = decision.counts ? row.now : entry.value
         row.isDrift = false
         row.isRemovable = true
         row.note = row.id == "health_until_65" ? "until 65, when Medicare starts" : "for life"
@@ -251,7 +252,7 @@ extension Budget {
                 rows.append(BudgetRow(id: id, title: title, before: old == nil ? nil : 0, now: entry.value, isIncome: true))
             }
             for index in rows.indices where rows[index].id == id {
-                rows[index].now = decision.isOn ? rows[index].now : entry.value
+                rows[index].now = decision.counts ? rows[index].now : entry.value
                 rows[index].entry = entry
                 rows[index].owner = .decision(decision.name)
                 rows[index].isTypedYearly = isYearly
@@ -277,7 +278,7 @@ extension Budget {
         let before = LifeText.written(entry.before ?? life.value("comp"), .dollars)
         return BudgetRow(
             id: "comp", title: "Your total pay", now: entry.value, note: "before tax, was \(before)", detail: "Before tax, bonus included.\n\n" + pay.breakdown,
-            isIncome: true, isTypedYearly: true, isBeforeTax: true, entry: entry, owner: .decision(decision.name))
+            isIncome: true, isTypedYearly: true, isBeforeTax: true, isBet: entry.value > life.pay.total, entry: entry, owner: .decision(decision.name))
     }
 
     private static func partnerTotal(_ decision: Decision) -> BudgetRow? {
@@ -287,7 +288,7 @@ extension Budget {
             + (saved > 0 ? "\n\nAnother \(LifeText.perYear(saved)) a year goes into their 401(k)." : "")
         return BudgetRow(
             id: "partner_total", title: "Partner's total pay", now: entry.value, note: "before tax", detail: detail,
-            isIncome: true, isTypedYearly: true, isBeforeTax: true, entry: entry, owner: .decision(decision.name))
+            isIncome: true, isTypedYearly: true, isBeforeTax: true, isBet: true, entry: entry, owner: .decision(decision.name))
     }
 
     private static func incomeTitle(_ line: BudgetLine) -> String {

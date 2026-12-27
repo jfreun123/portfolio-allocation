@@ -29,6 +29,12 @@
  *   expense:NAME      a yearly cost
  *   creep             percent a year these costs rise beyond prices, in years
  *                     with pay, from now or from the decision that sets them
+ *   bad_growth, bad_job_years, bad_partner
+ *                     how bad each bet could get: growth, how long the best job
+ *                     lasts, and the percent of their pay a partner makes
+ *   plan_b_spending, plan_b_leave
+ *                     percent less to spend, housing aside, and what to leave
+ *                     behind instead when a bet goes wrong
  *   withdraw_tax      percent lost to tax on money taken from retirement
  *                     accounts; early_penalty more is lost before penalty_age
  *   crash             percent lost in the year used to test earliest; empty
@@ -58,6 +64,8 @@
  *                     costs this same decision sets, a mortgage and
  *                     health_until_65, and the kids_ and partner_
  *                     costs
+ *   from_savings      start once this much is saved, homes aside, in place of
+ *                     from_age. is_waiting when that never happens
  *   health_until_65   a yearly cost that ends when Medicare starts
  *   kids_daycare, kids_school, kids_tuition, kids_college
  *                     yearly costs for each of two kids, born at from_age and
@@ -179,9 +187,11 @@
  *   path              the decisions that are on, and who is active when
  *   social_security, kids, home
  *                     one kind of cost or income each
+ *   timing            when each decision starts and ends
  *   walk              lives a path out year by year
  *   stages            years with the same budget, grouped
  *   retire            the first age work could stop
+ *   bets              the plan again with one thing gone wrong
  * edit.cpp holds the functions that change the file.
  */
 #pragma once
@@ -250,6 +260,7 @@ struct Decision {
     std::optional<int> for_years;
     std::string until_decision;
     bool is_job = false;
+    bool is_waiting = false;
     std::vector<LifeValue> effects;
     std::optional<Pay> pay;
     std::optional<Partner> partner;
@@ -306,6 +317,17 @@ struct LifeStep {
     std::vector<LifeYear> years;
 };
 
+struct Setback {
+    std::string bet;
+    std::string decision;
+    std::string next;
+    int age = 0;
+    std::optional<int> runs_out;
+    std::optional<int> earliest;
+    std::optional<int> plan_b_runs_out;
+    std::optional<int> plan_b_earliest;
+};
+
 struct Life {
     std::optional<int> current_age;
     int lasts_to = long_life;
@@ -320,6 +342,7 @@ struct Life {
     std::vector<LifeStep> without;
     std::optional<LifeStep> crashed;
     std::vector<Stage> stages;
+    std::vector<Setback> setbacks;
     std::optional<Shortfall> shortfall;
     std::optional<int> mistake;
 };

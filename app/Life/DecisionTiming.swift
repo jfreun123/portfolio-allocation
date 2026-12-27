@@ -5,7 +5,21 @@ struct StartAgeField: View {
     let edit: DecisionEdit
     var fontSize: CGFloat = 13
 
+    private var waited: some View {
+        Text(edit.decision.isWaiting ? "–" : String(life.start(edit.decision)))
+            .font(.system(size: fontSize))
+            .frame(width: 42, alignment: .trailing)
+            .padding(.trailing, 6)
+            .help(
+                "Starts once you've saved \(LifeText.written(edit.decision.savingsGoal, .dollars)) in today's dollars"
+                    + (edit.decision.isWaiting ? ", which this plan never reaches in time" : ". The age moves when your plan does"))
+    }
+
     var body: some View {
+        if edit.decision.isOn, edit.decision.savingsGoal != nil { waited } else { typed }
+    }
+
+    private var typed: some View {
         EditCell(
             text: edit.decision.isFromAgeTyped ? LifeText.written(edit.decision.fromAge, .age) : "",
             prompt: edit.decision.fromAgeFallback.map(String.init) ?? "now", width: 48, isWholeNumber: true, fontSize: fontSize
@@ -26,6 +40,29 @@ struct DecisionTiming: View {
         return decision.untilAge == nil ? .good : decision.forYears == nil ? .age : .years
     }
 
+    private var startPicker: some View {
+        Picker(
+            "Starts",
+            selection: Binding(
+                get: { decision.savingsGoal != nil },
+                set: { bySavings in
+                    guard bySavings != (decision.savingsGoal != nil) else { return }
+                    if bySavings {
+                        let saved = max(life.savings(at: life.start(decision)) / 1_000_000 * 1_000_000, 1_000_000)
+                        edit.set("from_savings", LifeText.written(saved, .dollars))
+                    } else {
+                        edit.drop(["from_savings"])
+                    }
+                })
+        ) {
+            Text("at age").tag(false)
+            Text("once I've saved").tag(true)
+        }
+        .labelsHidden()
+        .fixedSize()
+        .help("At a set age, or as soon as your savings and 401(k) reach an amount in today's dollars, not counting a home. The second one moves by itself when a bet goes wrong")
+    }
+
     private func title(_ other: Decision) -> String {
         other.kind == DecisionKind.retire ? "until I retire" : "until “\(other.name)” starts"
     }
@@ -34,9 +71,22 @@ struct DecisionTiming: View {
         let isOnce = decision.isOnce
         let isMarriage = decision.isMarriage
         return HStack(spacing: 8) {
-            Text(isOnce ? "Happens at" : "Starts at")
-            StartAgeField(life: life, edit: edit)
-                .help("The age this happens. The same as the age in the list")
+            if decision.canStartBySavings {
+                Text("Starts")
+                startPicker
+            } else {
+                Text(isOnce ? "Happens at" : "Starts at")
+            }
+            if let goal = decision.savingsGoal {
+                AmountField(entry: decision.effect("from_savings"), unit: .dollars, prompt: LifeText.written(goal, .dollars), width: 100) {
+                    if !$0.isEmpty { edit.set("from_savings", $0) }
+                }
+                Text(decision.isWaiting ? "which never happens in time" : decision.isOn ? "at \(life.start(decision))" : "")
+                    .foregroundStyle(decision.isWaiting ? Palette.critical : .secondary)
+            } else {
+                StartAgeField(life: life, edit: edit)
+                    .help("The age this happens. The same as the age in the list")
+            }
             if decision.isJob, decision.kind != DecisionKind.retire {
                 let next = life.decisions.first { $0.name == decision.untilDecision }
                 Text(

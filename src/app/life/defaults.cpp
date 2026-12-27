@@ -275,6 +275,10 @@ void fill_base(Life& life, const Holdings& today) {
         {"married", 0},
         {"pay", 0},
         {"retirement", today.contributed.cents},
+        {"bad_job_years", 3},
+        {"bad_partner", 5'000},
+        {"plan_b_spending", 2'000},
+        {"plan_b_leave", 0},
     };
     for (const auto& [item, value] : usual) {
         const LifeValue* known = find_value(life.base, item);
@@ -282,6 +286,7 @@ void fill_base(Life& life, const Holdings& today) {
             put_fallback(life.base, item, value);
         }
     }
+    put_fallback(life.base, "bad_growth", find_value(life.base, "growth")->value - 200);
     const PayRules rules = pay_rules(amounts_from(life.base));
     const PayItems items{"comp", "pay", "retirement"};
     const LifeValue* total = find_value(life.base, items.comp);
@@ -291,7 +296,8 @@ void fill_base(Life& life, const Holdings& today) {
 
 void fill_decisions(Life& life, int current_age) {
     for (Decision& decision : life.decisions) {
-        if (!decision.is_from_age_typed) {
+        const bool is_settled = decision.is_on && effect(decision, from_savings_item) > 0;
+        if (!decision.is_from_age_typed && !is_settled) {
             decision.from_age = decision.from_age_fallback;
         }
     }

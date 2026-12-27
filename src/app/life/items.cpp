@@ -38,6 +38,11 @@ constexpr Item base_items[] = {
     {"withdraw_tax", {Unit::Percent, 0, 80}},
     {"raise", {Unit::Percent, -5, 20}},
     {"creep", {Unit::Percent, -5, 20}},
+    {"bad_growth", growth},
+    {"bad_job_years", age},
+    {"bad_partner", part},
+    {"plan_b_spending", part},
+    {"plan_b_leave", cost},
 };
 
 constexpr Item decision_items[] = {
@@ -45,6 +50,7 @@ constexpr Item decision_items[] = {
     {"from_age", age},
     {"until_age", age},
     {"for_years", age},
+    {"from_savings", cost},
     {"comp", cost},
     {"one_off", in_or_out},
     {"leave", cost},

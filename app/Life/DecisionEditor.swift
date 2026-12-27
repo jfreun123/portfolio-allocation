@@ -54,8 +54,8 @@ struct DecisionEditor: View {
             let stage = budget.stage
             VStack(alignment: .leading, spacing: 10) {
                 DisclosureTitle(isShown: $showsBudget) {
-                    Text("Budget at \(life.start(decision)), in today's dollars").fontWeight(.semibold)
-                    if decision.isOn {
+                    Text(decision.isWaiting ? "Budget if it starts, in today's dollars" : "Budget at \(life.start(decision)), in today's dollars").fontWeight(.semibold)
+                    if decision.isOn, !decision.isWaiting {
                         Text("Spend \(LifeText.perMonth(stage.spent)) a month,").foregroundStyle(.secondary)
                         Text(stage.saved < 0 ? "take \(LifeText.perYear(-stage.saved)) a year from savings" : "save \(LifeText.perYear(stage.saved)) a year")
                             .foregroundStyle(stage.saved < 0 ? Palette.critical : Palette.good)
@@ -64,7 +64,7 @@ struct DecisionEditor: View {
                 .help("Every cost from this age on. Change any of them here; the rest carry on from before")
                 if showsBudget {
                     BudgetTable(
-                        budget: budget, creep: life.value("creep") ?? 0, showsTotals: decision.isOn, retirement: budget.retirement(from: decision),
+                        budget: budget, creep: life.value("creep") ?? 0, showsTotals: decision.isOn && !decision.isWaiting, retirement: budget.retirement(from: decision),
                         moneyIn: hasMoneyInParts ? AnyView(VStack(alignment: .leading, spacing: 8) { moneyInParts }) : nil,
                         moneyOut: hasMoneyOutParts ? AnyView(VStack(alignment: .leading, spacing: 8) { moneyOutParts }) : nil,
                         remove: { row in edit.drop([row.entry?.item ?? row.id]) }, kids: edit, save: edit.store.saveCost, open: { opened = $0 })

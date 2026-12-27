@@ -108,6 +108,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   lose tax and, before 60, a penalty; every budget cost rises with prices and creeps up while working; and the earliest age has to survive a market fall.
 - The screen leads with the earliest age to retire. A decision shows its own numbers, then a budget with every cost at that age: type one to change it, or leave it to carry on.
 - Growth and the size of that fall follow the share held in stocks unless typed in.
+- Pay, growth and a partner's pay are bets. `src/app/life/bets.hpp` works the plan out again with each one gone wrong, with and
+  without a Plan B. A job or a home can also start once enough is saved (`src/app/life/timing.hpp`), so it moves by itself.
 - Pay is typed as a yearly total before tax. `src/app/tax.hpp` works out what is left in New York City by the 2026 rules,
   on this machine, and works a total back from take-home pay when only that is known.
 - Budget at each stage opens to every cost. Year by year, closed at first, splits each year into take-home pay, housing, other costs and what is saved. An amount to

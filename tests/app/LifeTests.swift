@@ -136,6 +136,19 @@ final class Folder {
     #expect(Budget.from(wedding, in: life)?.income.first { $0.id == "partner_total" }?.entry?.item == "partner_comp")
 }
 
+@Test func aJobCanStartOnceEnoughIsSaved() throws {
+    let folder = try Folder()
+    try folder.add("Become a teacher", at: 50)
+    try folder.set("decision", "Become a teacher", "from_savings", "500000")
+    let life = try folder.life()
+    let teaching = try #require(life.decisions.first)
+    #expect(teaching.savingsGoal == 50_000_000)
+    #expect(teaching.canStartBySavings)
+    #expect(life.savings(at: life.start(teaching)) >= 50_000_000)
+    #expect(life.savings(at: life.start(teaching) - 1) < 50_000_000)
+    #expect(life.setbacks.contains { $0.bet == "growth" })
+}
+
 @Test func typedCostAlwaysShowsWhatItWas() throws {
     let folder = try Folder()
     try folder.add("Have kids", at: 32)

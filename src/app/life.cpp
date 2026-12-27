@@ -1,14 +1,13 @@
 #include "app/life.hpp"
 
 #include "app/checks.hpp"
+#include "app/life/bets.hpp"
 #include "app/life/defaults.hpp"
 #include "app/life/file.hpp"
 #include "app/life/items.hpp"
-#include "app/life/kids.hpp"
 #include "app/life/retire.hpp"
-#include "app/life/social_security.hpp"
 #include "app/life/stages.hpp"
-#include "app/life/templates.hpp"
+#include "app/life/timing.hpp"
 #include "app/life/walk.hpp"
 #include "app/recheck.hpp"
 #include "core/log.hpp"
@@ -19,79 +18,6 @@
 namespace portfolio::app {
 
 namespace {
-
-Savings savings_today(const Holdings& today, const Life& life) {
-    const LifeValue* typed = find_value(life.base, "start");
-    const auto worth = static_cast<double>(today.net_worth.cents);
-    const double total = typed == nullptr ? worth : static_cast<double>(typed->value);
-    const double part = worth <= 0.0 ? 0.0 : std::clamp(static_cast<double>(today.retirement.cents) / worth, 0.0, 1.0);
-    return {.open = total * (1.0 - part), .retirement = total * part};
-}
-
-void settle_ends(std::vector<Decision>& decisions, int current_age) {
-    for (Decision& decision : decisions) {
-        decision.is_job = sets_pay(decision) && is_job_kind(decision.kind);
-        if (decision.is_job) {
-            decision.until_age.reset();
-            decision.for_years.reset();
-            decision.until_decision.clear();
-        }
-        if (decision.for_years) {
-            decision.until_age = start_age(decision, current_age) + *decision.for_years;
-        }
-    }
-}
-
-Path path_through(const Life& life) {
-    Path path{.base = amounts_from(life.base), .decisions = {}, .current_age = *life.current_age};
-    for (const Decision& decision : life.decisions) {
-        if (decision.is_on) {
-            path.decisions.push_back(&decision);
-        }
-    }
-    std::stable_sort(path.decisions.begin(), path.decisions.end(), [](const Decision* a, const Decision* b) {
-        return a->from_age.value_or(0) < b->from_age.value_or(0);
-    });
-    return path;
-}
-
-void link_jobs(std::vector<Decision>& decisions, const Path& path) {
-    for (Decision& decision : decisions) {
-        const Decision* next = decision.is_on && decision.is_job ? path.next_job(decision) : nullptr;
-        if (next != nullptr) {
-            decision.until_decision = next->name;
-        }
-    }
-}
-
-void fill_partner(Decision& decision, const Path& path) {
-    const int age = path.start(decision);
-    if (has_partner(decision)) {
-        decision.partner = path.partner(decision, age);
-        return;
-    }
-    if (!decision.is_on || !has_item(decision, "partner_pay")) {
-        return;
-    }
-    if (const Decision* marriage = path.marriage(age)) {
-        decision.partner = path.partner(*marriage, age);
-    }
-}
-
-void fill_from_path(std::vector<Decision>& decisions, const Path& path) {
-    link_jobs(decisions, path);
-    for (Decision& decision : decisions) {
-        fill_partner(decision, path);
-        if (decision.is_on && decision.kind == kinds::have_kids) {
-            decision.milestones = kids_milestones(decision, path.start(decision), path.end(decision));
-        }
-    }
-    for (Decision& decision : decisions) {
-        if (is_social_security(decision)) {
-            fill_benefits(decision, path);
-        }
-    }
-}
 
 std::vector<LifeStep> add_one_by_one(const Path& path, Savings start) {
     Path so_far = path;
@@ -175,7 +101,7 @@ std::size_t place_on(Path& path, const Decision& decision) {
 void fill_earliest(std::vector<Decision>& decisions, const Path& long_path, Savings start) {
     const std::int64_t crash = std::llround(amount_of(long_path.base, "crash"));
     for (Decision& decision : decisions) {
-        if (!sets_pay(decision)) {
+        if (!sets_pay(decision) || decision.is_waiting) {
             continue;
         }
         Path path = long_path;
@@ -221,16 +147,15 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
     Life& life = *plan;
     const LifeValue* typed_age = find_value(life.base, "current_age");
     life.current_age = typed_age == nullptr ? age_from_birth : static_cast<int>(typed_age->value);
+    const Life given = life;
     fill_base(life, today);
-    fill_decisions(life, life.current_age.value_or(0));
+    const Savings start = savings_today(today, life);
     if (!life.current_age) {
+        fill_decisions(life, 0);
         return plan;
     }
-    settle_ends(life.decisions, *life.current_age);
-
-    const Savings start = savings_today(today, life);
-    const Path path = path_through(life);
-    fill_from_path(life.decisions, path);
+    settle_starts(life, start);
+    const Path path = lay_out(life);
     life.steps = add_one_by_one(path, start);
     life.without = leave_out_each(path, start);
     life.crashed = crash_when_work_stops(path, start);
@@ -243,6 +168,7 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
     fill_left_behind(life, long_path, start);
     fill_earliest(life.decisions, long_path, start);
 
+    life.setbacks = setbacks(given, life, today);
     check(life);
     life.mistake = find_mistake(life, today);
     log_result(life, watch.milliseconds());

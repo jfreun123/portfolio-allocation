@@ -131,6 +131,7 @@ struct LifeScreen: View {
     @ViewBuilder private var results: some View {
         let events = life.events(crash: crash)
         notices
+        if !life.setbacks.isEmpty { Sealed { BetsTable(life: life, store: store) } }
         if !life.stages.isEmpty { stages(events) }
         years(events)
     }
