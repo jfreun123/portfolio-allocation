@@ -251,6 +251,7 @@ struct LifeValue: Decodable, Identifiable {
 
 struct Decision: Decodable, Identifiable {
     let name: String
+    let isOn: Bool
     let fromAge: Int?
     let untilAge: Int?
     let effects: [LifeValue]
@@ -265,59 +266,24 @@ struct LifeYear: Decodable, Identifiable {
     let investedToday: Int
     let netWorthToday: Int
     let assetsToday: Int
-    let low: Int
-    let high: Int
-    let lowToday: Int
-    let highToday: Int
-    let lasts: Int
     var id: Int { age }
 }
 
-struct EndingBin: Decodable {
-    let from: Int
-    let to: Int
-    let share: Int
-    let hasRunOut: Bool
-}
-
-struct SampleYear: Decodable, Identifiable {
-    let age: Int
-    let growth: Int
-    let netWorth: Int
-    let netWorthToday: Int
-    var id: Int { age }
-}
-
-struct SampleRun: Decodable, Identifiable {
-    let name: String
+struct LifeStep: Decodable {
+    let decision: String
     let runsOut: Int?
-    let years: [SampleYear]
-    var id: String { name }
-}
-
-struct LifePath: Decodable, Identifiable {
-    let name: String
-    let decisions: [String]
-    let runsOut: Int?
-    let lastsIfSlower: Int
-    let goal: Int
-    let goalToday: Int
-    let leaves: Int
     let years: [LifeYear]
-    let endings: [EndingBin]
-    let endingsToday: [EndingBin]
-    let samples: [SampleRun]
-    var id: String { name }
 }
 
 struct Life: Decodable {
     let today: Int
     let birthDate: String
     let currentAge: Int?
+    let ageFromBirth: Int?
     let templates: [String]
     let base: [LifeValue]
     let decisions: [Decision]
-    let paths: [LifePath]
+    let steps: [LifeStep]
 
     func value(_ item: String) -> Int? {
         base.first { $0.item == item }?.value
@@ -514,12 +480,12 @@ enum Engine {
         let _: Empty = try decode(pf_add_decision(dataDirectory, template, name))
     }
 
-    static func renameLife(dataDirectory: String, kind: String, from: String, to: String) throws {
-        let _: Empty = try decode(pf_rename_life(dataDirectory, kind, from, to))
+    static func renameDecision(dataDirectory: String, from: String, to: String) throws {
+        let _: Empty = try decode(pf_rename_decision(dataDirectory, from, to))
     }
 
-    static func deleteLife(dataDirectory: String, kind: String, name: String) throws {
-        let _: Empty = try decode(pf_delete_life(dataDirectory, kind, name))
+    static func deleteDecision(dataDirectory: String, name: String) throws {
+        let _: Empty = try decode(pf_delete_decision(dataDirectory, name))
     }
 
     static func backup(dataDirectory: String, destination: String) throws -> String {

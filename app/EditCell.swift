@@ -7,12 +7,17 @@ struct EditCell: View {
     var prompt = ""
     var width: CGFloat = 100
     var alignment: TextAlignment = .trailing
+    var isWholeNumber = false
     let save: (String) -> Void
     @State private var draft = ""
     @FocusState private var isFocused: Bool
 
+    private func digits(_ entered: String) -> String {
+        String(entered.filter { ("0"..."9").contains($0) }.prefix(3))
+    }
+
     private func commit() {
-        let entered = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let entered = isWholeNumber ? digits(draft) : draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if entered != text {
             save(entered)
         }
@@ -41,6 +46,11 @@ struct EditCell: View {
                         .stroke(isFocused ? Color.accentColor : Color.secondary.opacity(0.25)))
                 .onAppear { draft = text }
                 .onChange(of: text) { draft = text }
+                .onChange(of: draft) {
+                    if isWholeNumber, digits(draft) != draft {
+                        DispatchQueue.main.async { draft = digits(draft) }
+                    }
+                }
                 .onSubmit { commit() }
                 .onChange(of: isFocused) { if !isFocused { commit() } }
         }

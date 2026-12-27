@@ -96,12 +96,10 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 
 - Yearly review keeps one row a year. Income, expenses and notes are typed; contribution, broker return and net worth
   are filled in from the data for years it covers, and a typed figure always wins.
-- What if starts from life as it is now and adds decisions. A decision is a set of changes to pay, expenses, growth,
-  one-off amounts or a home, between two ages. A path is a choice of decisions, so one decision can be used in many
-  paths and new ones need no code.
-- An amount to leave behind can be set for every path or inside a decision, and each path shows how often it is met.
-- Every path also runs through 5,000 made-up market histories, to show bad and good luck and how often the money lasts.
-  Amounts are in today's dollars unless switched.
+- What if answers one question: where do I end up if nothing changes? Each decision that is switched on forks the path
+  at its age and answers it again. A decision is a set of changes to pay, expenses, growth, one-off amounts or a home,
+  so new ones need no code.
+- It uses the same growth every year, and is in today's dollars unless switched.
 
 ## Data folder
 

@@ -171,7 +171,7 @@ final class Store: ObservableObject {
             yearReview = try Engine.years(dataDirectory: dataDirectory, account: yearAccount)
             life = try Engine.life(dataDirectory: dataDirectory)
         } catch {
-            notice = "Could not read the yearly review or life paths: \(error.localizedDescription)"
+            notice = "Could not read the yearly review or What if: \(error.localizedDescription)"
         }
     }
 
@@ -204,38 +204,27 @@ final class Store: ObservableObject {
         change("the date of birth") { try Engine.setBirthDate(dataDirectory: dataDirectory, date: date) }
     }
 
-    private func unused(_ base: String, _ taken: [String]) -> String {
+    func addDecision(_ template: String) -> String? {
+        let base = template == "Something else" ? "New decision" : template
+        let taken = life?.decisions.map(\.name) ?? []
         var name = base
         var number = 2
         while taken.contains(name) {
             name = "\(base) \(number)"
             number += 1
         }
-        return name
-    }
-
-    func addDecision(_ template: String) -> String? {
-        let name = unused(template == "Something else" ? "New decision" : template, life?.decisions.map(\.name) ?? [])
         let isAdded = change("the decisions") {
             try Engine.addDecision(dataDirectory: dataDirectory, template: template, name: name)
         }
         return isAdded ? name : nil
     }
 
-    func addPath() -> String? {
-        let name = unused("New path", life?.paths.map(\.name) ?? [])
-        let isAdded = change("the paths") {
-            try Engine.setLife(dataDirectory: dataDirectory, kind: "path", name: name, item: "", value: "")
-        }
-        return isAdded ? name : nil
+    func renameDecision(_ name: String, to new: String) -> Bool {
+        change("the name") { try Engine.renameDecision(dataDirectory: dataDirectory, from: name, to: new) }
     }
 
-    func renameLife(_ kind: String, _ name: String, to new: String) -> Bool {
-        change("the name") { try Engine.renameLife(dataDirectory: dataDirectory, kind: kind, from: name, to: new) }
-    }
-
-    func deleteLife(_ kind: String, _ name: String) {
-        change("that") { try Engine.deleteLife(dataDirectory: dataDirectory, kind: kind, name: name) }
+    func deleteDecision(_ name: String) {
+        change("that") { try Engine.deleteDecision(dataDirectory: dataDirectory, name: name) }
     }
 
     func setCategory(symbol: String, category: String) {

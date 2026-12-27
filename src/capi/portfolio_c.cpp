@@ -1208,19 +1208,6 @@ char* pf_life(const char* data_dir_text) {
             json.null();
         }
     };
-    const auto write_endings = [&](std::string_view name, const std::vector<app::EndingBin>& bins) {
-        json.key(name);
-        json.begin_array();
-        for (const app::EndingBin& bin : bins) {
-            json.begin_object();
-            json.member_number("from", bin.from.cents);
-            json.member_number("to", bin.to.cents);
-            json.member_number("share", bin.share);
-            json.member_boolean("has_run_out", bin.has_run_out);
-            json.end_object();
-        }
-        json.end_array();
-    };
     const auto write_values = [&](std::string_view name, const std::vector<app::LifeValue>& values) {
         json.key(name);
         json.begin_array();
@@ -1237,6 +1224,7 @@ char* pf_life(const char* data_dir_text) {
     json.member_number("today", today.cents);
     json.member("birth_date", *birth ? format_date(**birth) : "");
     optional_age("current_age", life->current_age);
+    optional_age("age_from_birth", age);
     json.key("templates");
     json.begin_array();
     for (const std::string& name : app::decision_templates()) {
@@ -1249,31 +1237,22 @@ char* pf_life(const char* data_dir_text) {
     for (const app::Decision& decision : life->decisions) {
         json.begin_object();
         json.member("name", decision.name);
+        json.member_boolean("is_on", decision.is_on);
         optional_age("from_age", decision.from_age);
         optional_age("until_age", decision.until_age);
         write_values("effects", decision.effects);
         json.end_object();
     }
     json.end_array();
-    json.key("paths");
+    json.key("steps");
     json.begin_array();
-    for (const app::LifePath& path : life->paths) {
+    for (const app::LifeStep& step : life->steps) {
         json.begin_object();
-        json.member("name", path.name);
-        optional_age("runs_out", path.runs_out);
-        json.member_number("lasts_if_slower", path.lasts_if_slower);
-        json.member_number("goal", path.goal.cents);
-        json.member_number("goal_today", path.goal_today.cents);
-        json.member_number("leaves", path.leaves);
-        json.key("decisions");
-        json.begin_array();
-        for (const std::string& name : path.decisions) {
-            json.string(name);
-        }
-        json.end_array();
+        json.member("decision", step.decision);
+        optional_age("runs_out", step.runs_out);
         json.key("years");
         json.begin_array();
-        for (const app::LifeYear& year : path.years) {
+        for (const app::LifeYear& year : step.years) {
             json.begin_object();
             json.member_number("age", year.age);
             json.member_number("invested", year.invested.cents);
@@ -1282,35 +1261,6 @@ char* pf_life(const char* data_dir_text) {
             json.member_number("invested_today", year.invested_today.cents);
             json.member_number("net_worth_today", year.net_worth_today.cents);
             json.member_number("assets_today", year.assets_today.cents);
-            json.member_number("low", year.low.cents);
-            json.member_number("middle", year.middle.cents);
-            json.member_number("high", year.high.cents);
-            json.member_number("low_today", year.low_today.cents);
-            json.member_number("middle_today", year.middle_today.cents);
-            json.member_number("high_today", year.high_today.cents);
-            json.member_number("lasts", year.lasts);
-            json.end_object();
-        }
-        json.end_array();
-        write_endings("endings", path.endings);
-        write_endings("endings_today", path.endings_today);
-        json.key("samples");
-        json.begin_array();
-        for (const app::SampleRun& run : path.samples) {
-            json.begin_object();
-            json.member("name", run.name);
-            optional_age("runs_out", run.runs_out);
-            json.key("years");
-            json.begin_array();
-            for (const app::SampleYear& year : run.years) {
-                json.begin_object();
-                json.member_number("age", year.age);
-                json.member_number("growth", year.growth);
-                json.member_number("net_worth", year.net_worth.cents);
-                json.member_number("net_worth_today", year.net_worth_today.cents);
-                json.end_object();
-            }
-            json.end_array();
             json.end_object();
         }
         json.end_array();
@@ -1334,15 +1284,14 @@ char* pf_add_decision(const char* data_dir, const char* template_name, const cha
     return saved ? succeeded() : failure(saved.error());
 }
 
-char* pf_rename_life(const char* data_dir, const char* kind, const char* from, const char* to) {
-    const auto saved = app::rename_life(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(kind)},
-                                        std::string{or_empty(from)}, std::string{or_empty(to)});
+char* pf_rename_decision(const char* data_dir, const char* from, const char* to) {
+    const auto saved = app::rename_decision(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(from)},
+                                            std::string{or_empty(to)});
     return saved ? succeeded() : failure(saved.error());
 }
 
-char* pf_delete_life(const char* data_dir, const char* kind, const char* name) {
-    const auto saved = app::delete_life(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(kind)},
-                                        std::string{or_empty(name)});
+char* pf_delete_decision(const char* data_dir, const char* name) {
+    const auto saved = app::delete_decision(std::filesystem::path{or_empty(data_dir)}, std::string{or_empty(name)});
     return saved ? succeeded() : failure(saved.error());
 }
 
