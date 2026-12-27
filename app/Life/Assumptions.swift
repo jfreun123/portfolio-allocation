@@ -103,10 +103,9 @@ struct BetsBanner: View {
     @Binding var opened: String
 
     private var risk: String {
-        guard life.retiring?.earliest != nil, let worst = life.worstBet else { return "Nobody controls these. See “What could go wrong” below." }
-        let rescued = life.setbacks.filter { $0.planBEarliest != nil }.count
-        return "If just one goes wrong, " + (worst.earliest.map { "you might not retire until \($0)." } ?? "you might never retire.")
-            + " With Plan B, you still could in \(rescued) of the \(life.setbacks.count) cases below."
+        guard life.retiring?.earliest != nil, let worst = life.worstBet else { return "Nobody controls these. Try them out under “What could go wrong”." }
+        return "If just one goes wrong, " + (worst.alone.earliest.map { "you might not retire until \($0)." } ?? "you might never retire.")
+            + " Try them out under “What could go wrong”."
     }
 
     private func chip(_ bet: Bet) -> some View {

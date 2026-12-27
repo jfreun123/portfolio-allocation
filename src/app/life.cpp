@@ -168,7 +168,7 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
     fill_left_behind(life, long_path, start);
     fill_earliest(life.decisions, long_path, start);
 
-    life.setbacks = setbacks(given, life, today);
+    life.risks = risks(given, life, today);
     check(life);
     life.mistake = find_mistake(life, today);
     log_result(life, watch.milliseconds());

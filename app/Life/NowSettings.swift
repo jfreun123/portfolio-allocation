@@ -28,7 +28,7 @@ struct NowSettings: View {
             Picker(
                 "Taxes filed as",
                 selection: Binding(
-                    get: { life.value("married") == 1 },
+                    get: { life.isOn("married") },
                     set: { store.setLife("base", "", "married", $0 ? "1" : "") })
             ) {
                 Text("single").tag(false)

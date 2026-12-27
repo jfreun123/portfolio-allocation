@@ -162,6 +162,22 @@ final class Folder {
     #expect(life.decisions.map(life.bet) == [.work, .family])
 }
 
+@Test func tickingABetUnticksWhatItRulesOut() throws {
+    let folder = try Folder()
+    try folder.add("Change jobs", at: 32)
+    try folder.set("decision", "Change jobs", "comp", "700000")
+    try folder.set("base", "", "wrong_job_late", "1")
+    try folder.set("base", "", "wrong_growth", "1")
+    let life = try folder.life()
+    #expect(life.ticked.map(\.bet) == ["job_late", "growth"])
+    let never = try #require(life.setbacks.first { $0.bet == "job_never" })
+    #expect(life.ticking(never).map(\.item) == ["wrong_job_never", "wrong_job_late"])
+    #expect(life.ticking(never).map(\.value) == ["1", ""])
+    #expect(!life.isOn("plan_b_skip_home"))
+    try folder.set("base", "", "plan_b_skip_home", "1")
+    #expect(try folder.life().isOn("plan_b_skip_home"))
+}
+
 @Test func typedCostAlwaysShowsWhatItWas() throws {
     let folder = try Folder()
     try folder.add("Have kids", at: 32)

@@ -37,7 +37,7 @@ extension Life {
     var retiring: Decision? {
         path.filter { $0.isJob && $0.value("set:pay") == 0 && start($0) <= lastAge }.max { start($0) < start($1) }
     }
-    var worstBet: Setback? { setbacks.max { ($0.earliest ?? .max) < ($1.earliest ?? .max) } }
+    var worstBet: Setback? { setbacks.max { ($0.alone.earliest ?? .max) < ($1.alone.earliest ?? .max) } }
 
     func savings(at age: Int) -> Int { steps.last?.years.first { $0.age == age }?.netWorthToday ?? 0 }
 

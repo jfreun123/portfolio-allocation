@@ -45,7 +45,17 @@ constexpr Item base_items[] = {
     {"bad_kids_early", age},
     {"plan_b_spending", part},
     {"plan_b_leave", cost},
+    {"plan_b_spend_less", on_or_off},
+    {"plan_b_leave_less", on_or_off},
     {"plan_b_skip_home", on_or_off},
+    {"wrong_job_never", on_or_off},
+    {"wrong_job_late", on_or_off},
+    {"wrong_job_short", on_or_off},
+    {"wrong_job_lost", on_or_off},
+    {"wrong_marry_never", on_or_off},
+    {"wrong_partner", on_or_off},
+    {"wrong_kids_early", on_or_off},
+    {"wrong_growth", on_or_off},
 };
 
 constexpr Item decision_items[] = {

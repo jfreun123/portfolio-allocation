@@ -363,15 +363,18 @@ struct Shortfall: Decodable {
     let worst: Int
 }
 
+struct BetOutcome: Decodable, Equatable {
+    let runsOut: Int?
+    let earliest: Int?
+}
+
 struct Setback: Decodable, Identifiable {
     let bet: String
     let decision: String
     let next: String
     let age: Int
-    let runsOut: Int?
-    let earliest: Int?
-    let planBRunsOut: Int?
-    let planBEarliest: Int?
+    let isTicked: Bool
+    let alone: BetOutcome
     var id: String { bet }
 }
 
@@ -402,6 +405,8 @@ struct Life: Decodable {
     let crashed: [LifeStep]
     let stages: [Stage]
     let setbacks: [Setback]
+    let together: BetOutcome
+    let withPlanB: BetOutcome
     let shortfall: Shortfall?
     let mistake: Int?
 

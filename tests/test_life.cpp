@@ -926,71 +926,114 @@ TEST_CASE("a job waiting for savings that never come takes no part in the plan")
     CHECK(named(folder.read(), "Teach").from_age == 40);
 }
 
+app::Setback setback(const app::Life& life, const std::string& bet) {
+    for (const app::Setback& known : life.risks.setbacks) {
+        if (known.bet == bet) {
+            return known;
+        }
+    }
+    FAIL("no such bet: " << bet);
+    return {};
+}
+
+void is_same(const app::Life& changed, const app::Outcome& expected) {
+    CHECK(changed.steps.back().runs_out == expected.runs_out);
+    CHECK(named(changed, "Retire").earliest == expected.earliest);
+}
+
+void add_half_pay(const Folder& folder) {
+    REQUIRE(app::add_decision(folder.path, "Change jobs", "Half pay"));
+    CHECK(folder.decision("Half pay", "from_age", "31"));
+    CHECK(folder.decision("Half pay", "comp", "75000"));
+}
+
 TEST_CASE("each bet gone wrong is the same as changing the plan by hand") {
     const Folder folder = working_life();
     const app::Life life = folder.read();
-    const auto setback = [&](const std::string& bet) {
-        const auto found = std::find_if(life.setbacks.begin(), life.setbacks.end(), [&](const app::Setback& known) { return known.bet == bet; });
-        REQUIRE(found != life.setbacks.end());
-        return *found;
-    };
-    CHECK(life.setbacks.size() == 5);
-    CHECK(setback("job_short").age == 35);
-    CHECK(setback("job_short").next == "Teach");
-    CHECK(setback("job_lost").age == 31);
-    const auto matches = [&](const app::Setback& expected) {
-        const app::Life changed = folder.read();
-        CHECK(changed.steps.back().runs_out == expected.runs_out);
-        CHECK(named(changed, "Retire").earliest == expected.earliest);
-    };
+    CHECK(life.risks.setbacks.size() == 5);
+    CHECK(setback(life, "job_short").age == 35);
+    CHECK(setback(life, "job_short").next == "Teach");
+    CHECK(setback(life, "job_lost").age == 31);
+    CHECK(setback(life, "job_lost").next == "Big job");
+    is_same(life, life.risks.together);
+    is_same(life, life.risks.with_plan_b);
+
     CHECK(folder.decision("Teach", "from_age", "35"));
-    matches(setback("job_short"));
-    CHECK(folder.decision("Teach", "from_age", "31"));
-    CHECK(folder.decision("Big job", "on", "0"));
-    matches(setback("job_lost"));
+    is_same(folder.read(), setback(life, "job_short").alone);
     CHECK(folder.decision("Teach", "from_age", "40"));
-    matches(setback("job_never"));
-    CHECK(folder.decision("Big job", "on", "1"));
-    REQUIRE(app::add_decision(folder.path, "Get married", "Marry"));
-    CHECK(folder.decision("Marry", "from_age", "34"));
-    const app::Life married = folder.read();
-    const auto single = std::find_if(married.setbacks.begin(), married.setbacks.end(), [](const app::Setback& known) { return known.bet == "marry_never"; });
-    REQUIRE(single != married.setbacks.end());
-    CHECK(single->age == 34);
-    CHECK(folder.decision("Marry", "on", "0"));
-    matches(*single);
-    REQUIRE(app::add_decision(folder.path, "Have kids", "Kids"));
-    CHECK(folder.decision("Kids", "from_age", "34"));
-    const std::vector<app::Setback> late = folder.read().setbacks;
-    const auto find = [&](const std::string& bet) {
-        const auto found = std::find_if(late.begin(), late.end(), [&](const app::Setback& known) { return known.bet == bet; });
-        REQUIRE(found != late.end());
-        return *found;
-    };
-    CHECK(folder.decision("Kids", "from_age", "32"));
-    matches(find("kids_early"));
-    CHECK(folder.decision("Kids", "from_age", "34"));
     CHECK(folder.decision("Big job", "from_age", "35"));
-    matches(find("job_late"));
+    is_same(folder.read(), setback(life, "job_late").alone);
+    CHECK(folder.decision("Big job", "from_age", "32"));
+    CHECK(folder.decision("Big job", "on", "0"));
+    is_same(folder.read(), setback(life, "job_never").alone);
+    CHECK(folder.decision("Big job", "on", "1"));
+    add_half_pay(folder);
+    is_same(folder.read(), setback(life, "job_lost").alone);
 }
 
-TEST_CASE("plan B can skip a home that is not bought yet") {
+TEST_CASE("family bets gone wrong are the same as changing the plan by hand") {
+    const Folder folder = working_life();
+    REQUIRE(app::add_decision(folder.path, "Get married", "Marry"));
+    CHECK(folder.decision("Marry", "from_age", "34"));
+    CHECK(folder.decision("Marry", "partner_comp", "100000"));
+    REQUIRE(app::add_decision(folder.path, "Have kids", "Kids"));
+    CHECK(folder.decision("Kids", "from_age", "34"));
+    const app::Life life = folder.read();
+    CHECK(folder.decision("Kids", "from_age", "32"));
+    is_same(folder.read(), setback(life, "kids_early").alone);
+    CHECK(folder.decision("Kids", "from_age", "34"));
+    CHECK(folder.decision("Marry", "partner_comp", "50000"));
+    is_same(folder.read(), setback(life, "partner").alone);
+    CHECK(folder.decision("Marry", "on", "0"));
+    is_same(folder.read(), setback(life, "marry_never").alone);
+}
+
+TEST_CASE("ticked bets go wrong together") {
+    const Folder folder = working_life();
+    const app::Life plan = folder.read();
+    CHECK(folder.base("wrong_job_late", "1"));
+    CHECK(folder.base("wrong_job_short", "1"));
+    CHECK(folder.base("wrong_job_lost", "1"));
+    CHECK(folder.base("wrong_growth", "1"));
+    const app::Life ticked = folder.read();
+    is_same(ticked, app::Outcome{plan.steps.back().runs_out, named(plan, "Retire").earliest});
+    CHECK(folder.base("wrong_job_never", "1"));
+    const app::Life never = folder.read();
+
+    add_half_pay(folder);
+    CHECK(folder.base("growth", "-2"));
+    CHECK(folder.decision("Big job", "from_age", "35"));
+    CHECK(folder.decision("Teach", "from_age", "38"));
+    is_same(folder.read(), ticked.risks.together);
+    CHECK(folder.decision("Teach", "from_age", "40"));
+    CHECK(folder.decision("Big job", "on", "0"));
+    is_same(folder.read(), never.risks.together);
+}
+
+TEST_CASE("each part of plan B counts only when it is ticked") {
     const Folder folder = working_life();
     REQUIRE(app::add_decision(folder.path, "Something else", "Home"));
     CHECK(folder.decision("Home", "from_age", "33"));
     CHECK(folder.decision("Home", "asset_price", "3000000"));
-    const auto plan_b = [&](const std::string& bet) {
-        const app::Life life = folder.read();
-        const auto found = std::find_if(life.setbacks.begin(), life.setbacks.end(), [&](const app::Setback& known) { return known.bet == bet; });
-        REQUIRE(found != life.setbacks.end());
-        return std::pair{found->plan_b_runs_out, found->plan_b_earliest};
-    };
-    const auto lost = plan_b("job_lost");
-    const auto cut_short = plan_b("job_short");
-    CHECK(lost.first == 33);
+    CHECK(folder.base("wrong_job_never", "1"));
+    const app::Risks alone = folder.read().risks;
+    CHECK(alone.with_plan_b.runs_out == alone.together.runs_out);
     CHECK(folder.base("plan_b_skip_home", "1"));
-    CHECK_FALSE(plan_b("job_lost").first == 33);
-    CHECK(plan_b("job_short") == cut_short);
+    const app::Outcome skipped = folder.read().risks.with_plan_b;
+    CHECK_FALSE(skipped.runs_out == alone.together.runs_out);
+    CHECK(folder.base("wrong_job_never", "0"));
+    CHECK(folder.base("wrong_job_short", "1"));
+    const app::Risks bought = folder.read().risks;
+    CHECK(bought.with_plan_b.runs_out == bought.together.runs_out);
+    CHECK(folder.base("plan_b_skip_home", "0"));
+    CHECK(folder.decision("Home", "on", "0"));
+    CHECK(folder.decision("Big job", "on", "0"));
+    CHECK(folder.decision("Teach", "comp", "40000"));
+    CHECK(folder.base("wrong_growth", "1"));
+    CHECK(folder.base("plan_b_spend_less", "1"));
+    CHECK(folder.base("plan_b_spending", "90"));
+    const app::Risks frugal = folder.read().risks;
+    CHECK(frugal.with_plan_b.runs_out.value_or(200) > frugal.together.runs_out.value_or(200));
 }
 
 TEST_CASE("money to leave behind delays retiring, and a home counts toward it") {

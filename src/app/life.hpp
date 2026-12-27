@@ -34,11 +34,13 @@
  *                     lasts, and the percent of their pay a partner makes
  *   bad_job_late      years later than planned the best job comes
  *   bad_kids_early    years sooner than planned the kids come
- *   plan_b_skip_home  1 to not buy a home that is still ahead by then. Off by
- *                     default: the rent it replaces can cost more
+ *   wrong_BET         1 when that bet is ticked as going wrong. See bets.hpp
+ *   plan_b_spend_less, plan_b_leave_less, plan_b_skip_home
+ *                     1 for each thing to do about the ticked bets: spend less,
+ *                     leave less behind, not buy a home that is still ahead
  *   plan_b_spending, plan_b_leave
  *                     percent less to spend, housing aside, and what to leave
- *                     behind instead when a bet goes wrong
+ *                     behind instead
  *   withdraw_tax      percent lost to tax on money taken from retirement
  *                     accounts; early_penalty more is lost before penalty_age
  *   crash             percent lost in the year used to test earliest; empty
@@ -321,15 +323,24 @@ struct LifeStep {
     std::vector<LifeYear> years;
 };
 
+struct Outcome {
+    std::optional<int> runs_out;
+    std::optional<int> earliest;
+};
+
 struct Setback {
     std::string bet;
     std::string decision;
     std::string next;
     int age = 0;
-    std::optional<int> runs_out;
-    std::optional<int> earliest;
-    std::optional<int> plan_b_runs_out;
-    std::optional<int> plan_b_earliest;
+    bool is_ticked = false;
+    Outcome alone;
+};
+
+struct Risks {
+    std::vector<Setback> setbacks;
+    Outcome together;
+    Outcome with_plan_b;
 };
 
 struct Life {
@@ -346,7 +357,7 @@ struct Life {
     std::vector<LifeStep> without;
     std::optional<LifeStep> crashed;
     std::vector<Stage> stages;
-    std::vector<Setback> setbacks;
+    Risks risks;
     std::optional<Shortfall> shortfall;
     std::optional<int> mistake;
 };
