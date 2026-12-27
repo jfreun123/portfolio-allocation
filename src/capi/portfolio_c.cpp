@@ -25,6 +25,7 @@
 #include <filesystem>
 #include <format>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -1261,14 +1262,41 @@ char* pf_life(const char* data_dir_text) {
         }
         json.end_array();
     };
+    const auto write_pay = [&](const app::Pay& pay) {
+        json.begin_object();
+        json.member_boolean("is_given", pay.is_given);
+        json.member_number("total", pay.check.total.cents);
+        json.member_number("federal", pay.check.federal.cents);
+        json.member_number("state", pay.check.state.cents);
+        json.member_number("city", pay.check.city.cents);
+        json.member_number("payroll", pay.check.payroll.cents);
+        json.member_number("own", pay.check.own_401k.cents);
+        json.member_number("match", pay.check.match.cents);
+        json.member_number("take_home", pay.check.take_home.cents);
+        json.end_object();
+    };
     json.begin_object();
     json.member_boolean("ok", true);
     json.member_number("today", today.cents);
     json.member_number("retirement_today", held.retirement.cents);
     json.member_number("stocks_percent", static_cast<std::int64_t>(held.stocks * 100.0 + 0.5));
     json.member_number("mix_growth", life->mix_growth);
+    json.key("pay");
+    write_pay(life->pay);
     json.member_number("mix_crash", life->mix_crash);
     json.member_number("lasts_to", life->lasts_to);
+    if (life->shortfall) {
+        json.key("shortfall");
+        json.begin_object();
+        json.member_number("first_age", life->shortfall->first_age);
+        json.member_number("last_age", life->shortfall->last_age);
+        json.member_number("worst", life->shortfall->worst.cents);
+        json.end_object();
+    }
+    if (life->left_behind) {
+        json.member_number("left_behind", life->left_behind->cents);
+        json.member_number("left_in_home", life->left_in_home.cents);
+    }
     json.member("birth_date", *birth ? format_date(**birth) : "");
     optional_age("current_age", life->current_age);
     optional_age("age_from_birth", age);
@@ -1284,40 +1312,56 @@ char* pf_life(const char* data_dir_text) {
     for (const app::Decision& decision : life->decisions) {
         json.begin_object();
         json.member("name", decision.name);
+        json.member("about", decision.about);
+        json.member("kind", decision.kind);
+        json.member("until_decision", decision.until_decision);
+        json.member("warning", decision.warning);
         json.member_boolean("is_on", decision.is_on);
         optional_age("from_age", decision.from_age);
         optional_age("from_age_fallback", decision.from_age_fallback);
         json.member_boolean("is_from_age_typed", decision.is_from_age_typed);
         optional_age("until_age", decision.until_age);
+        optional_age("for_years", decision.for_years);
         optional_age("earliest", decision.earliest);
         optional_age("earliest_safe", decision.earliest_safe);
         write_values("effects", decision.effects);
+        json.key("pay");
+        if (decision.pay) {
+            write_pay(*decision.pay);
+        } else {
+            json.null();
+        }
         json.end_object();
     }
     json.end_array();
-    json.key("steps");
-    json.begin_array();
-    for (const app::LifeStep& step : life->steps) {
-        json.begin_object();
-        json.member("decision", step.decision);
-        optional_age("runs_out", step.runs_out);
-        json.key("years");
+    const auto write_steps = [&](std::string_view name, const std::vector<app::LifeStep>& steps, bool is_brief) {
+        json.key(name);
         json.begin_array();
-        for (const app::LifeYear& year : step.years) {
+        for (const app::LifeStep& step : steps) {
+            const std::size_t skipped = is_brief && !step.years.empty() ? step.years.size() - 1 : 0;
             json.begin_object();
-            json.member_number("age", year.age);
-            json.member_number("invested", year.invested.cents);
-            json.member_number("net_worth", year.net_worth.cents);
-            json.member_number("assets", year.assets.cents);
-            json.member_number("invested_today", year.invested_today.cents);
-            json.member_number("net_worth_today", year.net_worth_today.cents);
-            json.member_number("assets_today", year.assets_today.cents);
+            json.member("decision", step.decision);
+            optional_age("runs_out", step.runs_out);
+            json.key("years");
+            json.begin_array();
+            for (const app::LifeYear& year : std::span{step.years}.subspan(skipped)) {
+                json.begin_array();
+                for (const std::int64_t value :
+                     {std::int64_t{year.age}, year.invested.cents, year.net_worth.cents, year.assets.cents,
+                      year.invested_today.cents, year.net_worth_today.cents, year.assets_today.cents, year.contributed.cents,
+                      year.contributed_today.cents, year.pay_today.cents, year.housing_today.cents, year.costs_today.cents,
+                      static_cast<std::int64_t>(std::llround(year.prices * 1'000'000.0))}) {
+                    json.number(value);
+                }
+                json.end_array();
+            }
+            json.end_array();
             json.end_object();
         }
         json.end_array();
-        json.end_object();
-    }
-    json.end_array();
+    };
+    write_steps("steps", life->steps, false);
+    write_steps("without", life->without, true);
     json.end_object();
     return duplicate(json.text());
 }

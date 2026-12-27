@@ -251,20 +251,38 @@ struct LifeValue: Decodable, Identifiable {
     var id: String { item }
 }
 
+struct Pay: Decodable {
+    let isGiven: Bool
+    let total: Int
+    let federal: Int
+    let state: Int
+    let city: Int
+    let payroll: Int
+    let own: Int
+    let match: Int
+    let takeHome: Int
+}
+
 struct Decision: Decodable, Identifiable {
     let name: String
+    let about: String
+    let kind: String
+    let untilDecision: String
+    let warning: String
     let isOn: Bool
     let fromAge: Int?
     let fromAgeFallback: Int?
     let isFromAgeTyped: Bool
     let untilAge: Int?
+    let forYears: Int?
     let earliest: Int?
     let earliestSafe: Int?
     let effects: [LifeValue]
+    let pay: Pay?
     var id: String { name }
 }
 
-struct LifeYear: Decodable, Identifiable {
+struct LifeYear: Decodable, Identifiable, Equatable {
     let age: Int
     let invested: Int
     let netWorth: Int
@@ -272,7 +290,36 @@ struct LifeYear: Decodable, Identifiable {
     let investedToday: Int
     let netWorthToday: Int
     let assetsToday: Int
+    let contributed: Int
+    let contributedToday: Int
+    let payToday: Int
+    let housingToday: Int
+    let costsToday: Int
+    let priceLevel: Int
     var id: Int { age }
+
+    init(from decoder: Decoder) throws {
+        var values = try decoder.unkeyedContainer()
+        age = try values.decode(Int.self)
+        invested = try values.decode(Int.self)
+        netWorth = try values.decode(Int.self)
+        assets = try values.decode(Int.self)
+        investedToday = try values.decode(Int.self)
+        netWorthToday = try values.decode(Int.self)
+        assetsToday = try values.decode(Int.self)
+        contributed = try values.decode(Int.self)
+        contributedToday = try values.decode(Int.self)
+        payToday = try values.decode(Int.self)
+        housingToday = try values.decode(Int.self)
+        costsToday = try values.decode(Int.self)
+        priceLevel = try values.decode(Int.self)
+    }
+}
+
+struct Shortfall: Decodable {
+    let firstAge: Int
+    let lastAge: Int
+    let worst: Int
 }
 
 struct LifeStep: Decodable {
@@ -286,8 +333,11 @@ struct Life: Decodable {
     let retirementToday: Int
     let stocksPercent: Int
     let mixGrowth: Int
+    let pay: Pay
     let mixCrash: Int
     let lastsTo: Int
+    let leftBehind: Int?
+    let leftInHome: Int?
     let birthDate: String
     let currentAge: Int?
     let ageFromBirth: Int?
@@ -295,6 +345,8 @@ struct Life: Decodable {
     let base: [LifeValue]
     let decisions: [Decision]
     let steps: [LifeStep]
+    let without: [LifeStep]
+    let shortfall: Shortfall?
 
     func entry(_ item: String) -> LifeValue? {
         base.first { $0.item == item }
@@ -424,8 +476,8 @@ enum Engine {
         let data = Data(String(cString: raw).utf8)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let envelope = try decoder.decode(Envelope.self, from: data)
-        guard envelope.ok else {
+        guard data.starts(with: Data(#"{"ok":true"#.utf8)) else {
+            let envelope = try decoder.decode(Envelope.self, from: data)
             throw EngineError(message: envelope.error ?? "The engine reported an unknown error.")
         }
         return try decoder.decode(T.self, from: data)

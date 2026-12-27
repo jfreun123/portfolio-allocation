@@ -166,9 +166,9 @@ final class Store: ObservableObject {
         UserDefaults.standard.string(forKey: Store.backupKey) ?? ""
     }
 
-    private func loadYears() {
+    private func loadYears(onlyLife: Bool = false) {
         do {
-            yearReview = try Engine.years(dataDirectory: dataDirectory, account: yearAccount)
+            if !onlyLife { yearReview = try Engine.years(dataDirectory: dataDirectory, account: yearAccount) }
             life = try Engine.life(dataDirectory: dataDirectory)
         } catch {
             notice = "Could not read the yearly review or What if: \(error.localizedDescription)"
@@ -176,11 +176,11 @@ final class Store: ObservableObject {
     }
 
     @discardableResult
-    private func change(_ what: String, _ action: () throws -> Void) -> Bool {
+    private func change(_ what: String, onlyLife: Bool = false, _ action: () throws -> Void) -> Bool {
         do {
             try action()
-            notice = nil
-            loadYears()
+            if notice != nil { notice = nil }
+            loadYears(onlyLife: onlyLife)
             return true
         } catch {
             notice = "Could not change \(what): \(error.localizedDescription)"
@@ -195,8 +195,16 @@ final class Store: ObservableObject {
     }
 
     func setLife(_ kind: String, _ name: String, _ item: String, _ value: String) {
-        change("that") {
+        change("that", onlyLife: true) {
             try Engine.setLife(dataDirectory: dataDirectory, kind: kind, name: name, item: item, value: value)
+        }
+    }
+
+    func setLife(_ kind: String, _ name: String, _ values: [(item: String, value: String)]) {
+        change("that", onlyLife: true) {
+            for (item, value) in values {
+                try Engine.setLife(dataDirectory: dataDirectory, kind: kind, name: name, item: item, value: value)
+            }
         }
     }
 
@@ -207,7 +215,10 @@ final class Store: ObservableObject {
     func setBudget(_ lines: [(line: String, yearly: Int)], pay: Int?) -> Bool {
         change("the budget") {
             var values = lines.map { ("expense:\($0.line)", $0.yearly) }
-            if let pay { values.append(("pay", pay)) }
+            if let pay {
+                values.append(("pay", pay))
+                try Engine.setLife(dataDirectory: dataDirectory, kind: "base", name: "", item: "comp", value: "")
+            }
             for (item, cents) in values {
                 try Engine.setLife(
                     dataDirectory: dataDirectory, kind: "default", name: "", item: item,

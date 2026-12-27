@@ -19,7 +19,9 @@ add_library(portfolio_core
     src/app/benchmark.cpp
     src/app/estimate.cpp
     src/app/history.cpp
+    src/app/checks.cpp
     src/app/life.cpp
+    src/app/tax.cpp
     src/app/service.cpp
     src/app/years.cpp
     src/capi/json.cpp
@@ -73,6 +75,7 @@ add_executable(portfolio_tests
     tests/test_import.cpp
     tests/test_oop.cpp
     tests/test_life.cpp
+    tests/test_tax.cpp
     tests/test_risk.cpp
 )
 target_link_libraries(portfolio_tests PRIVATE portfolio_core Catch2::Catch2WithMain)

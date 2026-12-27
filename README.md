@@ -105,6 +105,12 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - It uses the same growth every year, and is in today's dollars unless switched. Retirement accounts are spent last and
   lose tax and, before 60, a penalty; spending creeps up while working; and the earliest age has to survive a market fall.
 - Growth and the size of that fall follow the share held in stocks unless typed in.
+- Pay is typed as a yearly total before tax. `src/app/tax.hpp` works out what is left in New York City by the 2026 rules,
+  on this machine, and works a total back from take-home pay when only that is known.
+- The table under the chart splits each year into take-home pay, housing, other costs and what is saved. An amount to
+  leave behind holds back the earliest age to retire until that much is left, a home included.
+- `src/app/checks.hpp` points out plans that make no sense, such as two jobs at the same age, and years that cost more
+  than they bring in. It never changes the numbers.
 - Every box has a default, shown in grey: YNAB for the budget, the last year of contributions for the 401(k). Typing
   overrides it, and clearing the box brings it back.
 

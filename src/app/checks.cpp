@@ -1,0 +1,127 @@
+#include "app/checks.hpp"
+
+#include <algorithm>
+#include <format>
+#include <limits>
+#include <string_view>
+#include <vector>
+
+namespace portfolio::app {
+
+namespace {
+
+constexpr int never = std::numeric_limits<int>::max();
+
+struct Placed {
+    Decision* decision = nullptr;
+    int start = 0;
+    int end = never;
+};
+
+const LifeValue* find_effect(const Decision& decision, std::string_view item) {
+    const auto found = std::find_if(decision.effects.begin(), decision.effects.end(),
+                                    [&](const LifeValue& effect) { return effect.item == item; });
+    return found == decision.effects.end() ? nullptr : &*found;
+}
+
+bool has(const Decision& decision, std::string_view item) {
+    return find_effect(decision, item) != nullptr;
+}
+
+bool stops_pay(const Decision& decision) {
+    const LifeValue* pay = find_effect(decision, "set:pay");
+    return pay != nullptr && pay->value == 0;
+}
+
+std::vector<Placed> place(Life& life) {
+    const int now = life.current_age.value_or(0);
+    std::vector<Placed> path;
+    for (Decision& decision : life.decisions) {
+        if (decision.is_on) {
+            path.push_back({&decision, std::max(decision.from_age.value_or(now), now), decision.until_age.value_or(never)});
+        }
+    }
+    std::stable_sort(path.begin(), path.end(), [](const Placed& a, const Placed& b) {
+        return a.decision->from_age.value_or(0) < b.decision->from_age.value_or(0);
+    });
+    for (Placed& placed : path) {
+        for (const Placed& other : path) {
+            if (other.decision->name == placed.decision->until_decision) {
+                placed.end = other.start;
+            }
+        }
+    }
+    return path;
+}
+
+std::string replaced(const std::vector<Placed>& path, std::size_t index, std::string_view item, std::string_view what) {
+    const Placed& placed = path[index];
+    if (!has(*placed.decision, item)) {
+        return {};
+    }
+    for (std::size_t later = index + 1; later < path.size(); ++later) {
+        const Placed& other = path[later];
+        if (has(*other.decision, item) && other.start <= placed.start && other.end >= placed.end) {
+            return std::format("“{}” starts at the same age and replaces this {}, so it never counts. Turn one off, or "
+                               "change an age.",
+                               other.decision->name, what);
+        }
+    }
+    return {};
+}
+
+std::string problem(const std::vector<Placed>& path, std::size_t index) {
+    const Placed& placed = path[index];
+    const Decision& decision = *placed.decision;
+    if (placed.end <= placed.start) {
+        return std::format("This ends at {} but starts at {}, so it never happens.", placed.end, placed.start);
+    }
+    for (const auto& [item, what] : {std::pair{"set:pay", "pay"}, std::pair{"set:growth", "growth"}}) {
+        if (const std::string text = replaced(path, index, item, what); !text.empty()) {
+            return text;
+        }
+    }
+    const LifeValue* pay = find_effect(decision, "set:pay");
+    for (std::size_t earlier = 0; earlier < index; ++earlier) {
+        const Placed& other = path[earlier];
+        if (pay != nullptr && pay->value > 0 && stops_pay(*other.decision) && other.end > placed.start) {
+            return std::format("This starts after “{}” at {}, so you would be back at work.", other.decision->name, other.start);
+        }
+        if (has(decision, "asset_price") && has(*other.decision, "asset_price")) {
+            return std::format("You would still own “{}” too. Selling a home is not counted.", other.decision->name);
+        }
+    }
+    if (decision.kind == "Social Security" && placed.start < social_security_age) {
+        return std::format("Social Security can't start before {}.", social_security_age);
+    }
+    return {};
+}
+
+}
+
+void check(Life& life) {
+    const std::vector<Placed> path = place(life);
+    int retired = never;
+    for (std::size_t i = 0; i < path.size(); ++i) {
+        path[i].decision->warning = problem(path, i);
+        if (stops_pay(*path[i].decision)) {
+            retired = std::min(retired, path[i].start);
+        }
+    }
+    if (life.steps.empty()) {
+        return;
+    }
+    for (const LifeYear& year : life.steps.back().years) {
+        const Money left = year.pay_today - year.costs_today;
+        if (year.age >= retired || left.cents > -100'000) {
+            continue;
+        }
+        if (!life.shortfall) {
+            life.shortfall = Shortfall{year.age, year.age, Money{}};
+        }
+        life.shortfall->last_age = year.age;
+        life.shortfall->worst = std::max(life.shortfall->worst, Money{-left.cents});
+    }
+}
+
+}

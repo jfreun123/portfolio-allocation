@@ -7,8 +7,9 @@
  *
  * kind "default" holds what an item falls back to: for life now, figures from
  * YNAB; with a decision's name, what its template or the program chose. A row
- * of kind "base" or "decision" is something typed, and wins. A set: default
- * that is empty means no change from life now.
+ * of kind "base" or "decision" is something typed, and wins. An empty
+ * default is worked out each time: the usual figure for that kind of decision,
+ * 2% of the price a year for the fees of a home, or else no change from now.
  *
  * kind "base" (no name) is life as it is now:
  *   current_age       empty follows the date of birth; an age here overrides it
@@ -17,7 +18,14 @@
  *   growth, tax_drag  yearly growth and the part of it lost to tax, in percent.
  *                     Empty growth follows the mix of stocks and the rest
  *   raise             percent a year that pay, contributions and prices rise
- *   pay, retirement   yearly take-home pay and retirement contributions
+ *   comp              yearly pay before tax, bonus included
+ *   own_401k, match_401k
+ *                     percent of comp put in a Roth 401(k), by you and by the
+ *                     company
+ *   married           1 to file taxes jointly
+ *   pay, retirement   yearly take-home pay and retirement contributions. When
+ *                     comp is given both default to what tax.hpp works out;
+ *                     when it is not, comp is worked back from pay
  *   expense:NAME      a yearly cost
  *   creep             percent a year these costs rise beyond prices, in years
  *                     with pay. Costs a decision sets do not creep
@@ -28,9 +36,16 @@
  * Every one of these has a default when it is missing. retirement falls back
  * to what went into retirement accounts over the last year.
  *
- * kind "decision" is a named set of changes that hold from from_age (empty:
+ * kind "decision" with an empty item holds the kind of decision in value, and
+ * the name stands in for it when that is empty. The rest is a named set of changes that hold from from_age (empty:
  * now) until just before until_age (empty: for good):
  *   on                1 when it is part of the path
+ *   comp              pay before tax from then on, treated as above
+ *   for_years         in place of until_age: how many years it lasts, so the
+ *                     end moves with from_age
+ *   until_decision    in place of until_age: the name of the decision that
+ *                     ends this one when it starts. For good while that one
+ *                     is not on the path
  *   set:TARGET        the target becomes this amount
  *   add:TARGET        the target changes by this amount
  *   one_off           money in, or below zero out, once at from_age
@@ -39,6 +54,9 @@
  *                     costs this same decision sets, a mortgage and
  *                     health_until_65
  *   health_until_65   a yearly cost that ends when Medicare starts
+ *   leave             what has to be left at lasts_to, a home included, for
+ *                     earliest and earliest_safe. The largest on the path
+ *                     counts. It changes nothing else
  *   asset_price, asset_growth
  *                     something bought outright at from_age, such as a home:
  *                     its price today, and how fast that rises
@@ -47,12 +65,19 @@
  *                     (empty: all of it) and the yearly rate on the rest,
  *                     repaid in equal monthly payments over mortgage_years.
  *                     Payments do not rise with prices
+ *   asset_help        money someone else puts toward it. It pays the part due at
+ *                     once first, then lowers the mortgage. Anything beyond
+ *                     the price is not used
  * where TARGET is pay, retirement, growth or expense:NAME.
  *
  * There is one path. steps[0] is life with no decisions, and each later step
  * adds the next decision that is on, in order of age and then of the file, to
  * the step before. Every set is applied first, the latest decision winning,
- * and then every add. decisions keeps the order of the file.
+ * and then every add. While a home is owned, only a decision that buys one
+ * sets expense:Rent / owning, so rent never comes on top of a mortgage.
+ * decisions keeps the order of the file.
+ *
+ * without holds the whole path with one decision left out, for each that is on.
  *
  * Every amount is in today's money and is grown to the year it falls in. A
  * year's invested is pay plus retirement less expenses, and may be below
@@ -66,12 +91,19 @@
  *
  * net_worth leaves out what was bought with asset_price, which is in assets
  * less what is still owed on it. Mortgage payments come out of invested.
+ * left_behind is savings and home at lasts_to on this path, in today's money,
+ * and empty when the money runs out first. left_in_home is the home's part.
+ *
  * earliest is worked out for a decision that sets pay, such as retiring, as if
  * it were on: the first age it could happen with money lasting to lasts_to
  * (long_life or end_age, whichever is later) and
  * the rest of the path unchanged. earliest_safe is the same with a crash in
  * that first year, which markets do not win back. It stays between the decisions that set pay
  * before and after it, and is empty when no age works.
+ * contributed is the part of invested that goes to retirement accounts.
+ * costs_today is everything spent in the year and housing_today the part of it
+ * that is rent, or home fees and a mortgage. A down payment is in neither.
+ * prices is how much prices have risen since now, for the actual amounts.
  * The figures ending in _today have the yearly raise taken back out.
  *
  * set_life with an empty value removes what was typed, which puts an item back
@@ -84,6 +116,7 @@
  */
 #pragma once
 
+#include "app/tax.hpp"
 #include "core/date.hpp"
 #include "core/money.hpp"
 
@@ -119,16 +152,33 @@ struct LifeValue {
     bool is_typed = true;
 };
 
+struct Pay {
+    bool is_given = false;
+    Paycheck check;
+};
+
 struct Decision {
     std::string name;
+    std::string kind;
+    std::string about;
     bool is_on = false;
     std::optional<int> from_age;
     std::optional<int> from_age_fallback;
     bool is_from_age_typed = false;
     std::optional<int> until_age;
+    std::optional<int> for_years;
+    std::string until_decision;
     std::vector<LifeValue> effects;
+    std::optional<Pay> pay;
     std::optional<int> earliest;
     std::optional<int> earliest_safe;
+    std::string warning;
+};
+
+struct Shortfall {
+    int first_age = 0;
+    int last_age = 0;
+    Money worst;
 };
 
 struct LifeYear {
@@ -139,6 +189,12 @@ struct LifeYear {
     Money invested_today;
     Money net_worth_today;
     Money assets_today;
+    Money contributed;
+    Money contributed_today;
+    Money pay_today;
+    Money housing_today;
+    Money costs_today;
+    double prices = 1.0;
 };
 
 struct LifeStep {
@@ -150,11 +206,16 @@ struct LifeStep {
 struct Life {
     std::optional<int> current_age;
     int lasts_to = long_life;
+    std::optional<Money> left_behind;
+    Money left_in_home;
     std::int64_t mix_growth = 0;
     std::int64_t mix_crash = 0;
+    Pay pay;
     std::vector<LifeValue> base;
     std::vector<Decision> decisions;
     std::vector<LifeStep> steps;
+    std::vector<LifeStep> without;
+    std::optional<Shortfall> shortfall;
 };
 
 std::expected<Life, std::string> life(const std::filesystem::path& data_dir, const Holdings& today,
