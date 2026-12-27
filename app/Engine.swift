@@ -248,6 +248,7 @@ struct LifeValue: Decodable, Identifiable {
     let value: Int
     let fallback: Int
     let isTyped: Bool
+    let before: Int?
     var id: String { item }
 }
 
@@ -304,6 +305,7 @@ struct LifeYear: Decodable, Identifiable, Equatable {
     let housingToday: Int
     let costsToday: Int
     let priceLevel: Int
+    let partnerToday: Int
     var id: Int { age }
 
     init(from decoder: Decoder) throws {
@@ -321,7 +323,29 @@ struct LifeYear: Decodable, Identifiable, Equatable {
         housingToday = try values.decode(Int.self)
         costsToday = try values.decode(Int.self)
         priceLevel = try values.decode(Int.self)
+        partnerToday = try values.decode(Int.self)
     }
+}
+
+struct BudgetLine: Decodable, Identifiable {
+    let item: String
+    let amount: Int
+    let source: String
+    var id: String { "\(item)|\(source)" }
+}
+
+struct Stage: Decodable {
+    let firstAge: Int
+    let lastAge: Int
+    let ownPay: Int
+    let partnerPay: Int
+    let contributed: Int
+    let budget: [BudgetLine]
+
+    var spent: Int { budget.reduce(0) { $0 + $1.amount } }
+    var housing: Int { budget.filter { ["mortgage", "expense:Rent / owning"].contains($0.item) }.reduce(0) { $0 + $1.amount } }
+    var left: Int { ownPay + partnerPay - spent }
+    var saved: Int { left + contributed }
 }
 
 struct Shortfall: Decodable {
@@ -355,6 +379,7 @@ struct Life: Decodable {
     let steps: [LifeStep]
     let without: [LifeStep]
     let crashed: [LifeStep]
+    let stages: [Stage]
     let shortfall: Shortfall?
     let mistake: Int?
 

@@ -166,7 +166,7 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
                 return period.covers(age) && period.decision->kind == "Have kids" && given(period.decision->effects, "set:" + target);
             });
             for (const Period& period : path) {
-                if (has_kids && is_expense(target) && period.decision->kind == "Retire / FI") {
+                if (has_kids && is_expense(target) && (period.decision->kind == "Retire / FI" || period.decision->kind == "Get married")) {
                     continue;
                 }
                 const bool is_renter = number(period.decision->effects, "asset_price") <= 0.0;
@@ -219,12 +219,20 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
                 spent += number(effects, "partner_costs");
                 spent += for_one_kid(effects, age - period.from) + for_one_kid(effects, age - period.from - kids_apart);
                 if (given(effects, "partner_comp")) {
-                    const bool is_working = age < std::llround(number(effects, "partner_until", long_life / 100.0) * 100.0);
+                    const Period* theirs = &period;
+                    for (const Period& change : path) {
+                        if (given(change.decision->effects, "partner_pay") && change.from <= age && change.from >= theirs->from) {
+                            theirs = &change;
+                        }
+                    }
+                    const std::vector<LifeValue>& job_now = theirs->decision->effects;
+                    const double earns = number(job_now, theirs == &period ? "partner_comp" : "partner_pay");
+                    const bool is_working = age < std::llround(number(job_now, "partner_until", long_life / 100.0) * 100.0);
                     const Money own = job == nullptr         ? life.pay.check.total
                                       : job->decision->pay ? job->decision->pay->check.total
                                                            : Money{};
                     const Partner adds = partner_adds(
-                        own, is_working ? Money{std::llround(number(effects, "partner_comp") * 100.0)} : Money{}, rules);
+                        own, is_working ? Money{std::llround(earns * 100.0)} : Money{}, rules);
                     pay += adds.take_home.cents / 100.0;
                     saved += adds.saved.cents / 100.0;
                 }
@@ -260,6 +268,14 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
         if (differs(year.pay_today, pay) || differs(year.housing_today, housing) || differs(year.costs_today, housing + spent) ||
             differs(year.contributed_today, saved) || differs(year.net_worth, open + locked) || differs(year.assets, owned) ||
             differs(year.net_worth_today, (open + locked) / prices) || std::abs(year.prices - prices) > 1e-6) {
+            return age;
+        }
+
+        double listed = 0.0;
+        for (const BudgetLine& line : year.budget) {
+            listed += line.amount.cents / 100.0;
+        }
+        if (!year.budget.empty() && std::abs(listed - housing - spent) > 1.0) {
             return age;
         }
 

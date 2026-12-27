@@ -112,7 +112,12 @@ std::string problem(const std::vector<Placed>& path, std::size_t index, int now)
         }
     }
     if (const LifeValue* until = find_effect(decision, "partner_until"); until != nullptr && until->value <= placed.start) {
-        return std::format("Your partner stops working when you're {}, before you marry, so their pay never counts.", until->value);
+        return std::format("Your partner stops working when you're {}, before this starts, so their pay never counts.", until->value);
+    }
+    if (has(decision, "partner_pay") && std::none_of(path.begin(), path.end(), [&](const Placed& other) {
+            return has(*other.decision, "partner_comp") && other.start <= placed.start && other.end > placed.start;
+        })) {
+        return "You're not married yet at this age, so this never counts. Add Get married, or change an age.";
     }
     if (decision.kind == "Social Security" && placed.start < social_security_age) {
         return std::format("Social Security can't start before {}.", social_security_age);

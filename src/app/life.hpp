@@ -68,7 +68,11 @@
  *                     filed together, whether or not they work. Their 401(k)
  *                     follows own_401k and match_401k
  *   partner_until     your age when they stop working, apart from when you do
- *   partner_costs     what they spend a year, housing left out. Empty: half of
+ *   partner_pay       a partner's new yearly pay before tax, while married. It lasts
+ *                     until their next change or this decision's partner_until,
+ *                     so they can also stop and start again
+ *   partner_costs     what a partner adds to spending a year. None by default:
+ *                     budgets are for the household
  *                     what you spend, as the OECD counts a second adult
  *   partner_benefit   a partner's Social Security, while married
  *   benefit_cut       percent Social Security is cut by. It lowers what is
@@ -99,6 +103,18 @@
  * sets expense:Rent / owning, so rent never comes on top of a mortgage.
  * Retire / FI has a budget of its own, but while kids are on the path their
  * decision keeps setting any cost that both set.
+ * A partner's decision holds a budget for two. By default each cost is half
+ * again what one spends, as the OECD counts a second adult. Budgets for kids
+ * and retiring start from it.
+ * before is what a set: item, or comp, was the year before its decision starts,
+ * with everything earlier on the path counted. Defaults start from it too, so a
+ * second new job builds on the first and not on today.
+ * stages splits the whole path wherever pay or a cost moves by more than a few
+ * percent. budget lists every cost, and source the decisions that set it; it is
+ * filled in only for the last step.
+ * partner_today is the part of pay_today a partner brings: what they would keep
+ * filing alone, and their Social Security. Tax saved by filing together stays
+ * with the rest.
  * decisions keeps the order of the file.
  *
  * mistake is the first age where recheck.hpp, which works the path out a second
@@ -184,6 +200,7 @@ struct LifeValue {
     std::int64_t value = 0;
     std::int64_t fallback = 0;
     bool is_typed = true;
+    std::optional<std::int64_t> before = std::nullopt;
 };
 
 struct Pay {
@@ -217,6 +234,12 @@ struct Shortfall {
     Money worst;
 };
 
+struct BudgetLine {
+    std::string item;
+    Money amount;
+    std::string source;
+};
+
 struct LifeYear {
     int age = 0;
     Money invested;
@@ -230,7 +253,18 @@ struct LifeYear {
     Money pay_today;
     Money housing_today;
     Money costs_today;
+    Money partner_today;
     double prices = 1.0;
+    std::vector<BudgetLine> budget;
+};
+
+struct Stage {
+    int first_age = 0;
+    int last_age = 0;
+    Money own_pay;
+    Money partner_pay;
+    Money contributed;
+    std::vector<BudgetLine> budget;
 };
 
 struct LifeStep {
@@ -252,6 +286,7 @@ struct Life {
     std::vector<LifeStep> steps;
     std::vector<LifeStep> without;
     std::optional<LifeStep> crashed;
+    std::vector<Stage> stages;
     std::optional<Shortfall> shortfall;
     std::optional<int> mistake;
 };

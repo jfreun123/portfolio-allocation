@@ -25,6 +25,9 @@ constexpr std::int64_t default_raise = 300;
 constexpr std::int64_t default_tax_drag = 2'000;
 constexpr std::int64_t default_creep = 100;
 constexpr std::int64_t default_withdraw_tax = 1'000;
+constexpr double second_adult = 1.5;
+constexpr std::int64_t groceries_for_two = 880'000;
+constexpr double same_stage = 0.03;
 constexpr std::string_view expense_prefix = "expense:";
 constexpr std::string_view set_prefix = "set:";
 constexpr std::string_view add_prefix = "add:";
@@ -65,9 +68,15 @@ const std::vector<Template>& templates() {
          {{"asset_price", ""}, {"asset_growth", ""}, {"asset_down", ""}, {"asset_rate", ""}, {"set:expense:Rent / owning", ""}}},
         {"Get married",
          "Your partner's pay is about the average for a private job in New York City. Their 401(k) uses the same "
-         "percentages as yours, under Fine details. Their own spending is half of what you spend now, housing left out, "
-         "which is how the OECD counts a second adult.",
-         {{"from_age", "32"}, {"partner_comp", ""}, {"partner_until", ""}, {"partner_costs", ""}}},
+         "percentages as yours, under Fine details. The budget is for the two of you: half again what you "
+         "spend now on everything but housing, which is how the OECD counts a second adult. Groceries "
+         "are at least what the USDA's moderate plan costs two adults, about $730 a month. If you already spend for two, "
+         "type your own amounts.",
+         {{"from_age", "32"}, {"partner_comp", ""}, {"partner_until", ""}}},
+        {"Partner changes jobs",
+         "Starts from what they earned just before. Use it for a raise, a new job, or going back to work after a break. It lasts "
+         "until their next change, or the age they stop.",
+         {{"partner_pay", ""}, {"partner_until", ""}}},
         {"Have kids",
          "For two kids in Brooklyn: a three-bedroom rental, a moderate food budget and a family health plan. "
          "The kids are two years apart. Daycare is what a Brooklyn center charges, and public pre-K starts at 4. "
@@ -159,7 +168,7 @@ std::optional<Unit> unit_of(std::string_view kind, std::string_view item) {
             return Unit::Age;
         }
         if (item == "comp" || item == "one_off" || item == "asset_price" || item == "asset_help" || item == "health_until_65" || item == "leave" ||
-            item == "partner_comp" || item == "partner_costs" || item == "partner_benefit" || item.starts_with("kids_")) {
+            item == "partner_comp" || item == "partner_pay" || item == "partner_costs" || item == "partner_benefit" || item.starts_with("kids_")) {
             return Unit::Dollars;
         }
         if (item == "benefit_cut" || item == "market_drop" || item == "spending" || item == "asset_growth" || item == "asset_down" || item == "asset_rate") {
@@ -282,8 +291,8 @@ std::int64_t effect(const Decision& decision, std::string_view item, std::int64_
 
 std::int64_t usual_value(const Decision& decision, const Template* kind, const Amounts& base, const std::string& item, int years) {
     static const std::map<std::string_view, std::int64_t> known = {
-        {"asset_price", 120'000'000}, {"asset_help", 10'000'000}, {"asset_growth", 300},   {"asset_down", 2'000}, {"asset_rate", 720},
-        {"health_until_65", 1'400'000}, {"kids_daycare", 2'760'000}, {"partner_comp", 7'800'000}, {"partner_until", 65}, {"partner_benefit", 0}, {"benefit_cut", 3'300}, {"kids_tuition", 0}, {"kids_school", 800'000}, {"kids_college", 3'100'000}, {"market_drop", 3'000}, {"spending", 9'000}};
+        {"asset_price", 120'000'000}, {"asset_help", 10'000'000}, {"asset_down", 2'000}, {"asset_rate", 720},
+        {"health_until_65", 1'400'000}, {"kids_daycare", 2'760'000}, {"partner_comp", 7'800'000}, {"partner_pay", 7'800'000}, {"partner_until", 65}, {"partner_benefit", 0}, {"benefit_cut", 3'300}, {"kids_tuition", 0}, {"kids_school", 800'000}, {"kids_college", 3'100'000}, {"market_drop", 3'000}, {"spending", 9'000}};
     const bool is_set = item.starts_with(set_prefix);
     const std::int64_t now = is_set ? std::llround(amount_of(base, item.substr(set_prefix.size()))) : 0;
     if (kind != nullptr) {
@@ -303,15 +312,15 @@ std::int64_t usual_value(const Decision& decision, const Template* kind, const A
     if (const std::int64_t price = effect(decision, "asset_price"); price > 0 && item == "set:expense:Rent / owning") {
         return price / 50;
     }
-    if (item == "partner_costs") {
-        double spent = 0.0;
-        for (const auto& [name, value] : base) {
-            spent += name.starts_with(expense_prefix) && name != "expense:Rent / owning" ? value : 0.0;
-        }
-        return std::llround(spent / 2.0);
-    }
     if (item == "add:pay") {
         return 0;
+    }
+    if (item == "asset_growth") {
+        return std::llround(amount_of(base, "raise"));
+    }
+    if (decision.kind == "Get married" && item.starts_with("set:expense:")) {
+        const std::int64_t shared = std::llround(now * (item == "set:expense:Rent / owning" ? 1.0 : second_adult) * grown(amount_of(base, "creep") / 10'000.0, std::max(years, 0)));
+        return item == "set:expense:Groceries" ? std::max(shared, groceries_for_two) : shared;
     }
     if (decision.kind == "Retire / FI" && item.starts_with("set:expense:")) {
         return std::llround(now * grown(amount_of(base, "creep") / 10'000.0, std::max(years, 0)));
@@ -386,7 +395,7 @@ bool has_item(const Decision& decision, std::string_view item) {
 }
 
 bool waits_for_kids(const Decision& decision, std::string_view item) {
-    return decision.kind == "Retire / FI" && item.starts_with("set:expense:");
+    return (decision.kind == "Retire / FI" || decision.kind == "Get married") && item.starts_with("set:expense:");
 }
 
 bool owns_home(const Decision& decision) { return effect(decision, "asset_price") > 0; }
@@ -394,6 +403,10 @@ bool owns_home(const Decision& decision) { return effect(decision, "asset_price"
 bool sets_pay(const Decision& decision) {
     return std::any_of(decision.effects.begin(), decision.effects.end(),
                        [](const LifeValue& change) { return change.item == "set:pay"; });
+}
+
+bool is_job_kind(const std::string& kind) {
+    return find_template(kind) == nullptr || kind == "Change jobs" || kind == "Become a teacher" || kind == "Retire / FI";
 }
 
 bool has_partner(const Decision& decision) {
@@ -431,12 +444,20 @@ Money own_total(const Amounts& base, const std::vector<const Decision*>& path, i
     return own;
 }
 
-Money partner_total(const Decision& marriage, int age) {
-    return Money{age < effect(marriage, "partner_until", long_life) ? effect(marriage, "partner_comp") : 0};
+Money partner_total(const std::vector<const Decision*>& path, const Decision& marriage, int age, int current) {
+    const Decision* job = &marriage;
+    for (const Decision* decision : path) {
+        const int start = start_age(*decision, current);
+        if (has_item(*decision, "partner_pay") && start <= age && start >= start_age(*job, current)) {
+            job = decision;
+        }
+    }
+    const std::string_view pay = job == &marriage ? "partner_comp" : "partner_pay";
+    return Money{age < effect(*job, "partner_until", long_life) ? effect(*job, pay) : 0};
 }
 
 Partner partner_at(const Amounts& base, const std::vector<const Decision*>& path, const Decision& marriage, int age, int current) {
-    return partner_adds(own_total(base, path, age, current), partner_total(marriage, age), rules_of(base));
+    return partner_adds(own_total(base, path, age, current), partner_total(path, marriage, age, current), rules_of(base));
 }
 
 const Decision* marriage_at(const std::vector<const Decision*>& path, int age, int current) {
@@ -456,7 +477,7 @@ void work_out_benefits(Decision& decision, const Amounts& base, const std::vecto
     std::vector<Money> theirs;
     for (int age = current; age < claimed; ++age) {
         mine.push_back(own_total(base, path, age, current));
-        theirs.push_back(marriage == nullptr ? Money{} : partner_total(*marriage, age));
+        theirs.push_back(marriage == nullptr ? Money{} : partner_total(path, *marriage, age, current));
     }
     const auto own = static_cast<double>(yearly_benefit(mine).cents);
     const auto partner = static_cast<double>(yearly_benefit(theirs).cents);
@@ -474,17 +495,23 @@ bool is_social_security(const Decision& decision) {
     return decision.kind == "Social Security";
 }
 
-double kids_cost(const Decision& decision, int kid_age) {
-    if (kid_age < 0 || kid_age >= college_from + college_years) {
-        return 0.0;
-    }
-    if (kid_age >= school_from && kid_age < college_from) {
-        return static_cast<double>(effect(decision, "kids_school") + effect(decision, "kids_tuition"));
-    }
-    return static_cast<double>(effect(decision, kid_age < school_from ? "kids_daycare" : "kids_college"));
+double kids_cost(const Decision& decision, int kid_age, std::string_view item) {
+    const bool is_school = item == "kids_school" || item == "kids_tuition";
+    const int from = item == "kids_daycare" ? 0 : is_school ? school_from : college_from;
+    const int until = item == "kids_daycare" ? school_from : is_school ? college_from : college_from + college_years;
+    return kid_age >= from && kid_age < until ? static_cast<double>(effect(decision, item)) : 0.0;
 }
 
-LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& chosen, int current, Savings savings) {
+double kids_cost(const Decision& decision, int kid_age) {
+    double total = 0.0;
+    for (const char* item : {"kids_daycare", "kids_tuition", "kids_school", "kids_college"}) {
+        total += kids_cost(decision, kid_age, item);
+    }
+    return total;
+}
+
+LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& chosen, int current, Savings savings,
+                       bool keeps_budget) {
     const auto rate = [&](const char* item) { return amount_of(base, item) / 10'000.0; };
     const auto money = [](double cents) { return Money{std::llround(cents)}; };
     const auto start_of = [&](const Decision& decision) { return start_age(decision, current); };
@@ -504,6 +531,7 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
             value *= item.starts_with(expense_prefix) ? lifestyle : 1.0;
         }
         bool is_paid = false;
+        std::map<std::string, std::string> sources;
         double assets = 0.0;
         const bool is_owner = std::any_of(chosen.begin(), chosen.end(), [&](const Decision* decision) {
             return owns_home(*decision) && age >= start_of(*decision) && !is_over(*decision, age);
@@ -526,20 +554,27 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
                     if (change.item.starts_with(prefix)) {
                         double& target = now[change.item.substr(prefix.size())];
                         target = prefix == set_prefix ? static_cast<double>(change.value) : target + change.value;
+                        if (keeps_budget) {
+                            std::string& source = sources.try_emplace(change.item.substr(prefix.size()), "").first->second;
+                            source = prefix == set_prefix ? decision->name : (source.empty() ? "" : source + " + ") + decision->name;
+                        }
                     }
                 }
             }
         }
+        double partner_pay = 0.0;
         for (const Decision* decision : chosen) {
             if (has_partner(*decision) && age >= start_of(*decision) && !is_over(*decision, age)) {
                 const Partner partner = partner_at(base, chosen, *decision, age, current);
                 now["pay"] += static_cast<double>(partner.take_home.cents);
+                partner_pay += static_cast<double>(partner.take_home.cents - partner.tax_saved.cents);
                 now["retirement"] += static_cast<double>(partner.saved.cents);
             }
         }
         for (const Decision* decision : chosen) {
             if (age >= start_of(*decision) && !is_over(*decision, age) && marriage_at(chosen, age, current) != nullptr) {
                 now["pay"] += static_cast<double>(effect(*decision, "partner_benefit"));
+                partner_pay += static_cast<double>(effect(*decision, "partner_benefit"));
             }
         }
         for (const Decision* decision : chosen) {
@@ -553,7 +588,22 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
                 });
                 if (item.starts_with(expense_prefix) && !is_own) {
                     value *= std::max(kept / 10'000.0, 0.0);
+                    if (keeps_budget) {
+                        std::string& source = sources.try_emplace(item, "").first->second;
+                        source += (source.empty() ? "" : " + ") + decision->name;
+                    }
                 }
+            }
+        }
+        std::vector<BudgetLine> budget;
+        const auto note = [&](const std::string& item, double amount, const std::string& source) {
+            if (keeps_budget && std::abs(amount) >= 0.5) {
+                budget.push_back(BudgetLine{item, money(amount), source});
+            }
+        };
+        for (const auto& [item, value] : now) {
+            if (item.starts_with(expense_prefix)) {
+                note(item, value, sources[item]);
             }
         }
         double repaid = 0.0;
@@ -567,9 +617,14 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
             }
             if (age < medicare_age && !is_over(*decision, age)) {
                 care += static_cast<double>(effect(*decision, "health_until_65"));
+                note("health_until_65", static_cast<double>(effect(*decision, "health_until_65")), decision->name);
             }
             if (!is_over(*decision, age)) {
                 care += static_cast<double>(effect(*decision, "partner_costs")) + kids_cost(*decision, since) + kids_cost(*decision, since - kids_apart);
+                note("partner_costs", static_cast<double>(effect(*decision, "partner_costs")), decision->name);
+                for (const char* item : {"kids_daycare", "kids_tuition", "kids_school", "kids_college"}) {
+                    note(item, kids_cost(*decision, since, item) + kids_cost(*decision, since - kids_apart, item), decision->name);
+                }
             }
             const double price = static_cast<double>(effect(*decision, "asset_price"));
             const double rise = effect(*decision, "asset_growth") / 10'000.0;
@@ -581,6 +636,7 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
             const Mortgage mortgage{std::max(paid * (1.0 - down) - given, 0.0), std::max(effect(*decision, "asset_rate") / 120'000.0, 0.0)};
             assets += price * grown(rise, years) - mortgage.owed(since);
             repaid += since < mortgage_years ? mortgage.payment() * 12.0 : 0.0;
+            note("mortgage", since < mortgage_years ? mortgage.payment() * 12.0 / prices : 0.0, decision->name);
             if (since == 0) {
                 at_once += effect(*decision, "one_off") * prices - upfront;
                 fallen *= 1.0 - std::clamp(effect(*decision, "market_drop") / 10'000.0, 0.0, 1.0);
@@ -601,7 +657,7 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
                                       money(net_worth / prices), money(assets / prices), money(contributed * prices),
                                       money(contributed), money(amount_of(now, "pay")),
                                       money(amount_of(now, "expense:Rent / owning") + repaid / prices),
-                                      money(amount_of(now, "pay") + contributed - invested), prices});
+                                      money(amount_of(now, "pay") + contributed - invested), money(partner_pay), prices, std::move(budget)});
         if (money(net_worth) < Money{} && !step.runs_out) {
             step.runs_out = age;
         }
@@ -614,19 +670,41 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
     return step;
 }
 
-LifeStep walk(const Amounts& base, std::vector<const Decision*> path, int current, Savings savings) {
+LifeStep walk(const Amounts& base, std::vector<const Decision*> path, int current, Savings savings, bool keeps_budget = false) {
     const auto place = std::find_if(path.begin(), path.end(), [](const Decision* decision) { return is_social_security(*decision); });
     if (place == path.end()) {
-        return walk_as_given(base, path, current, savings);
+        return walk_as_given(base, path, current, savings, keeps_budget);
     }
     Decision benefits = **place;
     work_out_benefits(benefits, base, path, current);
     *place = &benefits;
-    return walk_as_given(base, path, current, savings);
+    return walk_as_given(base, path, current, savings, keeps_budget);
 }
 
-bool is_job_kind(const std::string& kind) {
-    return find_template(kind) == nullptr || kind == "Change jobs" || kind == "Become a teacher" || kind == "Retire / FI";
+bool is_same_stage(const LifeYear& before, const LifeYear& after) {
+    const auto is_near = [](Money a, Money b) {
+        const double most = static_cast<double>(std::max(std::abs(a.cents), std::abs(b.cents)));
+        return static_cast<double>(std::abs(a.cents - b.cents)) <= std::max(most * same_stage, 100.0);
+    };
+    return is_near(before.pay_today - before.partner_today, after.pay_today - after.partner_today) &&
+           is_near(before.partner_today, after.partner_today) && is_near(before.contributed_today, after.contributed_today) &&
+           std::equal(before.budget.begin(), before.budget.end(), after.budget.begin(), after.budget.end(),
+                      [&](const BudgetLine& a, const BudgetLine& b) {
+                          return a.item == b.item && a.source == b.source && is_near(a.amount, b.amount);
+                      });
+}
+
+std::vector<Stage> split_stages(const LifeStep& step) {
+    std::vector<Stage> stages;
+    for (std::size_t i = 0; i < step.years.size(); ++i) {
+        const LifeYear& year = step.years[i];
+        if (i > 0 && is_same_stage(step.years[i - 1], year)) {
+            stages.back().last_age = year.age;
+        } else {
+            stages.push_back(Stage{year.age, year.age, year.pay_today - year.partner_today, year.partner_today, year.contributed_today, year.budget});
+        }
+    }
+    return stages;
 }
 
 std::optional<int> earliest_age(const Amounts& base, std::vector<const Decision*> path, std::size_t index, int current,
@@ -805,29 +883,79 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
     const PayRules rules = rules_of(base);
     result.pay = work_out_pay(result.base, "comp", "pay", "retirement", rules, true, false);
     fill_base();
+    std::vector<Decision*> filling;
     for (Decision& decision : result.decisions) {
         if (!decision.is_from_age_typed) {
             decision.from_age = decision.from_age_fallback;
         }
+        filling.push_back(&decision);
+    }
+    const int now = base.contains("current_age") ? static_cast<int>(base["current_age"]) : age_from_birth.value_or(0);
+    const auto begins = [&](const Decision& decision) { return std::max(decision.from_age.value_or(now), now); };
+    std::stable_sort(filling.begin(), filling.end(), [&](const Decision* a, const Decision* b) {
+        return std::pair{begins(*a), !has_partner(*a)} < std::pair{begins(*b), !has_partner(*b)};
+    });
+    const auto finishes = [&](const Decision& decision) {
+        if (sets_pay(decision) && is_job_kind(decision.kind)) {
+            return oldest_age + 1;
+        }
+        for (const Decision* other : filling) {
+            if (other->is_on && other->name == decision.until_decision) {
+                return begins(*other);
+            }
+        }
+        return decision.for_years ? begins(decision) + *decision.for_years : decision.until_age.value_or(oldest_age + 1);
+    };
+    std::vector<const Decision*> filled;
+    const auto last_with = [&](const Decision& decision, const std::string& item) {
+        const Decision* last = nullptr;
+        const bool skips_kids = waits_for_kids(decision, item);
+        for (const Decision* other : filled) {
+            if (has_item(*other, item) && finishes(*other) > begins(decision) - 1 && !(skips_kids && other->kind == "Have kids")) {
+                last = other;
+            }
+        }
+        return last;
+    };
+    for (Decision* const filling_now : filling) {
+        Decision& decision = *filling_now;
         const Template* kind = find_template(decision.kind);
         decision.about = kind == nullptr ? "" : std::string{kind->about};
-        const int now = base.contains("current_age") ? static_cast<int>(base["current_age"]) : age_from_birth.value_or(0);
         const int years = decision.from_age.value_or(now) - now;
         const auto fill = [&](bool is_price) {
             for (const LifeValue& change : std::vector<LifeValue>{decision.effects}) {
                 const std::pair<std::string, std::string> key{decision.name, change.item};
                 if ((change.item == "asset_price") == is_price && (!defaults.contains(key) || unchanged.contains(key))) {
-                    put(decision.effects, change.item, usual_value(decision, kind, base, change.item, years), false);
+                    const Decision* last = last_with(decision, change.item);
+                    if (change.item == "partner_pay") {
+                        const Decision* wedding = last_with(decision, "partner_comp");
+                        const bool is_newer = last != nullptr && (wedding == nullptr || begins(*last) >= begins(*wedding));
+                        const std::int64_t earned = is_newer ? effect(*last, "partner_pay") : wedding != nullptr ? effect(*wedding, "partner_comp") : 7'800'000;
+                        put(decision.effects, change.item, earned, false);
+                        continue;
+                    }
+                    Amounts spent = base;
+                    if (change.item.starts_with(set_prefix)) {
+                        double& amount = spent[change.item.substr(set_prefix.size())];
+                        if (last != nullptr) {
+                            amount = static_cast<double>(effect(*last, change.item));
+                        } else if (change.item.starts_with("set:expense:") && !waits_for_kids(decision, change.item)) {
+                            amount *= grown(amount_of(base, "creep") / 10'000.0, std::max(years, 0));
+                        }
+                    }
+                    put(decision.effects, change.item, usual_value(decision, kind, spent, change.item, last != nullptr ? 0 : years), false);
                 }
             }
         };
         fill(true);
         fill(false);
+        const Decision* last_job = last_with(decision, "set:pay");
+        const Pay earned = last_job == nullptr ? result.pay : last_job->pay.value_or(Pay{});
         const std::int64_t taken_home = effect(decision, "set:pay");
         if (has_effect(decision, "comp") || taken_home > 0) {
             if (decision.kind == "Change jobs" && !is_typed_effect(decision, "set:pay") && !has_effect(decision, "comp")) {
-                put(decision.effects, "comp", result.pay.check.total.cents, false);
-                decision.pay = Pay{false, result.pay.check};
+                put(decision.effects, "comp", earned.check.total.cents, false);
+                decision.pay = Pay{false, earned.check};
             } else {
                 const std::string_view usual = template_value(kind, "comp");
                 if (!usual.empty() && !has_effect(decision, "comp") && !is_typed_effect(decision, "set:pay")) {
@@ -836,6 +964,17 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
                 decision.pay = work_out_pay(decision.effects, "comp", "set:pay", "set:retirement", rules, false,
                                             !template_value(kind, "set:retirement").empty());
             }
+        }
+        for (LifeValue& change : decision.effects) {
+            if (change.item == "comp") {
+                change.before = earned.check.total.cents;
+            } else if (change.item.starts_with(set_prefix) && !change.item.starts_with("set:expense:")) {
+                const Decision* last = last_with(decision, change.item);
+                change.before = last != nullptr ? effect(*last, change.item) : std::llround(amount_of(base, change.item.substr(set_prefix.size())));
+            }
+        }
+        if (decision.is_on) {
+            filled.push_back(&decision);
         }
     }
     result.current_age = age_from_birth;
@@ -878,6 +1017,11 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
     for (Decision& decision : result.decisions) {
         if (has_partner(decision)) {
             decision.partner = partner_at(base, ordered, decision, start_age(decision, *result.current_age), *result.current_age);
+        } else if (decision.is_on && has_item(decision, "partner_pay")) {
+            const int age = start_age(decision, *result.current_age);
+            if (const Decision* marriage = marriage_at(ordered, age, *result.current_age)) {
+                decision.partner = partner_at(base, ordered, *marriage, age, *result.current_age);
+            }
         }
     }
     for (Decision& decision : result.decisions) {
@@ -886,11 +1030,28 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
         }
     }
     std::vector<const Decision*> chosen;
-    result.steps.push_back(walk(base, chosen, *result.current_age, start));
+    result.steps.push_back(walk(base, chosen, *result.current_age, start, ordered.empty()));
     for (const Decision* decision : ordered) {
         chosen.push_back(decision);
-        result.steps.push_back(walk(base, chosen, *result.current_age, start));
+        result.steps.push_back(walk(base, chosen, *result.current_age, start, chosen.size() == ordered.size()));
         result.steps.back().decision = decision->name;
+    }
+    result.stages = split_stages(result.steps.back());
+    for (Decision& decision : result.decisions) {
+        const int earlier = start_age(decision, *result.current_age) - *result.current_age - 1;
+        const std::vector<LifeYear>& years = result.steps.back().years;
+        for (LifeValue& change : decision.effects) {
+            if (!change.item.starts_with("set:expense:")) {
+                continue;
+            }
+            const std::string cost = change.item.substr(set_prefix.size());
+            change.before = std::llround(amount_of(base, cost));
+            if (earlier >= 0 && !years.empty()) {
+                const std::vector<BudgetLine>& budget = years[std::min(static_cast<std::size_t>(earlier), years.size() - 1)].budget;
+                const auto line = std::find_if(budget.begin(), budget.end(), [&](const BudgetLine& known) { return known.item == cost; });
+                change.before = line == budget.end() ? 0 : line->amount.cents;
+            }
+        }
     }
     for (const Decision* decision : ordered) {
         std::vector<const Decision*> others = ordered;
@@ -1041,6 +1202,17 @@ std::expected<void, std::string> add_decision(const std::filesystem::path& data_
     table->rows.push_back({"decision", name, "on", "1"});
     for (const auto& [item, value] : found->effects) {
         table->rows.push_back({"default", name, std::string{item}, std::string{is_when(item) ? value : ""}});
+    }
+    if (template_name == "Get married") {
+        std::set<std::string> costs;
+        for (const std::vector<std::string>& cells : table->rows) {
+            if (cells[1].empty() && cells[2].starts_with(expense_prefix)) {
+                costs.insert(std::string{set_prefix} + cells[2]);
+            }
+        }
+        for (const std::string& item : costs) {
+            table->rows.push_back({"default", name, item, ""});
+        }
     }
     if (template_name == "Have kids") {
         table->rows.push_back({"decision", name, "for_years", std::to_string(kids_years)});

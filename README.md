@@ -102,17 +102,21 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - "Fill in from YNAB" replaces the expenses with the average of the last 12 full months. It needs a YNAB personal access
   token, which is kept in the Keychain, and only makes GET requests. Card payments are left out, and you confirm which
   categories are saving rather than spending. `--render-screens DIR --ynab-fixture DIR` tries it with saved replies.
-- It uses the same growth every year, and is in today's dollars unless switched. Retirement accounts are spent last and
+- It uses the same growth every year, typed with inflation included, and every result is in today's dollars. Retirement accounts are spent last and
   lose tax and, before 60, a penalty; spending creeps up while working; and the earliest age has to survive a market fall.
+- The screen leads with the earliest age to retire. A decision shows its own numbers, then a budget with every cost at that age: type one to change it, or leave it to carry on.
 - Growth and the size of that fall follow the share held in stocks unless typed in.
 - Pay is typed as a yearly total before tax. `src/app/tax.hpp` works out what is left in New York City by the 2026 rules,
   on this machine, and works a total back from take-home pay when only that is known.
-- The table under the chart splits each year into take-home pay, housing, other costs and what is saved. An amount to
+- Budget at each stage opens to every cost. Year by year, closed at first, splits each year into take-home pay, housing, other costs and what is saved. An amount to
   leave behind holds back the earliest age to retire until that much is left, a home included.
 - You have one job at a time: each lasts until the next one starts, or until you retire.
 - Retiring has its own budget. While kids' costs last, they come first.
 - Social Security is worked out from the pay on the path (`src/app/benefits.hpp`), less a cut you can change.
-- Getting married adds a partner's pay with taxes filed together. They stop working at their own age, not yours.
+- Getting married adds a partner's pay with taxes filed together. Their jobs start, change and stop on their own, not with yours.
+  Marrying starts a budget for two that later budgets build on, so their pay is extra, in its own column.
+- **Your budget at each stage** splits the path wherever pay or a cost moves. Open a stage to see every cost, what
+  changed, and which decision set it. The second working-out checks that each list adds up.
 - Kids' costs follow their ages: daycare, then school with after-school and camps, then college, for two kids two years apart.
 - **Show a crash** puts a market crash in the year you stop working, in both the chart and the table.
 - `src/app/recheck.hpp` works every plan out a second way, sharing only the tax code, and the screen says if the two

@@ -1258,6 +1258,9 @@ char* pf_life(const char* data_dir_text) {
             json.member_number("value", value.value);
             json.member_number("fallback", value.fallback);
             json.member_boolean("is_typed", value.is_typed);
+            if (value.before) {
+                json.member_number("before", *value.before);
+            }
             json.end_object();
         }
         json.end_array();
@@ -1294,6 +1297,28 @@ char* pf_life(const char* data_dir_text) {
         json.end_object();
     }
     optional_age("mistake", life->mistake);
+    json.key("stages");
+    json.begin_array();
+    for (const app::Stage& stage : life->stages) {
+        json.begin_object();
+        json.member_number("first_age", stage.first_age);
+        json.member_number("last_age", stage.last_age);
+        json.member_number("own_pay", stage.own_pay.cents);
+        json.member_number("partner_pay", stage.partner_pay.cents);
+        json.member_number("contributed", stage.contributed.cents);
+        json.key("budget");
+        json.begin_array();
+        for (const app::BudgetLine& line : stage.budget) {
+            json.begin_object();
+            json.member("item", line.item);
+            json.member_number("amount", line.amount.cents);
+            json.member("source", line.source);
+            json.end_object();
+        }
+        json.end_array();
+        json.end_object();
+    }
+    json.end_array();
     if (life->left_behind) {
         json.member_number("left_behind", life->left_behind->cents);
         json.member_number("left_in_home", life->left_in_home.cents);
@@ -1360,7 +1385,7 @@ char* pf_life(const char* data_dir_text) {
                      {std::int64_t{year.age}, year.invested.cents, year.net_worth.cents, year.assets.cents,
                       year.invested_today.cents, year.net_worth_today.cents, year.assets_today.cents, year.contributed.cents,
                       year.contributed_today.cents, year.pay_today.cents, year.housing_today.cents, year.costs_today.cents,
-                      static_cast<std::int64_t>(std::llround(year.prices * 1'000'000.0))}) {
+                      static_cast<std::int64_t>(std::llround(year.prices * 1'000'000.0)), year.partner_today.cents}) {
                     json.number(value);
                 }
                 json.end_array();

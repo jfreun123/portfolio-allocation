@@ -1,5 +1,16 @@
 import SwiftUI
 
+private struct HighlightsTyped: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var highlightsTyped: Bool {
+        get { self[HighlightsTyped.self] }
+        set { self[HighlightsTyped.self] = newValue }
+    }
+}
+
 struct EditCell: View {
     static let isRendering = CommandLine.arguments.contains("--render-screens")
 
@@ -12,6 +23,18 @@ struct EditCell: View {
     var fontSize: CGFloat = 13
     let save: (String) -> Void
     @State private var isFocused = false
+    @Environment(\.highlightsTyped) private var highlightsTyped
+
+    private var isMarked: Bool { highlightsTyped && !text.isEmpty && !prompt.isEmpty }
+
+    private var box: some View {
+        RoundedRectangle(cornerRadius: 5)
+            .fill(isMarked ? Color.accentColor.opacity(0.16) : .clear)
+            .overlay(
+                RoundedRectangle(cornerRadius: 5)
+                    .strokeBorder(isFocused ? Color.accentColor : isMarked ? Color.accentColor.opacity(0.5) : Color.secondary.opacity(0.25)))
+            .animation(.easeOut(duration: 0.15), value: isMarked)
+    }
 
     var body: some View {
         if EditCell.isRendering {
@@ -21,7 +44,7 @@ struct EditCell: View {
                 .padding(.vertical, 3)
                 .padding(.horizontal, 6)
                 .frame(width: width, alignment: alignment == .trailing ? .trailing : .leading)
-                .background(RoundedRectangle(cornerRadius: 5).stroke(Color.secondary.opacity(0.25)))
+                .background(box)
         } else {
             FixedField(
                 text: text, prompt: prompt, alignment: alignment == .trailing ? .right : .left,
@@ -30,9 +53,7 @@ struct EditCell: View {
             .frame(width: width - 8, height: fontSize + 4)
             .padding(.vertical, 3)
             .padding(.horizontal, 4)
-            .background(
-                RoundedRectangle(cornerRadius: 5)
-                    .stroke(isFocused ? Color.accentColor : Color.secondary.opacity(0.25)))
+            .background(box)
         }
     }
 }
