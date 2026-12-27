@@ -110,6 +110,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - The table under the chart splits each year into take-home pay, housing, other costs and what is saved. An amount to
   leave behind holds back the earliest age to retire until that much is left, a home included.
 - You have one job at a time: each lasts until the next one starts, or until you retire.
+- Retiring has its own budget. While kids' costs last, they come first.
+- Social Security is worked out from the pay on the path (`src/app/benefits.hpp`), less a cut you can change.
 - Getting married adds a partner's pay with taxes filed together. They stop working at their own age, not yours.
 - Kids' costs follow their ages: daycare, then school with after-school and camps, then college, for two kids two years apart.
 - **Show a crash** puts a market crash in the year you stop working, in both the chart and the table.

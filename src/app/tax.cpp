@@ -1,5 +1,7 @@
 #include "app/tax.hpp"
 
+#include "app/benefits.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <span>
@@ -55,7 +57,6 @@ constexpr Recapture recapture_joint[] = {{27'900, 0, 333, 107'650},
 constexpr Schedule single{federal_single, state_single, city_single, recapture_single, 16'100, 8'000, 200'000};
 constexpr Schedule joint{federal_joint, state_joint, city_joint, recapture_joint, 32'200, 16'050, 250'000};
 
-constexpr double social_security_limit = 184'500;
 constexpr double own_401k_limit = 24'500;
 constexpr double matched_pay_limit = 360'000;
 constexpr double family_leave_limit = 411.91;
@@ -116,8 +117,10 @@ Partner partner_adds(Money own, Money partner, const PayRules& rules) {
     const Money payroll = mine.payroll + theirs.payroll +
                           money(extra_medicare(own + partner) - extra_medicare(own) - extra_medicare(partner));
     const Money left = own + partner - both.federal - both.state - both.city - payroll - mine.own_401k - theirs.own_401k;
-    const Money alone = paycheck(own, rules).take_home;
-    return {left - alone, theirs.own_401k + theirs.match, mine.take_home - alone};
+    PayRules unmarried = rules;
+    unmarried.is_married = false;
+    const Money added = left - paycheck(own, rules).take_home;
+    return {added, theirs.own_401k + theirs.match, added - paycheck(partner, unmarried).take_home};
 }
 
 Money total_for(Money take_home, const PayRules& rules) {

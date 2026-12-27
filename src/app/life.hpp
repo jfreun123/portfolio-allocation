@@ -70,6 +70,12 @@
  *   partner_until     your age when they stop working, apart from when you do
  *   partner_costs     what they spend a year, housing left out. Empty: half of
  *                     what you spend, as the OECD counts a second adult
+ *   partner_benefit   a partner's Social Security, while married
+ *   benefit_cut       percent Social Security is cut by. It lowers what is
+ *                     worked out for add:pay and partner_benefit, which
+ *                     benefits.hpp bases on the pay each has on the path from
+ *                     now until from_age. A spouse gets at least half of the
+ *                     other's. An amount typed is used as it is
  *   leave             what has to be left at lasts_to, a home included, for
  *                     earliest and earliest_safe. The largest on the path
  *                     counts. It changes nothing else
@@ -91,6 +97,8 @@
  * the step before. Every set is applied first, the latest decision winning,
  * and then every add. While a home is owned, only a decision that buys one
  * sets expense:Rent / owning, so rent never comes on top of a mortgage.
+ * Retire / FI has a budget of its own, but while kids are on the path their
+ * decision keeps setting any cost that both set.
  * decisions keeps the order of the file.
  *
  * mistake is the first age where recheck.hpp, which works the path out a second

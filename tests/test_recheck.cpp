@@ -39,6 +39,8 @@ struct Plans {
         maybe(15, "add:expense:Food", -3'000, 9'000);
         maybe(15, "add:expense:Boat", 0, 20'000);
         maybe(15, "spending", 40, 130);
+        maybe(15, "benefit_cut", 0, 100);
+        maybe(15, "partner_benefit", 0, 40'000);
         maybe(10, "health_until_65", 0, 20'000);
         maybe(15, "one_off", -200'000, 300'000);
         maybe(10, "market_drop", 0, 60);
@@ -64,7 +66,7 @@ struct Plans {
     }
 
     void write() {
-        const std::vector<std::string> kinds = {"Something else", "Change jobs", "Become a teacher", "Retire / FI", "Have kids"};
+        const std::vector<std::string> kinds = {"Something else", "Change jobs", "Become a teacher", "Retire / FI", "Have kids", "Social Security"};
         std::ofstream file(path / "life.csv");
         file << "kind,name,item,value\n";
         const int now = pick(20, 70);
@@ -87,7 +89,7 @@ struct Plans {
         maybe(80, "expense:Food", 0, 20'000);
         for (int i = 0, count = pick(0, 7); i < count; ++i) {
             const std::string name = std::format("D{}", i);
-            file << "decision," << name << ",," << kinds[static_cast<std::size_t>(pick(0, 4))] << '\n';
+            file << "decision," << name << ",," << kinds[static_cast<std::size_t>(pick(0, 5))] << '\n';
             file << "decision," << name << ",on," << (chance(85) ? 1 : 0) << '\n';
             if (chance(90)) {
                 file << "decision," << name << ",from_age," << pick(18, 100) << '\n';

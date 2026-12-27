@@ -162,7 +162,13 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
             const bool owns = std::any_of(path.begin(), path.end(), [&](const Period& period) {
                 return period.covers(age) && number(period.decision->effects, "asset_price") > 0.0;
             });
+            const bool has_kids = std::any_of(path.begin(), path.end(), [&](const Period& period) {
+                return period.covers(age) && period.decision->kind == "Have kids" && given(period.decision->effects, "set:" + target);
+            });
             for (const Period& period : path) {
+                if (has_kids && is_expense(target) && period.decision->kind == "Retire / FI") {
+                    continue;
+                }
                 const bool is_renter = number(period.decision->effects, "asset_price") <= 0.0;
                 if (period.covers(age) && given(period.decision->effects, "set:" + target) && !(target == rent && owns && is_renter)) {
                     last = &period;
@@ -195,6 +201,13 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
                 }
             }
             (cost == rent ? housing : spent) += value;
+        }
+
+        const bool is_married = std::any_of(path.begin(), path.end(), [&](const Period& period) {
+            return period.covers(age) && given(period.decision->effects, "partner_comp");
+        });
+        for (const Period& period : path) {
+            pay += period.covers(age) && is_married ? number(period.decision->effects, "partner_benefit") : 0.0;
         }
 
         double once = 0.0;
