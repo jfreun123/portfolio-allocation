@@ -675,7 +675,9 @@ struct LifeScreen: View {
                 GridRow {
                     InfoLabel(
                         title: "Investments grow",
-                        detail: "How much your investments grow in a typical year, before tax. Inflation is part of it: at 8% a year with 3% inflation, your money really buys 5% more. By default it follows your mix. Big banks forecast about 7.5% a year for stocks, and this uses 4% for everything else.\n\nThis matters more than any other number here. One point less over 40 years can cut the result by a third.")
+                        detail: "How much your investments grow in a typical year, before tax, with inflation included. Yours is \(afterInflation).\n\n"
+                            + "Your mix suggests \(plain(life.mixGrowth)): \(life.stocksPercent)% in stocks at 7.5% a year, which is about what big banks forecast, and the other \(100 - life.stocksPercent)% at 4%. US stocks have done better than that in the past, closer to 10%, but no one can promise it again.\n\n"
+                            + "This matters more than any other number here. One point less over 40 years can cut the result by a third.")
                     EditCell(text: typed(life.entry("growth"), .percent), prompt: fallback(life.entry("growth"), .percent), width: 104) {
                         store.setLife("base", "", "growth", $0)
                     }
@@ -683,11 +685,11 @@ struct LifeScreen: View {
                 GridRow {
                     HStack(spacing: 6) {
                         Spacer(minLength: 0)
-                        Text(life.entry("growth")?.isTyped != true ? "\(afterInflation), from your mix" : "\(afterInflation). Your mix suggests \(plain(life.mixGrowth))")
+                        Text(life.entry("growth")?.isTyped != true ? "From your mix, \(life.stocksPercent)% stocks" : "Your mix suggests")
                         if life.entry("growth")?.isTyped == true {
-                            Button("Use") { store.setLife("base", "", "growth", "") }
+                            Button(plain(life.mixGrowth)) { store.setLife("base", "", "growth", "") }
                                 .buttonStyle(.link)
-                                .help("Follow your mix, \(life.stocksPercent)% stocks, as it changes")
+                                .help("Use this instead. It follows your mix, \(life.stocksPercent)% stocks, as it changes")
                         }
                     }
                     .font(.caption)
