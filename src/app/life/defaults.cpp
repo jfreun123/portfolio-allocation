@@ -211,8 +211,22 @@ private:
         return std::llround(item.starts_with(set_expense_prefix) ? amount * creep_between(since, start(decision)) : amount);
     }
 
+    std::int64_t with_partner_to_come(const Decision& kids, const std::string& item, std::int64_t before) const {
+        if (kids.kind != kinds::have_kids || !item.starts_with(set_expense_prefix) || item == set_rent) {
+            return before;
+        }
+        for (const Decision* other : order_) {
+            const bool is_wedding = other->is_on && other->kind == kinds::marry && start(*other) > start(kids);
+            if (is_wedding && has_item(*other, item)) {
+                const LifeValue* cost = find_value(other->effects, item);
+                return cost->is_typed ? cost->value : household_amount(*other, item, before);
+            }
+        }
+        return before;
+    }
+
     std::int64_t usual_amount(const Decision& decision, const std::string& item) const {
-        const std::int64_t before = amount_before(decision, item);
+        const std::int64_t before = with_partner_to_come(decision, item, amount_before(decision, item));
         if (const std::optional<std::int64_t> chosen = template_amount(decision, item, before)) {
             return *chosen;
         }
@@ -332,6 +346,12 @@ void fill_base(Life& life, const Holdings& today) {
         {"plan_b_spending", 2'000},
         {"plan_b_spending_more", 2'000},
         {"plan_b_leave", 0},
+        {"act_spend_less", 600'000},
+        {"act_spend_more", 600'000},
+        {"act_wait_years", 5},
+        {"act_buy", 1'000'000},
+        {"act_raise", 2'000'000},
+        {"act_401k", 1'000},
         {"plan_b_home_wait", 3},
         {"bad_divorce_share", 5'000},
         {"bad_parent_age", life.current_age.value_or(0) + 25},

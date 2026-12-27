@@ -183,16 +183,16 @@ struct Wrapped: Layout {
 
 struct BetsBanner: View {
     let life: Life
-    @Binding var opened: String
+    let open: (String) -> Void
 
     private var risk: String {
-        guard life.retiring?.earliest != nil, let worst = life.worstBet else { return "Nobody controls these. Try them out under “How your bets could turn out”." }
+        guard life.retiring?.earliest != nil, let worst = life.worstBet else { return "Nobody controls these. Click one to change it." }
         return "If just one goes wrong, " + (worst.alone.earliest.map { "you might not retire until \($0)." } ?? "you might never retire.")
-            + " Try them out under “How your bets could turn out”."
+            + " Click one to change it."
     }
 
     private func chip(_ bet: Bet) -> some View {
-        Button { opened = bet.decision } label: {
+        Button { open(bet.decision) } label: {
             Text(bet.text)
                 .fontWeight(.semibold)
                 .foregroundStyle(.primary)

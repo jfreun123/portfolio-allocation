@@ -272,3 +272,24 @@ final class Folder {
     try folder.set("base", "", "wrong_job_replaced", "1")
     #expect(try folder.life().workStory == "You earn $300K for good")
 }
+
+@Test func theVerdictCountsWhatTheGoalSurvives() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "comp", "300000")
+    try folder.add("Retire / FI", at: 60)
+    let life = try folder.life()
+    let verdict = life.verdict
+    #expect(verdict.tried == life.setbacks.filter { !$0.isGood }.count)
+    #expect(verdict.broken.allSatisfy { ($0.alone.earliest ?? 200) > 60 })
+    #expect(verdict.survived.allSatisfy { ($0.alone.earliest ?? 200) <= 60 })
+    #expect((verdict.level == .out) == ((life.planned.earliest ?? 200) > 60))
+}
+
+@Test func actionsAreToldInYearsAndMonths() {
+    let told = { (months: Int?) in Action(item: "", months: months, saved: 0, couldStop: true, canStop: months != nil).effect }
+    #expect(told(9) == "9 months sooner")
+    #expect(told(-13) == "1 year 1 month later")
+    #expect(told(24) == "2 years sooner")
+    #expect(told(0) == "under a month")
+    #expect(told(nil) == "never")
+}

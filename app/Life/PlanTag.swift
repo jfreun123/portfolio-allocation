@@ -65,7 +65,7 @@ struct PlanTag: View {
             .padding(.vertical, 3)
             .background(Capsule().fill(isTicked ? Palette.workBet.opacity(0.3) : Color.secondary.opacity(0.15)))
             .fixedSize()
-            .help(isTicked ? "Includes everything you ticked under “How your bets could turn out”" : "Nothing is ticked under “How your bets could turn out”, so this is your plan as it is")
+            .help(isTicked ? "Includes everything you ticked under “What could change it”" : "Your plan as it is, without anything you ticked under “What could change it”")
     }
 }
 
@@ -73,7 +73,7 @@ struct TickedLine: View {
     let ticked: [String]
 
     var body: some View {
-        Text(ticked.isEmpty ? "Tick a bet above and this follows it." : ticked.joined(separator: "  ·  "))
+        Text(ticked.isEmpty ? "Your plan, without anything you ticked under “What could change it”." : ticked.joined(separator: "  ·  "))
             .foregroundStyle(ticked.isEmpty ? .secondary : .primary)
             .fixedSize(horizontal: false, vertical: true)
     }

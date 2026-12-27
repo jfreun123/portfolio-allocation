@@ -61,14 +61,14 @@ struct DataSources: View {
                 feeds: "Holdings, Allocation, Changes, the broker-total accuracy check"),
             Source(
                 name: "YNAB",
-                covers: "Optional. Your own YNAB plan, read when you choose “Fill in from YNAB” in What if.",
+                covers: "Optional. Your own YNAB plan, read when you choose “Fill in from YNAB” under What I want.",
                 gives: [
                     "Spending in each category for the last 12 full months",
                     "Income marked Ready to Assign in the same months",
                 ],
                 lacks: ["Which categories are saving rather than spending. You confirm that before anything changes"],
                 kept: "Only the budget you accept, in life.csv",
-                feeds: "The budget in What if"),
+                feeds: "The budget under What I want"),
             Source(
                 name: "SnapTrade, transactions",
                 covers: "Activity in the same accounts. Each refresh asks for the last year and adds it to what is already stored.",

@@ -63,6 +63,9 @@ enum Main {
         }
         if let life = try? Engine.life(dataDirectory: value(after: "--data") ?? "") {
             all.append(("life", AnyView(LifeScreen(life: life, scrolls: false, opens: value(after: "--open") ?? "", showsBudget: true))))
+            all.append(("actions", AnyView(ActionsScreen(life: life, scrolls: false))))
+            all.append(("reasonable", AnyView(ReasonableScreen(life: life, scrolls: false))))
+            all.append(("could-change", AnyView(CouldChangeScreen(life: life, scrolls: false))))
         }
         if let history = try? Engine.history(
             dataDirectory: value(after: "--data") ?? "", includeEstimates: CommandLine.arguments.contains("--weekly"))

@@ -3,7 +3,6 @@ import SwiftUI
 struct LifeAnswer: View {
     let life: Life
     let plan: LifeStep?
-    @Binding var opened: String
 
     private var isShort: Bool { plan?.runsOut != nil }
     private var wanted: Int { life.path.compactMap { $0.value("leave") }.max() ?? 0 }
@@ -41,7 +40,6 @@ struct LifeAnswer: View {
             }
             .lineLimit(1)
             TodaysMoneyBanner(life: life).padding(.top, 8)
-            if !life.bets.isEmpty { BetsBanner(life: life, opened: $opened) }
             if let age = life.mistake {
                 WarningLine(text: "The app works this plan out twice, and the two disagree from \(age). Don't rely on these numbers.")
             }

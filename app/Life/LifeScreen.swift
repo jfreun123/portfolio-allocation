@@ -5,10 +5,8 @@ struct LifeScreen: View {
     let scrolls: Bool
     @EnvironmentObject private var store: Store
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("lifeDollars") private var dollars = Dollars.today
     @State private var opened: String
     @State private var showsBudget: Bool
-    @State private var showsYears = false
     @State private var showsYnab = false
     @State private var isWide = true
 
@@ -93,65 +91,16 @@ struct LifeScreen: View {
         }
     }
 
-    @ViewBuilder private var notices: some View {
-        if let gap = life.shortfall {
-            WarningLine(
-                text: "You'd spend more than you take home "
-                    + (gap.firstAge == gap.lastAge ? "at \(gap.firstAge)" : "between \(gap.firstAge) and \(gap.lastAge)")
-                    + ", by up to \(Format.dollars(gap.worst / 12)) a month in today's money. It comes out of your savings.")
-        }
-    }
-
-    private var shown: Life { life.asTicked.first ?? life }
-    private var isTicked: Bool { !life.asTicked.isEmpty }
-
-    private func budget(_ index: Int) -> AnyView {
-        let budget = Budget.at(shown.stages[index], after: index == 0 ? nil : shown.stages[index - 1], in: shown, dollars: dollars)
-        return AnyView(
-            BudgetTable(
-                budget: isTicked ? budget.readOnly : budget, creep: shown.value("creep") ?? 0,
-                inflation: dollars == .actual ? shown.inflation : nil, canShorten: true, save: store.saveCost,
-                open: { name in if life.decisions.contains(where: { $0.name == name }) { opened = name } }))
-    }
-
-    private var stages: some View {
-        StageTable(
-            stages: shown.stages(in: dollars), events: shown.events, inflation: shown.inflation, ticked: isTicked ? life.tickedLabels : [],
-            dollars: $dollars, detail: budget)
-    }
-
-    @ViewBuilder private var years: some View {
-        let events = shown.events
-        DisclosureTitle(isShown: $showsYears) {
-            Text("Year by year").font(.title2).fontWeight(.semibold)
-            PlanTag(isTicked: isTicked)
-            Text(dollars == .today ? "in today's money, so pay that keeps up with inflation looks flat" : dollars.phrase).foregroundStyle(.secondary)
-        }
-        .help("Every year, with what you have saved by then, and a chart of it")
-        if showsYears, let plan = shown.steps.last {
-            Sealed { SavingsTable(years: plan.years, starts: events, dollars: dollars).equatable() }
-            ChartLegend(life: shown, plan: plan, color: color, dollars: dollars, isTicked: isTicked)
-            Sealed { LifeChart(life: shown, plan: plan, events: events, color: color, dollars: dollars, opened: $opened) }
-        }
-    }
-
-    @ViewBuilder private var results: some View {
-        notices
-        if !life.setbacks.isEmpty { Sealed { BetsTable(life: life, store: store) } }
-        if !shown.stages.isEmpty { stages }
-        years
-    }
-
     var body: some View {
         MaybeScroll(enabled: scrolls) {
             VStack(alignment: .leading, spacing: 20) {
                 if life.steps.isEmpty {
                     Text("Add your date of birth under “\(Life.expectedTitle)” to see where you end up.").font(.title3)
                 } else {
-                    LifeAnswer(life: life, plan: plan, opened: $opened)
+                    LifeAnswer(life: life, plan: plan)
                 }
                 Sealed { decisions }
-                if !life.steps.isEmpty { results }
+                if !life.steps.isEmpty { LifeResults(life: life, shown: life, ticked: [], open: { opened = $0 }) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(24)

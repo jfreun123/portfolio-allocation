@@ -90,7 +90,7 @@ struct NowSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            section("What you're betting on", "Nobody controls these. “How your bets could turn out” tries worse and better ones.")
+            section("What you're betting on", "Nobody controls these. “What could change it” tries worse and better ones.")
             grid { bets }
             Divider().padding(.vertical, 8)
             section("Where you start", "These are yours to set.")

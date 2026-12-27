@@ -1107,6 +1107,84 @@ TEST_CASE("kids raise every cost they touch, without counting any twice") {
     CHECK(added("Clothes") == 4'000);
 }
 
+TEST_CASE("a family costs the same whether the kids or the wedding come first") {
+    const Folder folder = working_life();
+    CHECK(folder.base("expense:Clothes", "1000"));
+    CHECK(folder.base("expense:Dining out", "6000"));
+    REQUIRE(app::add_decision(folder.path, "Get married", "Marry"));
+    CHECK(folder.decision("Marry", "from_age", "33"));
+    CHECK(app::set_life(folder.path, "default", "Marry", "set:expense:Dining out", ""));
+    CHECK(app::set_life(folder.path, "decision", "Marry", "set:expense:Clothes", "2500"));
+    REQUIRE(app::add_decision(folder.path, "Have kids", "Kids"));
+    CHECK(folder.decision("Kids", "from_age", "34"));
+    for (const std::string item : {"kids_daycare", "kids_school", "kids_tuition", "kids_college"}) {
+        CHECK(folder.decision("Kids", item, "0"));
+    }
+    const auto cost_at_38 = [&] { return folder.read().steps.back().years[8].costs_today; };
+    const Money wedding_first = cost_at_38();
+    CHECK(folder.decision("Kids", "from_age", "31"));
+    CHECK(folder.decision("Kids", "for_years", "30"));
+    CHECK(std::abs((cost_at_38() - wedding_first).cents) <= 100);
+}
+
+TEST_CASE("each action is the same as changing the plan by hand, and more of it moves retiring more") {
+    const Folder folder = working_life();
+    CHECK(folder.base("growth", "5"));
+    CHECK(folder.base("tax_drag", "20"));
+    CHECK(folder.base("start", "100000"));
+    CHECK(app::delete_decision(folder.path, "Teach"));
+    CHECK(app::delete_decision(folder.path, "Big job"));
+    const app::Life life = folder.read();
+    const auto action = [](const app::Life& from, const std::string& item) {
+        for (const app::Action& known : from.actions) {
+            if (known.item == item) {
+                return known;
+            }
+        }
+        FAIL("no such action: " << item);
+        return app::Action{};
+    };
+    const auto worth_at_65 = [](const app::Life& from) { return from.steps.back().years[35].net_worth_today; };
+    const int planned = named(life, "Retire").earliest.value();
+    const auto check = [&](const std::string& item) {
+        INFO(item);
+        const app::Life changed = folder.read();
+        const app::Action known = action(life, item);
+        CHECK(known.saved == worth_at_65(changed) - worth_at_65(life));
+        const int years = planned - named(changed, "Retire").earliest.value();
+        CHECK(std::abs(known.months.value() - years * 12) <= 12);
+    };
+    const auto event = [&](const std::string& item, const std::string& from, const std::string& change, const std::string& value) {
+        REQUIRE(app::add_decision(folder.path, "Something else", "Action"));
+        CHECK(folder.decision("Action", "from_age", from));
+        CHECK(folder.decision("Action", change, value));
+        check(item);
+        CHECK(app::delete_decision(folder.path, "Action"));
+    };
+    event("act_spend_less", "30", "add:pay", "6000");
+    event("act_wait_years", "35", "add:pay", "6000");
+    event("act_spend_more", "30", "add:pay", "-6000");
+    event("act_buy", "30", "one_off", "-10000");
+    CHECK(folder.base("comp", "170000"));
+    check("act_raise");
+    CHECK(folder.base("comp", "150000"));
+    CHECK(folder.base("own_401k", "10"));
+    check("act_401k");
+    CHECK(folder.base("own_401k", ""));
+
+    int last = 0;
+    for (const std::string yearly : {"3000", "6000", "12000", "24000", "48000"}) {
+        CHECK(folder.base("act_spend_less", yearly));
+        const int months = action(folder.read(), "act_spend_less").months.value();
+        CHECK(months > last);
+        last = months;
+    }
+    CHECK(folder.base("act_spend_less", "6000"));
+    CHECK(action(life, "act_spend_less").months.value() > action(life, "act_wait_years").months.value());
+    CHECK(folder.base("act_wait_years", "0"));
+    CHECK(action(folder.read(), "act_wait_years").months == action(life, "act_spend_less").months);
+}
+
 TEST_CASE("the rest of the bets and plan B are the same as changing the plan by hand") {
     const Folder folder = working_life();
     CHECK(folder.base("growth", "5"));

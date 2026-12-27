@@ -37,6 +37,12 @@ final class Store: ObservableObject {
     @Published var compareFrom = ""
     @Published var screen: Screen? = .holdings
     @Published var showsConnections = false
+    var openedDecision = ""
+
+    func show(decision: String) {
+        openedDecision = decision
+        screen = .want
+    }
     @Published var isSyncing = false
 
     private static let directoryKey = "dataDirectory"
@@ -171,7 +177,7 @@ final class Store: ObservableObject {
             if !onlyLife { yearReview = try Engine.years(dataDirectory: dataDirectory, account: yearAccount) }
             life = try Engine.life(dataDirectory: dataDirectory)
         } catch {
-            notice = "Could not read the yearly review or What if: \(error.localizedDescription)"
+            notice = "Could not read the yearly review or your plan: \(error.localizedDescription)"
         }
     }
 

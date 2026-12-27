@@ -139,6 +139,16 @@ void write_fix(Json& json, const app::Fix& fix) {
     json.end_object();
 }
 
+void write_action(Json& json, const app::Action& action) {
+    json.begin_object();
+    json.member("item", action.item);
+    write_age(json, "months", action.months);
+    json.member_number("saved", action.saved.cents);
+    json.member_boolean("could_stop", action.could_stop);
+    json.member_boolean("can_stop", action.can_stop);
+    json.end_object();
+}
+
 void write_milestone(Json& json, const app::Milestone& milestone) {
     json.begin_object();
     json.member_number("age", milestone.age);
@@ -239,6 +249,7 @@ void write_life(Json& json, const app::Life& life, const app::Today& today) {
     write_list(json, "stages", life.stages, write_stage);
     write_list(json, "setbacks", life.risks.setbacks, write_setback);
     write_list(json, "fixes", life.risks.fixes, write_fix);
+    write_list(json, "actions", life.actions, write_action);
     json.key("together");
     write_outcome(json, life.risks.together);
     json.key("with_plan_b");

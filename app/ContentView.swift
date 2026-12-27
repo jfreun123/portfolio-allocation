@@ -7,7 +7,10 @@ enum Screen: String, CaseIterable, Identifiable {
     case changes
     case overTime
     case years
-    case life
+    case want
+    case actions
+    case reasonable
+    case couldChange
     case accuracy
     case setup
     case sources
@@ -21,7 +24,10 @@ enum Screen: String, CaseIterable, Identifiable {
         case .changes: return "What changed since an earlier snapshot, and review it"
         case .overTime: return "Value, money put in, returns and gains over time"
         case .years: return "Income, expenses, contributions and net worth, one row a year"
-        case .life: return "Try out how your net worth could grow under different choices"
+        case .want: return "The life you're planning: jobs, family, a home and when you retire"
+        case .actions: return "What spending, saving or earning a little more today does to that plan"
+        case .reasonable: return "Whether your goal holds up, and what would break it"
+        case .couldChange: return "Which bets move your plan most, one at a time or together"
         case .accuracy: return "The checks run on your numbers, and comparing them with a broker file"
         case .setup: return "Change labels and tax treatment, and manage backups"
         case .sources: return "Where each number comes from and what it cannot tell you"
@@ -35,7 +41,10 @@ enum Screen: String, CaseIterable, Identifiable {
         case .changes: return "Changes"
         case .overTime: return "Over time"
         case .years: return "Yearly review"
-        case .life: return "What if"
+        case .want: return "What I want"
+        case .actions: return "What I can do today"
+        case .reasonable: return "Is it reasonable?"
+        case .couldChange: return "What could change it"
         case .accuracy: return "Accuracy"
         case .setup: return "Labels & accounts"
         case .sources: return "Data sources"
@@ -49,12 +58,27 @@ enum Screen: String, CaseIterable, Identifiable {
         case .changes: return "arrow.left.arrow.right"
         case .overTime: return "chart.xyaxis.line"
         case .years: return "calendar"
-        case .life: return "questionmark.diamond"
+        case .want: return "star"
+        case .actions: return "hand.tap"
+        case .reasonable: return "scalemass"
+        case .couldChange: return "dice"
         case .accuracy: return "checkmark.shield"
         case .setup: return "slider.horizontal.3"
         case .sources: return "point.3.connected.trianglepath.dotted"
         }
     }
+}
+
+struct ScreenGroup: Identifiable {
+    let title: String
+    let screens: [Screen]
+    var id: String { title }
+
+    static let all = [
+        ScreenGroup(title: "How am I investing?", screens: [.holdings, .allocation, .overTime, .changes, .years]),
+        ScreenGroup(title: "Where am I going?", screens: [.want, .actions, .reasonable, .couldChange]),
+        ScreenGroup(title: "Behind the numbers", screens: [.accuracy, .setup, .sources]),
+    ]
 }
 
 struct ContentView: View {
@@ -70,8 +94,14 @@ struct ContentView: View {
 
     var body: some View {
         NavigationSplitView {
-            List(Screen.allCases, selection: $store.screen) { item in
-                Label(item.title, systemImage: item.icon).tag(item).help(item.help)
+            List(selection: $store.screen) {
+                ForEach(ScreenGroup.all) { group in
+                    Section(group.title) {
+                        ForEach(group.screens) { item in
+                            Label(item.title, systemImage: item.icon).tag(item).help(item.help)
+                        }
+                    }
+                }
             }
             .navigationSplitViewColumnWidth(200)
         } detail: {
@@ -100,8 +130,14 @@ struct ContentView: View {
                         }
                     case .years:
                         if let review = store.yearReview { YearsScreen(review: review) } else { Spacer() }
-                    case .life:
-                        if let life = store.life { LifeScreen(life: life) } else { Spacer() }
+                    case .want:
+                        if let life = store.life { LifeScreen(life: life, opens: store.openedDecision) } else { Spacer() }
+                    case .actions:
+                        if let life = store.life { ActionsScreen(life: life) } else { Spacer() }
+                    case .reasonable:
+                        if let life = store.life { ReasonableScreen(life: life) } else { Spacer() }
+                    case .couldChange:
+                        if let life = store.life { CouldChangeScreen(life: life) } else { Spacer() }
                     case .accuracy: AccuracyScreen(overview: overview)
                     case .setup: SetupScreen(overview: overview)
                     case .sources: DataSourcesScreen(overview: overview)

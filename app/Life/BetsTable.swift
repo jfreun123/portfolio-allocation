@@ -12,7 +12,7 @@ struct BetMark: View {
             .padding(.vertical, 2)
             .background(Capsule().fill(kind.color.opacity(0.35)))
             .fixedSize()
-            .help("A bet: mostly out of your control. “How your bets could turn out” shows what happens if it goes worse or better")
+            .help("A bet: mostly out of your control. “What could change it” shows what happens if it goes worse or better")
     }
 }
 
@@ -47,6 +47,16 @@ extension Life {
         guard let planned = before.earliest else { return "at \(age)" }
         let years = abs(age - planned)
         return years == 0 ? "no difference" : "\(years) \(years == 1 ? "year" : "years") \(age > planned ? "later" : "sooner")"
+    }
+
+    func ranked(isGood: Bool) -> [String] {
+        let weight = { (outcome: BetOutcome) -> Int in
+            let ages = self.retiring != nil ? (outcome.earliest, self.planned.earliest) : (outcome.runsOut, self.planned.runsOut)
+            return abs((ages.0 ?? 200) - (ages.1 ?? 200))
+        }
+        return setbacks.filter { $0.isGood == isGood }.enumerated()
+            .sorted { (weight($0.element.alone), -$0.offset) > (weight($1.element.alone), -$1.offset) }
+            .map(\.element.bet)
     }
 
     func isWorse(_ after: BetOutcome, than before: BetOutcome) -> Bool {
@@ -92,6 +102,19 @@ struct TickRow<Label: View>: View {
 struct BetsTable: View {
     let life: Life
     let store: Store
+    @AppStorage("showsAllBets") private var showsAll = false
+    @State private var wrongRanked: [String]
+    @State private var rightRanked: [String]
+
+    private static let mostWrong = 11
+    private static let mostRight = 4
+
+    init(life: Life, store: Store) {
+        self.life = life
+        self.store = store
+        _wrongRanked = State(initialValue: life.ranked(isGood: false))
+        _rightRanked = State(initialValue: life.ranked(isGood: true))
+    }
 
     private func field(_ item: String, _ unit: LifeUnit, width: CGFloat = 66) -> some View {
         AmountField(entry: life.entry(item), unit: unit, width: width) { store.setLife("base", "", item, $0) }
@@ -314,7 +337,7 @@ struct BetsTable: View {
         ) {
             store.setLife("base", "", life.ticking(setback))
         } label: {
-            if setback.isGood { Image(systemName: BetKind(setback).icon).foregroundStyle(BetKind(setback).color).frame(width: 20) }
+            Image(systemName: BetKind(setback).icon).foregroundStyle(BetKind(setback).color).frame(width: 20)
             title(setback)
         }
         .help(detail(setback))
@@ -331,28 +354,18 @@ struct BetsTable: View {
     private var hasPlanB: Bool { planB.contains(where: life.isOn) }
     private var effect: String { life.retiring == nil ? "On its own" : "On its own, you'd retire" }
 
-    private var wrong: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            heading("What could go wrong", effect)
-            ForEach(BetKind.allCases, id: \.self) { kind in
-                let bets = life.setbacks.filter { !$0.isGood && BetKind($0) == kind }
-                if !bets.isEmpty {
-                    Label(kind.rawValue, systemImage: kind.icon)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(kind.color)
-                        .padding(.horizontal, 8)
-                        .padding(.top, kind == .work ? 2 : 10)
-                        .padding(.bottom, 2)
-                    ForEach(bets) { bet($0) }
-                }
-            }
+    private func shown(_ ranking: [String], isGood: Bool, most: Int) -> [Setback] {
+        let known = life.setbacks.filter { $0.isGood == isGood }
+        let order = ranking.filter { bet in known.contains { $0.bet == bet } } + known.map(\.bet).filter { !ranking.contains($0) }
+        return order.enumerated().compactMap { place, bet in
+            known.first { $0.bet == bet && (showsAll || place < most || $0.isTicked) }
         }
     }
 
-    private var right: some View {
+    private func bets(_ title: String, _ shown: [Setback]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            heading("What could go right", effect)
-            ForEach(life.setbacks.filter(\.isGood)) { bet($0) }
+            heading(title, effect)
+            ForEach(shown) { bet($0) }
         }
     }
 
@@ -405,25 +418,34 @@ struct BetsTable: View {
                 .help("Only counts if you haven't bought it by then. Starts from the rent you'd be paying just before you buy")
             }
         }
-        .padding(.horizontal, -8)
     }
 
-    @ViewBuilder private func result(_ title: String, _ outcome: BetOutcome, against before: BetOutcome, _ comparison: String) -> some View {
-        let change = life.change(from: before, to: outcome)
-        let isWorse = life.isWorse(outcome, than: before)
-        let isBad = life.retiring != nil ? outcome.earliest == nil : outcome.runsOut != nil
-        VStack(alignment: .leading, spacing: 4) {
+    private func short(_ outcome: BetOutcome) -> String {
+        guard let retiring = life.retiring else { return outcome.runsOut.map { "\($0)" } ?? "\(life.lastAge)+" }
+        if let age = outcome.earliest { return "\(age)" }
+        return outcome.runsOut.map { $0 < life.start(retiring) ? "Broke at \($0)" : "Never" } ?? "Never"
+    }
+
+    private func step(_ title: String, _ outcome: BetOutcome?, against before: BetOutcome?, hint: String) -> some View {
+        let change = outcome.flatMap { now in before.map { life.change(from: $0, to: now) } } ?? ""
+        let isMove = change.hasSuffix("later") || change.hasSuffix("sooner")
+        let isBad = outcome.map { life.retiring != nil ? $0.earliest == nil : $0.runsOut != nil } ?? false
+        return VStack(alignment: .leading, spacing: 4) {
             Text(title).foregroundStyle(.secondary)
-            Text(life.answer(outcome)).font(.largeTitle).fontWeight(.semibold).foregroundStyle(isBad ? Palette.critical : .primary)
-            if change.hasSuffix("later") || change.hasSuffix("sooner") {
-                Text(change + " " + comparison).fontWeight(.medium).foregroundStyle(isWorse ? Palette.critical : Palette.good)
-            } else if change == "no difference" {
-                Text("No difference").foregroundStyle(.secondary)
-            } else if change == "still never", let was = before.runsOut {
-                Text("But your money lasts to \(outcome.runsOut ?? life.lastAge), not \(was)").fontWeight(.medium)
-            }
-            if let countsOn = countsOnWindfall(outcome) { Text(countsOn).foregroundStyle(Palette.warning) }
+            Text(outcome.map(short) ?? "–")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(outcome == nil ? Color.secondary.opacity(0.5) : isBad ? Palette.critical : .primary)
+                .minimumScaleFactor(0.6)
+                .frame(height: 42, alignment: .leading)
+            Text(isMove ? change : change == "no difference" ? "No difference" : outcome == nil || before == nil ? hint : "")
+                .foregroundStyle(!isMove ? .secondary : change.hasSuffix("later") ? Palette.critical : Palette.good)
         }
+        .lineLimit(1)
+        .frame(width: 168, alignment: .leading)
+    }
+
+    private var arrow: some View {
+        Image(systemName: "arrow.right").font(.title2).foregroundStyle(.tertiary).frame(height: 42).padding(.top, 21)
     }
 
     private func countsOnWindfall(_ outcome: BetOutcome) -> String? {
@@ -450,45 +472,47 @@ struct BetsTable: View {
         return "Renting at \(LifeText.perMonth(rent)) a month costs more than owning at \(LifeText.perMonth(owning)), once you've paid \(LifeText.short(Int(sums.upFront))) up front. Try a lower rent."
     }
 
+    private var last: BetOutcome { hasPlanB ? life.withPlanB : life.together }
+
     private var answer: some View {
         let count = life.ticked.count
-        return VStack(alignment: .leading, spacing: 10) {
-            if count == 0 {
-                Text("If everything goes to plan").foregroundStyle(.secondary)
-                Text(life.answer(life.planned)).font(.largeTitle).fontWeight(.semibold)
-            } else {
-                result(count == 1 ? "If this happens" : count == 2 ? "If both happen" : "If all \(count) happen", life.together, against: life.planned, "than your plan")
-                if let age = life.together.runsOut { Text("If you changed nothing, your money would run out at \(age).").foregroundStyle(.secondary) }
+        return HStack(alignment: .top, spacing: 28) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(alignment: .top, spacing: 14) {
+                    step("Your plan", life.planned, against: nil, hint: life.retiring == nil ? "how long money lasts" : "earliest you can retire")
+                    arrow
+                    step(
+                        count < 2 ? "If that happens" : "If all \(count) happen", count == 0 ? nil : life.together, against: life.planned,
+                        hint: "tick a bet")
+                    arrow
+                    step("And you act", hasPlanB ? life.withPlanB : nil, against: life.together, hint: "tick what you'd do")
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    if let roomToSpend {
+                        Text(roomToSpend)
+                            .fontWeight(.medium)
+                            .help("Everything but housing, daycare, school and college, with your money still lasting to \(life.lastsTo)")
+                    }
+                    if let countsOn = countsOnWindfall(last) { Text(countsOn).foregroundStyle(.secondary) }
+                    if let rentCostsMore { Text(rentCostsMore).foregroundStyle(.secondary) }
+                }
+                .fixedSize(horizontal: false, vertical: true)
             }
+            .frame(width: 592, alignment: .leading)
             Divider()
-            BetStory(life: life)
-            Divider()
-            if let roomToSpend {
-                Text(roomToSpend)
-                    .font(.title3)
-                    .fontWeight(.medium)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .help("Everything but housing, daycare, school and college, with your money still lasting to \(life.lastsTo)")
-            }
-            Divider()
-            fixes
-            if hasPlanB {
-                Divider()
-                result(count == 0 ? "If you did this anyway" : "And you do something about it", life.withPlanB, against: life.together, "than doing nothing")
-                if let rentCostsMore { Text(rentCostsMore).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            }
-            Spacer(minLength: 0)
+            BetStory(life: life).frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(16)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 168, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.35)))
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text("How your bets could turn out").font(.title2).fontWeight(.semibold)
+                Text("What could change your plan").font(.title2).fontWeight(.semibold)
                 Text("Tick as many as you like. The tables below follow, and your plan stays as it is.").foregroundStyle(.secondary)
                 Spacer()
                 Button("Untick all") {
@@ -496,14 +520,22 @@ struct BetsTable: View {
                 }
                 .disabled(life.ticked.isEmpty && !hasPlanB)
             }
-            HStack(alignment: .top, spacing: 24) {
-                wrong.frame(width: 590)
-                VStack(alignment: .leading, spacing: 18) {
-                    answer
-                    right.padding(.horizontal, 8)
+            answer
+            HStack(alignment: .top, spacing: 32) {
+                VStack(alignment: .leading, spacing: 8) {
+                    bets("What could go wrong", shown(wrongRanked, isGood: false, most: BetsTable.mostWrong))
+                    Button(showsAll ? "Show only what matters most" : "Show all \(life.setbacks.count) bets") { showsAll.toggle() }
+                        .buttonStyle(.link)
+                        .padding(.horizontal, 8)
+                        .help("The ones that move your retirement most come first")
                 }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+                VStack(alignment: .leading, spacing: 20) {
+                    bets("What could go right", shown(rightRanked, isGood: true, most: BetsTable.mostRight))
+                    fixes
+                }
+                .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            .fixedSize(horizontal: false, vertical: true)
         }
         .monospacedDigit()
         .environment(\.highlightsTyped, true)

@@ -5,6 +5,13 @@
  * plan out again, so an answer is what the plan would show with that age
  * typed: costs and benefits that depend on when work stops move with it. crash
  * is the percent lost that year, in hundredths, or 0 for none.
+ *
+ * months_to_stop is the same age in months. It takes what is missing at the end
+ * when stopping a year sooner, and what is spare at that age, and assumes the
+ * way between them is even. When something other than money rules out the year
+ * before, it is the age itself. It is for comparing small changes with each other.
+ *
+ * last_stop is the decision that ends work for good.
  */
 #pragma once
 
@@ -17,5 +24,7 @@ namespace portfolio::app {
 std::int64_t wanted_at_end(const Path& path);
 bool lasts(const Path& path, Savings start);
 std::optional<int> earliest_age(Life life, std::size_t index, Savings start, std::int64_t crash);
+std::optional<double> months_to_stop(Life life, std::size_t index, Savings start);
+std::optional<std::size_t> last_stop(const Life& life);
 
 }

@@ -82,6 +82,10 @@
  *                     costs plan_b_home_price
  *   plan_b_rent       yearly rent for good when the home is skipped. Empty
  *                     keeps the rents already in the plan
+ *   act_spend_less, act_spend_more, act_wait_years, act_buy, act_raise, act_401k
+ *                     sizes of the actions tried in actions.hpp: a year less or
+ *                     more spent, years to wait before spending less, one
+ *                     purchase, a raise before tax, and what own_401k becomes
  *   withdraw_tax      percent lost to tax on money taken from retirement
  *                     accounts; early_penalty more is lost before penalty_age
  *   crash             percent lost in the year used to test earliest; empty
@@ -242,6 +246,7 @@
  *   stages            years with the same budget, grouped
  *   retire            the first age work could stop
  *   bets              the plan again with one thing gone wrong
+ *   actions           the plan again with one thing done now
  * edit.cpp holds the functions that change the file.
  */
 #pragma once
@@ -390,6 +395,14 @@ struct Fix {
     Outcome alone;
 };
 
+struct Action {
+    std::string item;
+    std::optional<int> months;
+    Money saved;
+    bool could_stop = false;
+    bool can_stop = false;
+};
+
 struct PayFrom {
     int age = 0;
     Money total;
@@ -432,6 +445,7 @@ struct Life {
     std::optional<LifeStep> crashed;
     std::vector<Stage> stages;
     Risks risks;
+    std::vector<Action> actions;
     std::optional<Shortfall> shortfall;
     std::optional<int> mistake;
 };

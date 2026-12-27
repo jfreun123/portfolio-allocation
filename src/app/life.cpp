@@ -1,6 +1,7 @@
 #include "app/life.hpp"
 
 #include "app/checks.hpp"
+#include "app/life/actions.hpp"
 #include "app/life/bets.hpp"
 #include "app/life/defaults.hpp"
 #include "app/life/file.hpp"
@@ -198,6 +199,7 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
     fill_earliest(life, start);
 
     life.risks = risks(given, life, today);
+    life.actions = actions(given, life, today);
     check(life);
     life.mistake = find_mistake(life, today);
     work_out_ticked(life, today);

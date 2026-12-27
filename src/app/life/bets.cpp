@@ -33,14 +33,7 @@ std::optional<int> earliest_to_stop(Life life, Savings start) {
             return earliest;
         }
     }
-    std::optional<std::size_t> last;
-    for (std::size_t i = 0; i < life.decisions.size(); ++i) {
-        const Decision& decision = life.decisions[i];
-        const bool can_stop = decision.is_on && !decision.is_waiting && stops_work(decision);
-        if (can_stop && (!last || start_age(decision, *life.current_age) >= start_age(life.decisions[*last], *life.current_age))) {
-            last = i;
-        }
-    }
+    const std::optional<std::size_t> last = last_stop(life);
     return last ? earliest_age(std::move(life), *last, start, 0) : std::nullopt;
 }
 

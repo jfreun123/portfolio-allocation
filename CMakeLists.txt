@@ -23,6 +23,7 @@ add_library(portfolio_core
     src/app/recheck.cpp
     src/app/benefits.cpp
     src/app/life.cpp
+    src/app/life/actions.cpp
     src/app/life/bets.cpp
     src/app/life/defaults.cpp
     src/app/life/edit.cpp

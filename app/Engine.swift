@@ -383,6 +383,14 @@ struct Story: Decodable {
     let raise: Int
 }
 
+struct Action: Decodable {
+    let item: String
+    let months: Int?
+    let saved: Int
+    let couldStop: Bool
+    let canStop: Bool
+}
+
 struct Fix: Decodable {
     let item: String
     let alone: BetOutcome
@@ -428,6 +436,7 @@ struct Life: Decodable {
     let stages: [Stage]
     let setbacks: [Setback]
     let fixes: [Fix]
+    let actions: [Action]
     let together: BetOutcome
     let withPlanB: BetOutcome
     let room: Int?

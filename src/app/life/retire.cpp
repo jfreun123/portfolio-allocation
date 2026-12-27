@@ -48,28 +48,87 @@ bool lasts(const Path& path, Savings start) {
     return !step.runs_out && (last.net_worth_today + last.assets_today).cents >= wanted_at_end(path);
 }
 
-std::optional<int> earliest_age(Life life, std::size_t index, Savings start, std::int64_t crash) {
-    Decision& moved = life.decisions[index];
-    moved.is_on = true;
-    moved.is_from_age_typed = true;
-    std::erase_if(moved.effects, [](const LifeValue& value) { return value.item == from_savings_item; });
-    moved.effects.push_back({.item = "market_drop", .value = crash});
-    const bool has_waits = std::any_of(life.decisions.begin(), life.decisions.end(), starts_by_savings);
-    const Path planned = lay_out(life);
-    const Ages ages = possible_ages(planned, moved);
-    const Decision* next = planned.next_job(moved);
-    for (int age = ages.first; age <= ages.last; ++age) {
-        moved.from_age = age;
-        if (has_waits) {
-            settle_starts(life, start);
+namespace {
+
+class Stopping {
+public:
+    Stopping(Life life, std::size_t index, Savings start, std::int64_t crash) : life_(std::move(life)), moved_(life_.decisions[index]), start_(start) {
+        moved_.is_on = true;
+        moved_.is_from_age_typed = true;
+        std::erase_if(moved_.effects, [](const LifeValue& value) { return value.item == from_savings_item; });
+        moved_.effects.push_back({.item = "market_drop", .value = crash});
+        has_waits_ = std::any_of(life_.decisions.begin(), life_.decisions.end(), starts_by_savings);
+        const Path planned = lay_out(life_);
+        ages_ = possible_ages(planned, moved_);
+        next_ = planned.next_job(moved_);
+    }
+    Stopping(const Stopping&) = delete;
+    Stopping& operator=(const Stopping&) = delete;
+
+    std::optional<int> earliest() {
+        for (int age = ages_.first; age <= ages_.last; ++age) {
+            const Path path = path_at(age);
+            if (path.next_job(moved_) == next_ && lasts(path, start_)) {
+                return age;
+            }
         }
-        Path path = lay_out(life);
+        return std::nullopt;
+    }
+
+    int first_possible() const { return ages_.first; }
+
+    double spare_at(int age) {
+        const Path path = path_at(age);
+        const LifeYear last = walk_with_benefits(path, start_).years.back();
+        return static_cast<double>((last.net_worth_today + last.assets_today).cents - wanted_at_end(path));
+    }
+
+private:
+    Path path_at(int age) {
+        moved_.from_age = age;
+        if (has_waits_) {
+            settle_starts(life_, start_);
+        }
+        Path path = lay_out(life_);
         path.base["end_age"] = std::max(path.last_age(), long_life);
-        if (path.next_job(moved) == next && lasts(path, start)) {
-            return age;
+        return path;
+    }
+
+    Life life_;
+    Decision& moved_;
+    Savings start_;
+    bool has_waits_ = false;
+    Ages ages_;
+    const Decision* next_ = nullptr;
+};
+
+}
+
+std::optional<int> earliest_age(Life life, std::size_t index, Savings start, std::int64_t crash) {
+    return Stopping{std::move(life), index, start, crash}.earliest();
+}
+
+std::optional<double> months_to_stop(Life life, std::size_t index, Savings start) {
+    Stopping stopping{std::move(life), index, start, 0};
+    const std::optional<int> age = stopping.earliest();
+    if (!age || *age == stopping.first_possible()) {
+        return age ? std::optional{*age * 12.0} : std::nullopt;
+    }
+    const double short_by = -stopping.spare_at(*age - 1);
+    const double spare = std::max(stopping.spare_at(*age), 0.0);
+    return (*age - (short_by > 0.0 ? spare / (spare + short_by) : 0.0)) * 12.0;
+}
+
+std::optional<std::size_t> last_stop(const Life& life) {
+    std::optional<std::size_t> last;
+    for (std::size_t i = 0; i < life.decisions.size(); ++i) {
+        const Decision& decision = life.decisions[i];
+        const bool can_stop = decision.is_on && !decision.is_waiting && stops_work(decision);
+        if (can_stop && (!last || start_age(decision, *life.current_age) >= start_age(life.decisions[*last], *life.current_age))) {
+            last = i;
         }
     }
-    return std::nullopt;
+    return last;
 }
 
 }

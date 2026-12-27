@@ -14,7 +14,7 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - `src/import` Schwab and Fidelity export readers, and the neutral positions format
 - `src/app`, `src/capi` operations shared by the front ends, and the C interface the Mac app calls
 - `src/cli`, `src/bench` command-line tool and benchmark
-- `app` SwiftUI Mac app. `app/Life` is the What if screen: plain logic in `LifePlan`, `LifeBudget` and `HomeSums`, one view
+- `app` SwiftUI Mac app. `app/Life` is the four planning screens: plain logic in `LifePlan`, `LifeBudget` and `HomeSums`, one view
   a file for the rest
 - `samples` made-up data; real data lives in `data/`, which git ignores
 
@@ -94,11 +94,14 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - The audit accepts a share count that differs from a snapshot by exactly the transactions dated that
   snapshot's own day, and reports it as a late posting.
 
-## Yearly review and what if
+## Yearly review and planning
 
 - Yearly review keeps one row a year. Income, expenses and notes are typed; contribution, broker return and net worth
   are filled in from the data for years it covers, and a typed figure always wins.
-- What if answers one question: where do I end up if nothing changes? Each decision that is switched on forks the path
+- The sidebar follows the questions. How am I investing? holds the portfolio. Where am I going? has What I want (the
+  plan), What I can do today (what spending, saving or earning a little more now changes, in months and dollars), Is it
+  reasonable? (which single setbacks the goal survives) and What could change it (bets ranked by how far they move retiring).
+- What I want starts from one question: where do I end up if nothing changes? Each decision that is switched on forks the path
   at its age and answers it again. A decision is a set of changes to pay, expenses, growth, one-off amounts or a home,
   so new ones need no code. For one that changes pay, such as retiring, it also finds the earliest age your money lasts.
 - "Fill in from YNAB" replaces the expenses with the average of the last 12 full months. It needs a YNAB personal access
@@ -122,7 +125,7 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - **Your budget at each stage** splits the path wherever pay or a cost moves. Open a stage to see money in by
   source, every cost, what changed, and which decision set it. The second working-out checks that both lists add up.
 - Kids' costs follow their ages: daycare, then school with after-school and camps, then college, for two kids two years apart.
-- **How your bets could turn out** lets you tick what goes wrong or right, a crash included, and what you would do about it. The
+- **What could change it** lets you tick what goes wrong or right, a crash included, and what you would do about it. The
   answer, the budget at each stage and the chart follow what is ticked. The plan itself does not change.
 - `src/app/life.cpp` is the list of steps that work a plan out. Each step is a small file in `src/app/life` with its own
   tests.
@@ -144,7 +147,7 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - `sources/YYYY-MM-DD.csv` account, source, reported_total, as_of
 - `yearly.csv` year, income, expenses, contribution, performance, outside, net_worth, notes
 - `life.csv` kind, name, item, value (described in `src/app/life.hpp`)
-- `profile.csv` item, value (date of birth, for the current age in What if)
+- `profile.csv` item, value (date of birth, for the current age in the plan)
 - `history/transactions.csv` date, account, symbol, type, units, amount, description
 - `history/prices.csv` symbol, date, price
 - `history/benchmarks.csv` symbol, name, date, price
