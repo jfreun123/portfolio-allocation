@@ -48,6 +48,8 @@ TEST_CASE("marrying adds a partner's pay less the change in tax, with payroll ta
     CHECK(adds(0, 80'000).take_home.cents == left(80'000, true));
     CHECK(adds(200'000, 0).take_home.cents == left(200'000, true) - left(200'000, false));
     CHECK(adds(0, 0).take_home == Money{});
+    CHECK(adds(500'000, 80'000).tax_saved == adds(500'000, 0).take_home);
+    CHECK(app::partner_adds(Money{50'000'000}, Money{8'000'000}, {true, 0.06, 0.06}).tax_saved == Money{});
     CHECK(adds(500'000, 80'000).take_home.cents - adds(500'000, 0).take_home.cents < adds(80'000, 80'000).take_home.cents);
     const std::int64_t capped = app::paycheck(Money{36'000'000}, {true}).payroll.cents;
     CHECK(capped < 2 * app::paycheck(Money{18'000'000}, {true}).payroll.cents);

@@ -39,11 +39,13 @@ Paycheck paycheck(Money total, const PayRules& rules);
 /*
  * What marrying adds to a household on top of the first person's paycheck(own,
  * rules): the partner's pay, less the change in tax from filing one joint
- * return. Payroll taxes and 401(k) limits still count for each person.
+ * return. tax_saved is the part of take_home that comes from the first person
+ * paying less tax on the same pay. Payroll taxes and 401(k) limits still count for each person.
  */
 struct Partner {
     Money take_home;
     Money saved;
+    Money tax_saved;
 };
 
 Partner partner_adds(Money own, Money partner, const PayRules& rules);

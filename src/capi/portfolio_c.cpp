@@ -1293,6 +1293,7 @@ char* pf_life(const char* data_dir_text) {
         json.member_number("worst", life->shortfall->worst.cents);
         json.end_object();
     }
+    optional_age("mistake", life->mistake);
     if (life->left_behind) {
         json.member_number("left_behind", life->left_behind->cents);
         json.member_number("left_in_home", life->left_in_home.cents);
@@ -1328,6 +1329,7 @@ char* pf_life(const char* data_dir_text) {
             json.begin_object();
             json.member_number("take_home", decision.partner->take_home.cents);
             json.member_number("saved", decision.partner->saved.cents);
+            json.member_number("tax_saved", decision.partner->tax_saved.cents);
             json.end_object();
         }
         optional_age("earliest", decision.earliest);

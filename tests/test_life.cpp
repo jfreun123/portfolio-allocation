@@ -446,6 +446,38 @@ TEST_CASE("paying more rent starts from a typical rent, never below today's, unt
     CHECK(rent(1) == Money{6'000'000});
 }
 
+TEST_CASE("amounts that can't be right are refused, and odd timing is pointed out") {
+    const Folder folder;
+    CHECK(folder.base("current_age", "30"));
+    REQUIRE(app::add_decision(folder.path, "Buy a home", "Home"));
+    REQUIRE(app::add_decision(folder.path, "Something else", "Trip"));
+    CHECK_FALSE(folder.base("comp", "-5"));
+    CHECK_FALSE(folder.base("expense:Food", "-5"));
+    CHECK_FALSE(folder.base("comp", "3000000000"));
+    CHECK_FALSE(folder.base("growth", "80"));
+    CHECK_FALSE(folder.base("tax_drag", "-1"));
+    CHECK_FALSE(folder.decision("Home", "asset_down", "120"));
+    CHECK_FALSE(folder.decision("Home", "asset_price", "-1"));
+    CHECK_FALSE(folder.decision("Trip", "set:growth", "80"));
+    CHECK(folder.decision("Trip", "one_off", "-5000"));
+    CHECK(folder.decision("Trip", "add:pay", "-100"));
+    CHECK(folder.base("growth", "8"));
+    const auto warning = [&](std::size_t index) { return folder.read().decisions[index].warning; };
+    CHECK(warning(0).empty());
+    CHECK(warning(1).empty());
+    CHECK(folder.decision("Trip", "from_age", "20"));
+    CHECK_FALSE(warning(1).empty());
+    CHECK(folder.decision("Trip", "from_age", "31"));
+    CHECK(folder.decision("Trip", "until_decision", "Home"));
+    CHECK(folder.decision("Home", "from_age", "35"));
+    CHECK(warning(1).empty());
+    CHECK(folder.decision("Home", "on", "0"));
+    CHECK_FALSE(warning(1).empty());
+    CHECK(folder.decision("Home", "on", "1"));
+    CHECK(folder.decision("Home", "until_age", "50"));
+    CHECK_FALSE(warning(0).empty());
+}
+
 TEST_CASE("rent never comes on top of a home, whichever decision starts first") {
     const Folder folder;
     for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{

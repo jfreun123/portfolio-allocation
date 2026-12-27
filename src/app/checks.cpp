@@ -16,6 +16,7 @@ struct Placed {
     Decision* decision = nullptr;
     int start = 0;
     int end = never;
+    int typed = never;
 };
 
 const LifeValue* find_effect(const Decision& decision, std::string_view item) {
@@ -38,7 +39,7 @@ std::vector<Placed> place(Life& life) {
     std::vector<Placed> path;
     for (Decision& decision : life.decisions) {
         if (decision.is_on) {
-            path.push_back({&decision, std::max(decision.from_age.value_or(now), now), decision.until_age.value_or(never)});
+            path.push_back({&decision, std::max(decision.from_age.value_or(now), now), decision.until_age.value_or(never), decision.from_age.value_or(never)});
         }
     }
     std::stable_sort(path.begin(), path.end(), [](const Placed& a, const Placed& b) {
@@ -70,11 +71,21 @@ std::string replaced(const std::vector<Placed>& path, std::size_t index, std::st
     return {};
 }
 
-std::string problem(const std::vector<Placed>& path, std::size_t index) {
+std::string problem(const std::vector<Placed>& path, std::size_t index, int now) {
     const Placed& placed = path[index];
     const Decision& decision = *placed.decision;
     if (!decision.is_job && placed.end <= placed.start) {
         return std::format("This ends at {} but starts at {}, so it never happens.", placed.end, placed.start);
+    }
+    if (placed.typed < now) {
+        return std::format("This is set to start at {}, but you're {}, so it counts from now.", placed.typed, now);
+    }
+    if (!decision.until_decision.empty() && placed.end == never) {
+        return std::format("This is set to end when “{}” starts, but that is off, so it never ends.", decision.until_decision);
+    }
+    if (has(decision, "asset_price") && placed.end != never) {
+        return std::format("You keep this home for good, since selling isn't counted. Ending it at {} brings your rent back too.",
+                           placed.end);
     }
     const LifeValue* college = find_effect(decision, "kids_college");
     if (college != nullptr && college->value > 0 && placed.end < placed.start + kids_years) {
@@ -115,7 +126,7 @@ void check(Life& life) {
     const std::vector<Placed> path = place(life);
     int retired = never;
     for (std::size_t i = 0; i < path.size(); ++i) {
-        path[i].decision->warning = problem(path, i);
+        path[i].decision->warning = problem(path, i, life.current_age.value_or(0));
         if (stops_pay(*path[i].decision)) {
             retired = std::min(retired, path[i].start);
         }

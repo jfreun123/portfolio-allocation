@@ -93,6 +93,9 @@
  * sets expense:Rent / owning, so rent never comes on top of a mortgage.
  * decisions keeps the order of the file.
  *
+ * mistake is the first age where recheck.hpp, which works the path out a second
+ * way, disagrees with steps or crashed. It is empty when they agree.
+ *
  * without holds the whole path with one decision left out, for each that is on.
  * crashed is the whole path with the crash in the year work stops for good,
  * its decision being the one that stops it, and empty when work never stops.
@@ -242,6 +245,7 @@ struct Life {
     std::vector<LifeStep> without;
     std::optional<LifeStep> crashed;
     std::optional<Shortfall> shortfall;
+    std::optional<int> mistake;
 };
 
 std::expected<Life, std::string> life(const std::filesystem::path& data_dir, const Holdings& today,

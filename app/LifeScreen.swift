@@ -16,7 +16,6 @@ struct LifeScreen: View {
     @State private var isAskingBirth = false
     @State private var showsYnab = false
     @State private var showsDetails = false
-    @State private var showsCosts = false
     @State private var isWide = true
     @State private var birth = Date()
 
@@ -25,6 +24,7 @@ struct LifeScreen: View {
     private static let schools = [("Public", 0), ("Public with a tutor", 6_000), ("Religious", 11_000), ("Private", 70_000)]
     private static let colleges = [("Public, in state", 31_000), ("Public, out of state", 51_000), ("Private", 65_500)]
     private static let ownAmount = -1
+    private static let rent = "set:expense:Rent / owning"
 
     private enum Unit { case age, dollars, percent }
     private enum Naming { case expense, decision }
@@ -58,7 +58,7 @@ struct LifeScreen: View {
     }
 
     private func result(_ step: LifeStep) -> String {
-        step.runsOut.map { "runs out at \($0)" } ?? "\(short(ending(step))) at \(lastAge)"
+        step.runsOut.map { "$0 at \($0)" } ?? short(ending(step))
     }
 
     private var answer: some View {
@@ -85,6 +85,9 @@ struct LifeScreen: View {
                 Text("you'd have about \(short(ending(final))) at \(lastAge)").font(.system(size: 30, weight: .semibold))
             }
             Text(details.joined(separator: ", ") + ".").foregroundStyle(.secondary)
+            if let age = life.mistake {
+                alert("The app works this plan out twice, and the two disagree from \(age). Don't rely on these numbers.")
+            }
             if let gap = life.shortfall {
                 alert(
                     "You'd spend more than you take home "
@@ -270,17 +273,16 @@ struct LifeScreen: View {
                 Image(systemName: "person.circle.fill").font(.title2).foregroundStyle(color).frame(width: 26, height: 26)
             }
             Button { opened = name } label: {
-                Text(title).fontWeight(.medium).frame(width: 170, alignment: .leading).contentShape(Rectangle())
+                Text(title).fontWeight(.medium).frame(width: 158, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("See and change this below")
-            HStack(spacing: 6) {
-                Text("at").foregroundStyle(.secondary)
+            .help("See and change this")
+            Group {
                 if let decision {
                     EditCell(text: typedAge(decision), prompt: defaultAge(decision), width: 48, isWholeNumber: true, fontSize: 15) {
                         move(decision, to: $0)
                     }
-                    .help("The age this happens")
+                    .help("The age this starts")
                 } else {
                     EditCell(
                         text: written(life.value("current_age"), .age), prompt: written(life.ageFromBirth, .age), width: 48,
@@ -289,7 +291,12 @@ struct LifeScreen: View {
                     .help("Your age, from your date of birth. Type another to try it, or clear it to go back")
                 }
             }
-            .frame(width: 80, alignment: .leading)
+            .frame(width: 48)
+            Text(ends(decision).0)
+                .font(ends(decision).0.count > 3 ? .callout : .title3)
+                .foregroundStyle(.secondary)
+                .frame(width: 58, alignment: .leading)
+                .help(ends(decision).1)
             Button { opened = name } label: {
                 HStack(spacing: 6) {
                     Spacer(minLength: 0)
@@ -314,6 +321,69 @@ struct LifeScreen: View {
         .opacity(decision?.isOn == false && !isOpen ? 0.6 : 1)
     }
 
+    private func isOnce(_ decision: Decision) -> Bool {
+        !decision.effects.isEmpty && decision.effects.allSatisfy { ["one_off", "market_drop"].contains($0.item) }
+    }
+
+    private func newRent(_ decision: Decision) -> Decision? {
+        guard decision.isOn, decision.effects.allSatisfy({ $0.item == LifeScreen.rent }), !decision.effects.isEmpty else { return nil }
+        return life.decisions
+            .filter { $0.isOn && $0.name != decision.name && start($0) > start(decision) && effect($0, LifeScreen.rent) != nil }
+            .min { start($0) < start($1) }
+    }
+
+    private func ends(_ decision: Decision?) -> (String, String) {
+        guard let decision else {
+            let job = life.decisions.filter { $0.isOn && $0.isJob }.map(start).min()
+            return job.map { (String($0), "Your job now ends at \($0), when the next one starts. Your other costs carry on until a decision changes them") }
+                ?? ("for good", "Nothing on your path ends this")
+        }
+        if isOnce(decision) { return ("once", "Happens once, at \(start(decision))") }
+        let end = endAge(decision)
+        if let next = newRent(decision), start(next) < end ?? .max {
+            return (String(start(next)), "“\(next.name)” sets your rent from \(start(next)). If that ends, this rent comes back")
+        }
+        return end.map { (String($0), "Ends when you turn \($0), so its last full year is \($0 - 1)") } ?? ("for good", "Never ends")
+    }
+
+    private func eras(_ amount: (LifeYear) -> Int) -> [(from: Int, to: Int, amount: Int)] {
+        var found: [(from: Int, to: Int, amount: Int)] = []
+        var before: Int?
+        for year in life.steps.last?.years ?? [] {
+            let now = amount(year)
+            if let before, abs(now - before) * 20 <= max(abs(before), abs(now)) {
+                found[found.count - 1].to = year.age
+            } else {
+                found.append((year.age, year.age, now))
+            }
+            before = now
+        }
+        return found
+    }
+
+    private func history(_ title: String, _ decision: Decision, _ amount: (LifeYear) -> Int) -> some View {
+        let from = start(decision)
+        let until = endAge(decision) ?? .max
+        return VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
+                Text(title).fontWeight(.semibold)
+                Text("each month at the start of each period, in today's dollars").foregroundStyle(.secondary)
+            }
+            Grid(alignment: .trailing, horizontalSpacing: 14, verticalSpacing: 3) {
+                ForEach(eras(amount), id: \.from) { era in
+                    let isThis = era.from >= from && era.from < until
+                    GridRow {
+                        Text(era.from == era.to ? "\(era.from)" : "\(era.from) to \(era.to)").gridColumnAlignment(.leading)
+                        Text(Format.dollars(era.amount / 12))
+                    }
+                    .fontWeight(isThis ? .medium : .regular)
+                    .foregroundStyle(isThis ? .primary : .secondary)
+                }
+            }
+        }
+        .help("Straight from the year by year table below. The bold periods are while this decision lasts")
+    }
+
     private var timeline: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
@@ -328,10 +398,17 @@ struct LifeScreen: View {
                 .help("Pick the closest one; everything about it can be changed")
             }
             .padding(.bottom, 6)
-            HStack {
-                Spacer()
-                Text("At \(lastAge), in \(dollars)" + (crash == nil ? "" : ", without the crash")).font(.caption).foregroundStyle(.secondary).padding(.trailing, 10)
+            HStack(alignment: .bottom, spacing: 12) {
+                Color.clear.frame(width: 196, height: 1)
+                Text("Starts").frame(width: 48, alignment: .trailing)
+                Text("Ends").frame(width: 58, alignment: .leading)
+                Text("At \(lastAge)" + (crash == nil ? ", in" : ", no crash,") + "\n\(dollars)")
+                    .multilineTextAlignment(.trailing)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 10)
             row(LifeScreen.today, title: "What I do now", step: life.steps.first)
             ForEach(life.decisions.sorted { start($0) < start($1) }) { decision in
                 Divider()
@@ -344,7 +421,7 @@ struct LifeScreen: View {
 
     private var tallest: CGFloat {
         let now = life.base.filter { $0.item.hasPrefix("expense:") }.count * 28 + 150
-        let decisions = life.decisions.map { $0.effects.count * 30 + 170 }
+        let decisions = life.decisions.map { $0.effects.count * 30 + ($0.isJob || $0.effects.contains { $0.item == LifeScreen.rent } ? 270 : 170) }
         return CGFloat(max(now, decisions.max() ?? 0))
     }
 
@@ -890,8 +967,8 @@ struct LifeScreen: View {
         let from = start(decision)
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                Text("For each kid").fontWeight(.semibold)
-                Text("two kids, two years apart, in today's dollars").foregroundStyle(.secondary)
+                Text("Cost per kid").fontWeight(.semibold)
+                Text("(two kids, born two years apart)").foregroundStyle(.secondary)
             }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
                 if let daycare = effect(decision, "kids_daycare") {
@@ -951,6 +1028,15 @@ struct LifeScreen: View {
         .help("Fills in a typical yearly cost for each kid. Type over it for a school you have in mind")
     }
 
+    private func gain(_ title: String, _ amount: Int, _ note: String, isTotal: Bool = false) -> some View {
+        GridRow {
+            Text(title)
+            Text(Format.dollars(amount)).gridColumnAlignment(.trailing)
+            Text(note).fontWeight(.regular).foregroundStyle(.secondary)
+        }
+        .fontWeight(isTotal ? .semibold : .regular)
+    }
+
     private func partner(_ decision: Decision) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
@@ -975,12 +1061,15 @@ struct LifeScreen: View {
                 }
             }
             if let adds = decision.partner {
-                Text(
-                    "In the first year, this adds \(Format.dollars(adds.takeHome)) a year to your take-home, after filing taxes together, and \(Format.dollars(adds.saved)) a year to 401(k)s."
-                )
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 620, alignment: .leading)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("What it adds in the first year").fontWeight(.semibold)
+                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 5) {
+                        gain("Their pay, after tax", adds.takeHome - adds.taxSaved, "and their 401(k), taxed at your higher rates")
+                        gain("Your own tax goes down", adds.taxSaved, "filing together lowers the rates on your pay")
+                        gain("Added to your take-home", adds.takeHome, "a year", isTotal: true)
+                        gain("Added to 401(k)s", adds.saved, "a year, with what their company adds")
+                    }
+                }
             }
         }
     }
@@ -1064,27 +1153,17 @@ struct LifeScreen: View {
                 Text("\(Format.dollars(abs(then - now) / 12)) a month").fontWeight(.semibold)
                 Text(ownsBefore ? "in today's dollars, without rent since you own" : "in today's dollars").foregroundStyle(.secondary)
             }
-            Button { showsCosts.toggle() } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: showsCosts ? "chevron.down" : "chevron.right").font(.caption)
-                    Text(showsCosts ? "Hide the \(expenses.count) costs" : "See and change the \(expenses.count) costs")
-                }
-                .foregroundStyle(.secondary)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
         }
     }
 
     private func decisionEditor(_ decision: Decision) -> some View {
         let lines = decision.effects.filter { target($0.item) != $0.item }
         let expenses = lines.filter { target($0.item).hasPrefix("expense:") }
-        let others = lines.filter { !target($0.item).hasPrefix("expense:") }
         let isLong = expenses.count > 4
         return VStack(alignment: .leading, spacing: 14) {
             timing(decision)
             if !decision.warning.isEmpty { alert(decision.warning) }
-            if decision.warning.isEmpty, let pay = value(decision, "set:pay"), pay < life.value("pay") ?? 0 { earliest(decision) }
+            if decision.warning.isEmpty, decision.isJob, value(decision, "set:pay") == 0 { earliest(decision) }
             if decision.effects.contains(where: { isMoney($0.item) }) {
                 HStack(spacing: 18) {
                     moneyNote(decision)
@@ -1101,10 +1180,10 @@ struct LifeScreen: View {
             if value(decision, "partner_comp") != nil { partner(decision) }
             if decision.effects.contains(where: { $0.item.hasPrefix("kids_") }) { kids(decision) }
             if isLong { costs(decision, expenses) }
-            if !(isLong && !showsCosts ? others : lines).isEmpty || decision.pay != nil {
+            if !lines.isEmpty || decision.pay != nil {
                 Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 7) {
                     if decision.pay != nil { totalLine(decision) }
-                    ForEach(isLong && !showsCosts ? others : lines) { effect in
+                    ForEach(lines) { effect in
                         changeLine(decision, effect)
                     }
                 }
@@ -1115,6 +1194,8 @@ struct LifeScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 620, alignment: .leading)
             }
+            if decision.isOn, effect(decision, LifeScreen.rent) != nil { history("Housing over your plan", decision, \.housingToday) }
+            if decision.isOn, decision.isJob { history("Take-home over your plan", decision, \.payToday) }
             if value(decision, "spending") != nil { spending(decision) }
             if value(decision, "health_until_65") != nil { health(decision) }
             if value(decision, "leave") != nil { leaving(decision) }
@@ -1140,7 +1221,7 @@ struct LifeScreen: View {
     }
 
     private func timing(_ decision: Decision) -> some View {
-        let isOnce = !decision.effects.isEmpty && decision.effects.allSatisfy { ["one_off", "market_drop"].contains($0.item) }
+        let isOnce = isOnce(decision)
         return HStack(spacing: 8) {
             Text(isOnce ? "Happens at" : "Starts at")
             EditCell(text: typedAge(decision), prompt: defaultAge(decision), width: 48, isWholeNumber: true) {
@@ -1320,6 +1401,12 @@ struct LifeScreen: View {
                             .labelsHidden()
                             .fixedSize()
                             .help("Today's dollars take out rising prices, so amounts compare with money now. Future dollars are the bigger numbers you'd really see then")
+                            if life.mistake == nil {
+                                Label("Worked out twice, both agree", systemImage: "checkmark.circle.fill")
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                                    .help("Every time you change something, the app works out every year a second way and compares the two")
+                            }
                             if let struck = life.crashed.first {
                                 Toggle("Show a \(fall) crash at \(fork(struck))", isOn: $showsCrash)
                                     .toggleStyle(.checkbox)

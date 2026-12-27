@@ -20,6 +20,7 @@ add_library(portfolio_core
     src/app/estimate.cpp
     src/app/history.cpp
     src/app/checks.cpp
+    src/app/recheck.cpp
     src/app/life.cpp
     src/app/tax.cpp
     src/app/service.cpp
@@ -75,6 +76,7 @@ add_executable(portfolio_tests
     tests/test_import.cpp
     tests/test_oop.cpp
     tests/test_life.cpp
+    tests/test_recheck.cpp
     tests/test_tax.cpp
     tests/test_risk.cpp
 )

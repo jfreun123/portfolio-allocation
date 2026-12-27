@@ -266,6 +266,7 @@ struct Pay: Decodable {
 struct Partner: Decodable {
     let takeHome: Int
     let saved: Int
+    let taxSaved: Int
 }
 
 struct Decision: Decodable, Identifiable {
@@ -355,6 +356,7 @@ struct Life: Decodable {
     let without: [LifeStep]
     let crashed: [LifeStep]
     let shortfall: Shortfall?
+    let mistake: Int?
 
     func entry(_ item: String) -> LifeValue? {
         base.first { $0.item == item }

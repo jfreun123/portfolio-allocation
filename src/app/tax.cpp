@@ -116,7 +116,8 @@ Partner partner_adds(Money own, Money partner, const PayRules& rules) {
     const Money payroll = mine.payroll + theirs.payroll +
                           money(extra_medicare(own + partner) - extra_medicare(own) - extra_medicare(partner));
     const Money left = own + partner - both.federal - both.state - both.city - payroll - mine.own_401k - theirs.own_401k;
-    return {left - paycheck(own, rules).take_home, theirs.own_401k + theirs.match};
+    const Money alone = paycheck(own, rules).take_home;
+    return {left - alone, theirs.own_401k + theirs.match, mine.take_home - alone};
 }
 
 Money total_for(Money take_home, const PayRules& rules) {

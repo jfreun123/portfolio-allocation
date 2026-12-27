@@ -113,6 +113,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - Getting married adds a partner's pay with taxes filed together. They stop working at their own age, not yours.
 - Kids' costs follow their ages: daycare, then school with after-school and camps, then college, for two kids two years apart.
 - **Show a crash** puts a market crash in the year you stop working, in both the chart and the table.
+- `src/app/recheck.hpp` works every plan out a second way, sharing only the tax code, and the screen says if the two
+  ever disagree. The tests compare them on hundreds of random plans.
 - `src/app/checks.hpp` points out plans that make no sense, such as two jobs at the same age, and years that cost more
   than they bring in. It never changes the numbers.
 - Dollar boxes add commas as you type, and take `500k` or `1.5m`.

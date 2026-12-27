@@ -1,6 +1,7 @@
 #include "app/life.hpp"
 
 #include "app/checks.hpp"
+#include "app/recheck.hpp"
 
 #include "core/csv.hpp"
 
@@ -18,6 +19,7 @@ namespace portfolio::app {
 namespace {
 
 constexpr int oldest_age = 120;
+constexpr std::int64_t most_dollars = 1'000'000'000;
 constexpr std::int64_t default_raise = 300;
 constexpr std::int64_t default_tax_drag = 2'000;
 constexpr std::int64_t default_creep = 100;
@@ -182,6 +184,36 @@ std::expected<std::int64_t, std::string> parse_value(Unit unit, std::string text
         return std::unexpected("a percentage has to be between -200 and 200");
     }
     return amount->cents;
+}
+
+std::expected<void, std::string> allowed(std::string_view item, Unit unit, std::int64_t value) {
+    struct Range {
+        std::string_view item;
+        int low;
+        int high;
+    };
+    static constexpr Range ranges[] = {
+        {"growth", -20, 30},   {"raise", -5, 20},      {"creep", -5, 20},      {"tax_drag", 0, 100},   {"withdraw_tax", 0, 80},
+        {"crash", 0, 100},     {"own_401k", 0, 100},   {"match_401k", 0, 100}, {"spending", 0, 200},   {"market_drop", 0, 100},
+        {"asset_down", 0, 100}, {"asset_rate", 0, 30}, {"asset_growth", -20, 30}};
+    const std::string_view target = item.starts_with(set_prefix) ? item.substr(set_prefix.size()) : item;
+    if (unit == Unit::Percent) {
+        for (const Range& range : ranges) {
+            if (range.item == target && (value < range.low * 100 || value > range.high * 100)) {
+                return std::unexpected(std::format("that has to be between {}% and {}%", range.low, range.high));
+            }
+        }
+    }
+    if (unit == Unit::Dollars) {
+        const bool may_be_negative = item == "one_off" || item == "start" || item.starts_with(add_prefix);
+        if (value < 0 && !may_be_negative) {
+            return std::unexpected("that can't be below $0");
+        }
+        if (std::abs(value) > most_dollars * 100) {
+            return std::unexpected("that is over $1 billion, so it looks like a typo");
+        }
+    }
+    return {};
 }
 
 std::expected<CsvTable, std::string> read_life(const std::filesystem::path& data_dir) {
@@ -809,6 +841,10 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
         decision.earliest_safe = earliest_age(whole_life, path, index, *result.current_age, start, base["crash"]);
     }
     check(result);
+    result.mistake = recheck(result, result.steps.back(), today, false);
+    if (!result.mistake && result.crashed) {
+        result.mistake = recheck(result, *result.crashed, today, true);
+    }
     return result;
 }
 
@@ -871,6 +907,9 @@ std::expected<void, std::string> set_life(const std::filesystem::path& data_dir,
     const auto parsed = parse_value(*unit, value);
     if (!parsed) {
         return std::unexpected(parsed.error());
+    }
+    if (const auto fine = allowed(item, *unit, *parsed); !fine) {
+        return fine;
     }
     const std::string stored = *unit == Unit::Age      ? std::to_string(*parsed)
                                : *unit == Unit::Switch ? std::string{*parsed != 0 ? "1" : "0"}
