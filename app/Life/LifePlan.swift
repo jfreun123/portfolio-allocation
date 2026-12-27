@@ -23,6 +23,11 @@ extension Life {
     var inflation: Int { value("raise") ?? 0 }
     var isChanged: Bool { steps.count > 1 }
     var path: [Decision] { decisions.filter(\.isOn) }
+    var inOrder: [Decision] {
+        decisions.enumerated()
+            .sorted { orderKey($0.element, $0.offset) < orderKey($1.element, $1.offset) }
+            .map(\.element)
+    }
     var retiring: Decision? {
         path.filter { $0.isJob && $0.value("set:pay") == 0 && start($0) <= lastAge }.max { start($0) < start($1) }
     }
@@ -34,6 +39,10 @@ extension Life {
 
     func start(_ decision: Decision) -> Int { max(decision.fromAge ?? 0, firstAge) }
 
+    private func orderKey(_ decision: Decision, _ added: Int) -> (Int, Int, Int) {
+        (start(decision), decision.isMarriage ? 0 : 1, added)
+    }
+
     func start(_ step: LifeStep) -> Int {
         decisions.first { $0.name == step.decision }.map(start) ?? firstAge
     }
@@ -41,6 +50,12 @@ extension Life {
     func end(_ decision: Decision) -> Int? {
         guard !decision.untilDecision.isEmpty else { return decision.untilAge }
         return path.first { $0.name == decision.untilDecision }.map(start)
+    }
+
+    func kidCostAges(_ item: String, _ decision: Decision) -> ClosedRange<Int> {
+        let born = start(decision)
+        let years = ["kids_daycare": 0...5, "kids_college": 18...23][item] ?? 4...19
+        return born + years.lowerBound...born + years.upperBound
     }
 
     func isMarried(at age: Int) -> Bool {
@@ -78,7 +93,7 @@ extension Life {
     }
 
     func events(crash: LifeStep?) -> [Int: String] {
-        let onPath = steps.dropFirst()
+        let onPath = inOrder.compactMap { decision in steps.dropFirst().first { $0.decision == decision.name } }
         let starts = onPath.map { (start($0), $0.decision) }
         let ends = onPath.compactMap { step -> (Int, String)? in
             guard let decision = decisions.first(where: { $0.name == step.decision }), let age = end(decision) else { return nil }

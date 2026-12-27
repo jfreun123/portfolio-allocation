@@ -738,7 +738,7 @@ TEST_CASE("retiring has its own budget, which waits for the kids' costs to end")
     REQUIRE(app::add_decision(folder.path, "Have kids", "Kids"));
     CHECK(folder.decision("Kids", "from_age", "51"));
     CHECK(folder.decision("Kids", "for_years", "12"));
-    CHECK(year(62).housing_today == Money{8'040'000});
+    CHECK(std::abs(year(62).housing_today.cents - std::llround(8'040'000 * std::pow(1.02, 9))) <= 1);
     CHECK(year(63).housing_today == Money{6'600'000});
     CHECK_FALSE(folder.read().mistake);
 }
@@ -820,7 +820,7 @@ TEST_CASE("retirement accounts are spent last, and lose tax and a penalty before
     CHECK(folder.read().steps[0].years[1].net_worth == Money{6'600'000 + 4'200'000});
 }
 
-TEST_CASE("spending creeps up while there is pay, but not what a decision sets") {
+TEST_CASE("spending creeps up while there is pay, from the year each cost was set") {
     const Folder folder;
     for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{
              {"current_age", "30"}, {"end_age", "34"}, {"raise", "0"}, {"pay", "50000"}, {"creep", "10"},
@@ -837,12 +837,40 @@ TEST_CASE("spending creeps up while there is pay, but not what a decision sets")
     const std::vector<app::LifeYear> years = folder.read().steps[2].years;
     CHECK(years[0].invested == Money{3'000'000});
     CHECK(years[1].invested == Money{1'900'000});
-    CHECK(years[2].invested == Money{-3'710'000});
-    CHECK(years[4].invested == Money{-3'710'000});
+    CHECK(years[2].invested == Money{-3'910'000});
+    CHECK(years[4].invested == Money{-3'910'000});
     CHECK(folder.base("current_age", "64"));
     CHECK(folder.base("end_age", "66"));
     CHECK(folder.read().steps[2].years[0].invested == Money{-3'500'000});
     CHECK(folder.read().steps[2].years[1].invested == Money{-3'000'000});
+}
+
+TEST_CASE("every budget cost grows with prices and creep, whoever set it") {
+    const Folder folder;
+    for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{
+             {"current_age", "30"}, {"end_age", "50"}, {"raise", "3"}, {"creep", "1"}, {"pay", "100000"}, {"expense:Food", "10000"},
+             {"expense:Fun", "5000"}}) {
+        CHECK(folder.base(item, value));
+    }
+    REQUIRE(app::add_decision(folder.path, "Something else", "Upgrade"));
+    CHECK(folder.decision("Upgrade", "from_age", "35"));
+    CHECK(folder.decision("Upgrade", "set:expense:Food", "20000"));
+    CHECK(folder.decision("Upgrade", "add:expense:Dog", "1000"));
+    const app::Life life = folder.read();
+    const auto cost = [&](const std::string& item, int age) {
+        const app::LifeYear& year = life.steps.back().years[static_cast<std::size_t>(age - 30)];
+        for (const app::BudgetLine& line : year.budget) {
+            if (line.item == item) {
+                return static_cast<double>(line.amount.cents) * year.prices / 100.0;
+            }
+        }
+        return 0.0;
+    };
+    CHECK(std::abs(cost("expense:Food", 34) - 10'000 * std::pow(1.03 * 1.01, 4)) < 1.0);
+    CHECK(std::abs(cost("expense:Food", 45) - 20'000 * std::pow(1.03, 15) * std::pow(1.01, 10)) < 1.0);
+    CHECK(std::abs(cost("expense:Fun", 45) - 5'000 * std::pow(1.03 * 1.01, 15)) < 1.0);
+    CHECK(std::abs(cost("expense:Dog", 45) - 1'000 * std::pow(1.03, 15) * std::pow(1.01, 10)) < 1.0);
+    CHECK_FALSE(life.mistake);
 }
 
 TEST_CASE("money to leave behind delays retiring, and a home counts toward it") {

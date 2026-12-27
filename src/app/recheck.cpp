@@ -4,6 +4,7 @@
 #include <cmath>
 #include <numeric>
 #include <limits>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -154,10 +155,12 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
     double open = everything - locked;
     double prices = 1.0;
     double lifestyle = 1.0;
+    std::map<int, double> lifestyle_at;
     std::vector<Home> homes;
 
     for (const LifeYear& year : step.years) {
         const int age = year.age;
+        lifestyle_at[age] = lifestyle;
         const auto decider = [&](const std::string& target) {
             const Period* last = nullptr;
             const bool owns = std::any_of(path.begin(), path.end(), [&](const Period& period) {
@@ -178,11 +181,12 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
             return last;
         };
         const auto amount = [&](const std::string& target) {
+            const auto crept_since = [&](int set_at) { return is_expense(target) ? lifestyle / lifestyle_at.at(set_at) : 1.0; };
             const Period* chosen = decider(target);
-            double total = chosen != nullptr ? number(chosen->decision->effects, "set:" + target)
-                                             : number(base, target) * (is_expense(target) ? lifestyle : 1.0);
+            double total = chosen != nullptr ? number(chosen->decision->effects, "set:" + target) * crept_since(chosen->from)
+                                             : number(base, target) * crept_since(now);
             for (const Period& period : path) {
-                total += period.covers(age) ? number(period.decision->effects, "add:" + target) : 0.0;
+                total += period.covers(age) ? number(period.decision->effects, "add:" + target) * crept_since(period.from) : 0.0;
             }
             return total;
         };

@@ -58,7 +58,7 @@ struct DecisionList: View {
             .padding(.bottom, 6)
             headings
             DecisionRow(life: life, store: store, color: color, decision: nil, step: life.steps.first, opened: $opened)
-            ForEach(life.decisions.sorted { life.start($0) < life.start($1) }) { decision in
+            ForEach(life.inOrder) { decision in
                 Divider()
                 DecisionRow(
                     life: life, store: store, color: color, decision: decision, step: life.steps.dropFirst().first { $0.decision == decision.name },

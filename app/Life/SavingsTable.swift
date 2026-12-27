@@ -3,9 +3,10 @@ import SwiftUI
 struct SavingsTable: View, Equatable {
     let years: [LifeYear]
     let starts: [Int: String]
+    let dollars: Dollars
 
     static func == (left: SavingsTable, right: SavingsTable) -> Bool {
-        left.starts == right.starts && left.years == right.years
+        left.dollars == right.dollars && left.starts == right.starts && left.years == right.years
     }
 
     private struct Line: Identifiable {
@@ -23,10 +24,11 @@ struct SavingsTable: View, Equatable {
 
     private var lines: [Line] {
         years.map { year in
-            Line(
-                id: year.age, pay: year.payToday - year.partnerToday, partner: year.partnerToday, housing: year.housingToday, other: year.costsToday - year.housingToday,
-                investments: year.investedToday - year.contributedToday, retirement: year.contributedToday,
-                savings: year.netWorthToday, home: year.assetsToday)
+            let price = { dollars.of($0, year.priceLevel) }
+            return Line(
+                id: year.age, pay: price(year.payToday - year.partnerToday), partner: price(year.partnerToday), housing: price(year.housingToday),
+                other: price(year.costsToday - year.housingToday), investments: price(year.investedToday - year.contributedToday),
+                retirement: price(year.contributedToday), savings: year.savings(in: dollars), home: price(year.assetsToday))
         }
     }
 

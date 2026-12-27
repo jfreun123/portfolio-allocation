@@ -3,11 +3,15 @@ import SwiftUI
 struct BudgetTable: View {
     let budget: Budget
     let creep: Int
+    var inflation: Int?
     var showsTotals = true
     var header: AnyView?
     var retirement: BudgetRow?
     var addCost: ((String) -> Void)?
-    var removeCost: ((String) -> Void)?
+    var moneyIn: AnyView?
+    var moneyOut: AnyView?
+    var remove: ((BudgetRow) -> Void)?
+    var kids: DecisionEdit?
     let save: (BudgetRow, String) -> Void
     let open: (String) -> Void
 
@@ -40,7 +44,11 @@ struct BudgetTable: View {
         .padding(.top, 10)
     }
 
-    private var moneyOut: some View {
+    private func settings(_ view: AnyView) -> some View {
+        view.frame(maxWidth: .infinity, alignment: .leading).gridCellUnsizedAxes(.horizontal).padding(.vertical, 4)
+    }
+
+    private var moneyOutHeading: some View {
         heading(
             budget.isShared
                 ? Text("Money out  ") + Text(Image(systemName: "person.2.fill")).foregroundStyle(Color.accentColor)
@@ -56,23 +64,26 @@ struct BudgetTable: View {
         }
     }
 
-    @ViewBuilder private func change(_ yearly: Int, isGood: Bool) -> some View {
+    @ViewBuilder private func change(_ yearly: Int, isGood: Bool, isShown: Bool) -> some View {
         if compares {
-            Text(BudgetRow.isWorthShowing(yearly) ? (yearly > 0 ? "+" : "") + LifeText.perMonth(yearly) : "")
-                .foregroundStyle(isGood ? Palette.good : Palette.critical)
+            let isSame = abs(yearly) < 600
+            Text(!isShown ? "" : isSame ? "same" : (yearly > 0 ? "+" : "") + LifeText.perMonth(yearly))
+                .foregroundStyle(isSame ? Color.secondary : isGood ? Palette.good : Palette.critical)
         }
     }
 
     @ViewBuilder private func month(_ row: BudgetRow) -> some View {
-        if row.owner != nil, !row.isTypedYearly {
+        if row.isBeforeTax {
+            Text("")
+        } else if row.owner != nil, !row.isTypedYearly {
             let isTyped = row.entry?.isTyped == true
             EditCell(
-                text: isTyped ? LifeText.perMonth(row.now) : "",
-                prompt: LifeText.perMonth(isTyped ? row.entry?.fallback ?? row.now : row.now), width: 88
+                text: isTyped ? LifeText.perMonth(row.price) : "",
+                prompt: LifeText.perMonth(isTyped ? row.entry?.fallback ?? row.price : row.price), width: 88
             ) { save(row, $0) }
                 .help(row.source.isEmpty ? "A month. Type to change it, or clear it to undo" : "A month. This changes “\(row.source)”, wherever it applies")
         } else {
-            Text(LifeText.perMonth(row.now)).padding(.trailing, 6)
+            Text(row.isLater ? "–" : LifeText.perMonth(row.now)).padding(.trailing, 6)
         }
     }
 
@@ -80,25 +91,32 @@ struct BudgetTable: View {
         if row.isTypedYearly {
             YearlyField(entry: row.entry) { save(row, $0) }
         } else {
-            Text(LifeText.perYear(row.now)).foregroundStyle(.secondary).padding(.trailing, 6)
+            Text(row.isLater ? "–" : LifeText.perYear(row.now)).foregroundStyle(.secondary).padding(.trailing, 6).help(row.math)
         }
     }
 
     private func line(_ row: BudgetRow) -> some View {
         GridRow {
-            Text(row.title).lineLimit(1)
+            if row.detail.isEmpty {
+                Text(row.title).lineLimit(1).help(row.math)
+            } else {
+                InfoLabel(title: row.title, detail: row.detail)
+            }
             before(row.before, isShown: row.isChanged)
             month(row)
-            change(row.change, isGood: (row.change > 0) == row.isIncome)
+            change(row.change, isGood: (row.change > 0) == row.isIncome, isShown: row.isChanged)
             year(row)
             HStack(spacing: 0) {
-                Text(row.note)
+                Text(row.note).lineLimit(1).fixedSize()
+                if row.isKidCost, let kids { KidCostControls(edit: kids, row: row) }
                 if !row.source.isEmpty {
                     Button(row.source) { open(row.source.components(separatedBy: " + ").first ?? "") }
                         .buttonStyle(.plain)
                         .help("Set by this decision. Click to open it")
                 }
-                if row.isRemovable, let removeCost { RemoveButton(row.title) { removeCost(row.id) } }
+                if row.isRemovable, let remove {
+                    RemoveButton(row.title) { remove(row) }.padding(.leading, row.note.isEmpty ? 0 : 8)
+                }
             }
             .foregroundStyle(.tertiary)
         }
@@ -113,7 +131,7 @@ struct BudgetTable: View {
             Text(title)
             self.before(before, isShown: isMoved)
             Text(LifeText.perMonth(now)).padding(.trailing, 6)
-            change(moved, isGood: (moved > 0) == isGoodUp)
+            change(moved, isGood: (moved > 0) == isGoodUp, isShown: isMoved)
             Text(LifeText.perYear(now)).padding(.trailing, 6)
         }
         .fontWeight(.semibold)
@@ -121,16 +139,22 @@ struct BudgetTable: View {
         .frame(minHeight: 22)
     }
 
+    private var rates: String {
+        let creeps = LifeText.percent(creep) + " a year"
+        if let inflation { return LifeText.percent(inflation) + " inflation, " + LifeText.percent(creep) + " creep" }
+        return budget.drift > 0 ? creeps : ""
+    }
+
     private var driftLine: some View {
         let isUp = budget.drift > 0
         return GridRow {
-            Text(isUp ? "Spending creeps up" : "Inflation shrinks the mortgage")
+            Text(inflation != nil ? "Prices and creep" : isUp ? "Spending creeps up" : "Inflation shrinks the mortgage")
             Text("")
             Text("")
             Text("")
             Text((isUp ? "+" : "") + LifeText.perMonth(budget.drift))
             Text("")
-            Text(isUp ? "\(LifeText.percent(creep)) a year, already in the costs above" : "already in the costs above")
+            Text((rates.isEmpty ? "" : rates + ", ") + "counted above").lineLimit(1).fixedSize()
         }
         .foregroundStyle(.tertiary)
         .frame(minHeight: 22)
@@ -139,9 +163,8 @@ struct BudgetTable: View {
     @ViewBuilder private var whatsLeft: some View {
         heading(Text("What's left"))
         total("Into investments", stage.left, old?.left)
-        if let retirement {
-            line(retirement).fontWeight(.semibold)
-        } else {
+        if let retirement { line(retirement).fontWeight(retirement.isPart ? .regular : .semibold) }
+        if retirement?.isPart ?? true {
             total("Into 401(k) plans", stage.contributed, old?.contributed)
         }
         total("Added to savings", stage.saved, old?.saved, isResult: true)
@@ -151,9 +174,11 @@ struct BudgetTable: View {
         Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 5) {
             if let header { header }
             columns
+            if let moneyIn { settings(moneyIn) }
             ForEach(budget.income) { line($0) }
-            if budget.income.count != 1 { total("Total in", stage.received, old?.received) }
-            moneyOut
+            if budget.income.filter({ !$0.isBeforeTax }).count != 1 { total("Total in", stage.received, old?.received) }
+            moneyOutHeading
+            if let moneyOut { settings(moneyOut) }
             ForEach(budget.costs) { line($0) }
             if let addCost {
                 GridRow {
@@ -164,6 +189,9 @@ struct BudgetTable: View {
             if showsTotals {
                 total("Total out", stage.spent, old?.spent, isGoodUp: false)
                 whatsLeft
+            } else if let retirement {
+                heading(Text("What's left"))
+                line(retirement)
             }
         }
         .monospacedDigit()

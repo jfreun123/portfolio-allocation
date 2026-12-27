@@ -146,20 +146,32 @@ private:
         return wedding == nullptr ? average_partner_pay : effect(*wedding, "partner_comp");
     }
 
-    double creep_until(const Decision& decision) const {
-        return grown(rate_of(base_, "creep"), start(decision) - current_age_);
+    bool is_paid(int age) const {
+        double pay = amount_of(base_, "pay");
+        for (const Decision* other : filled_) {
+            if (sets_pay(*other) && start(*other) <= age && age < end(*other)) {
+                pay = static_cast<double>(effect(*other, "set:pay"));
+            }
+        }
+        return pay > 0.0;
+    }
+
+    double creep_between(int from, int until) const {
+        int years = 0;
+        for (int age = from; age < until; ++age) {
+            years += is_paid(age) ? 1 : 0;
+        }
+        return grown(rate_of(base_, "creep"), years);
     }
 
     std::int64_t amount_before(const Decision& decision, const std::string& item) const {
         if (!item.starts_with(set_prefix)) {
             return 0;
         }
-        if (const Decision* last = last_with(decision, item)) {
-            return effect(*last, item);
-        }
-        const double now = amount_of(base_, item.substr(set_prefix.size()));
-        const bool has_crept = item.starts_with(set_expense_prefix) && !yields_to_kids(decision, item);
-        return std::llround(has_crept ? now * creep_until(decision) : now);
+        const Decision* last = last_with(decision, item);
+        const double amount = last == nullptr ? amount_of(base_, item.substr(set_prefix.size())) : static_cast<double>(effect(*last, item));
+        const int since = last == nullptr ? current_age_ : start(*last);
+        return std::llround(item.starts_with(set_expense_prefix) ? amount * creep_between(since, start(decision)) : amount);
     }
 
     std::int64_t usual_amount(const Decision& decision, const std::string& item) const {
@@ -198,9 +210,8 @@ private:
     }
 
     std::int64_t household_amount(const Decision& decision, const std::string& item, std::int64_t before) const {
-        const double creep = last_with(decision, item) == nullptr ? creep_until(decision) : 1.0;
         const bool is_shared = decision.kind != kinds::marry || item == set_rent;
-        const std::int64_t amount = std::llround(before * (is_shared ? 1.0 : second_adult) * creep);
+        const std::int64_t amount = std::llround(before * (is_shared ? 1.0 : second_adult));
         const bool is_groceries_for_two = decision.kind == kinds::marry && item == "set:expense:Groceries";
         return is_groceries_for_two ? std::max(amount, groceries_for_two) : amount;
     }

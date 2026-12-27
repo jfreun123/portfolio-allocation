@@ -56,15 +56,9 @@ struct YnabReview: View {
         }
     }
 
-    private func contents(_ line: String) -> String {
-        spending.categories
-            .filter { Ynab.line(for: $0, in: spending, choices: choices, lines: lines) == line }
-            .map { "\($0.name) \(monthly(spending.yearly($0.cents)))" }
-            .joined(separator: ", ")
-    }
-
     private var preview: some View {
         let budget = Ynab.budget(spending, choices: choices, existing: existing)
+        let contents = Ynab.contents(spending, choices: choices, existing: existing)
         let now = existing.reduce(0) { $0 + (life.value("expense:\($1)") ?? 0) }
         let new = budget.reduce(0) { $0 + $1.yearly }
         return VStack(alignment: .leading, spacing: 8) {
@@ -84,13 +78,12 @@ struct YnabReview: View {
                     GridRow {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(entry.line).lineLimit(1)
-                            if entry.line == "Everything else" {
-                                Text(contents(entry.line)).font(.caption).foregroundStyle(.secondary)
+                            if let inside = contents[entry.line], inside.contains(", ") || entry.line == "Everything else" {
+                                Text(inside).font(.caption).foregroundStyle(.secondary)
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                         }
                         .frame(maxWidth: 170, alignment: .leading)
-                        .help(contents(entry.line))
                         Text(before.map(monthly) ?? "new").foregroundStyle(.secondary)
                         Text(monthly(entry.yearly)).fontWeight(before == entry.yearly ? .regular : .semibold)
                     }
@@ -224,8 +217,12 @@ struct YnabSheet: View {
                 if let spending {
                     Button("Use these numbers") {
                         Ynab.choices = Ynab.choices.merging(choices) { $1 }
-                        let budget = Ynab.budget(spending, choices: choices, existing: YnabReview.existing(life))
-                        if store.setBudget(budget, pay: usesIncome ? spending.yearly(spending.income) : nil) { dismiss() }
+                        let existing = YnabReview.existing(life)
+                        let budget = Ynab.budget(spending, choices: choices, existing: existing)
+                        if store.setBudget(budget, pay: usesIncome ? spending.yearly(spending.income) : nil) {
+                            Ynab.savedContents = Ynab.contents(spending, choices: choices, existing: existing)
+                            dismiss()
+                        }
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isLoading)

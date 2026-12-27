@@ -38,7 +38,7 @@ struct NowSettings: View {
             .frame(width: 104)
         }
         baseField("Spending creeps up", "creep", .percent,
-        about: "People tend to spend more as they earn more. While you're working, your costs rise this much a year on top of inflation. At 1%, a $1,000 cost becomes about $1,220 after 20 years. It stops for a cost once a decision sets it, since you've said what it will be. Type 0 for none.")
+        about: "People tend to spend more as they earn more. While you're working, your costs rise this much a year on top of inflation. At 1%, a $1,000 cost becomes about $1,220 after 20 years. A cost that a decision sets starts creeping from that age. It stops when you stop working, and leaves out the mortgage, daycare, school and college. Type 0 for none.")
     }
 
     var body: some View {

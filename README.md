@@ -104,8 +104,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - "Fill in from YNAB" replaces the expenses with the average of the last 12 full months. It needs a YNAB personal access
   token, which is kept in the Keychain, and only makes GET requests. Card payments are left out, and you confirm which
   categories are saving rather than spending. `--render-screens DIR --ynab-fixture DIR` tries it with saved replies.
-- It uses the same growth every year, typed with inflation included, and every result is in today's dollars. Retirement accounts are spent last and
-  lose tax and, before 60, a penalty; spending creeps up while working; and the earliest age has to survive a market fall.
+- It uses the same growth every year, typed with inflation included, and shows every result in today's dollars, or in the actual dollars of each year with one switch. Retirement accounts are spent last and
+  lose tax and, before 60, a penalty; every budget cost rises with prices and creeps up while working; and the earliest age has to survive a market fall.
 - The screen leads with the earliest age to retire. A decision shows its own numbers, then a budget with every cost at that age: type one to change it, or leave it to carry on.
 - Growth and the size of that fall follow the share held in stocks unless typed in.
 - Pay is typed as a yearly total before tax. `src/app/tax.hpp` works out what is left in New York City by the 2026 rules,

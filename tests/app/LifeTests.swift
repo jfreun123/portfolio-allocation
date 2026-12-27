@@ -60,6 +60,16 @@ final class Folder {
     #expect(!Budget.today(life).isShared)
 }
 
+@Test func marriageComesFirstAtTheSameAge() throws {
+    let folder = try Folder()
+    try folder.add("Pay more rent", at: 33)
+    try folder.add("Become a teacher", at: 31)
+    try folder.add("Get married", at: 31)
+    let life = try folder.life()
+    #expect(life.inOrder.map(\.name) == ["Get married", "Become a teacher", "Pay more rent"])
+    #expect(life.events(crash: nil)[31] == "Get married, Become a teacher")
+}
+
 @Test func budgetComparesWithTheYearBefore() throws {
     let folder = try Folder()
     try folder.add("Pay more rent", at: 31)
@@ -81,6 +91,63 @@ final class Folder {
     #expect(budget.costs.allSatisfy { $0.owner == .base && $0.isRemovable })
 }
 
+@Test func kidCostsAreBudgetLines() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "expense:Education / daycare", "0")
+    try folder.add("Have kids", at: 32)
+    let life = try folder.life()
+    let budget = try #require(Budget.from(life.decisions[0], in: life))
+    let kids = budget.costs.filter(\.isKidCost)
+    #expect(kids.map(\.title) == ["Daycare", "After-school care and camps", "School", "College"])
+    #expect(kids.map(\.isLater) == [false, true, true, true])
+    #expect(kids.last?.note == "from 50 to 55")
+    #expect(!budget.costs.contains { $0.id == LifeItem.education })
+    #expect(budget.costs.reduce(0) { $0 + $1.now } == budget.stage.spent)
+}
+
+@Test func actualDollarsAddInflation() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "raise", "3")
+    try folder.set("base", "", "creep", "1")
+    try folder.add("Pay more rent", at: 40)
+    let life = try folder.life()
+    let stage = try #require(life.stage(at: 40))
+    let index = try #require(life.stages.firstIndex { $0.firstAge == 40 })
+    let today = Budget.at(stage, after: life.stages[index - 1], in: life)
+    let actual = Budget.at(stage, after: life.stages[index - 1], in: life, dollars: .actual)
+    let food = { (budget: Budget) in budget.costs.first { $0.title == "Food" }?.now ?? 0 }
+    #expect(abs(food(today) - Int(1_200_000 * pow(1.01, 10))) <= 1)
+    #expect(abs(food(actual) - Int(1_200_000 * pow(1.01 * 1.03, 10))) <= 2)
+    #expect(actual.costs.allSatisfy { $0.owner == nil })
+    #expect(today.costs.first { $0.title == "Food" }?.math.contains("set at 30 by What I do now") == true)
+}
+
+@Test func decisionAmountsAreEditedInTheBudget() throws {
+    let folder = try Folder()
+    try folder.add("Become a teacher", at: 35)
+    try folder.add("Get married", at: 33)
+    let life = try folder.life()
+    let teaching = try #require(life.decisions.first { $0.kind == "Become a teacher" })
+    let job = try #require(Budget.from(teaching, in: life))
+    #expect(job.income.first { $0.id == "comp" }?.isBeforeTax == true)
+    #expect(job.income.first { $0.id == "pay" }?.entry?.item == "set:pay")
+    #expect(job.income.filter { !$0.isBeforeTax }.reduce(0) { $0 + $1.now } == job.stage.received)
+    let wedding = try #require(life.decisions.first { $0.isMarriage })
+    #expect(Budget.from(wedding, in: life)?.income.first { $0.id == "partner_total" }?.entry?.item == "partner_comp")
+}
+
+@Test func typedCostAlwaysShowsWhatItWas() throws {
+    let folder = try Folder()
+    try folder.add("Have kids", at: 32)
+    try folder.set("decision", "Have kids", "set:expense:Food", "12000")
+    let life = try folder.life()
+    let budget = try #require(Budget.from(life.decisions[0], in: life))
+    let food = try #require(budget.costs.first { $0.title == "Food" })
+    #expect(food.before == 1_200_000)
+    #expect(food.change == 0)
+    #expect(food.isChanged)
+}
+
 @Test func someDecisionsHappenOnce() throws {
     let folder = try Folder()
     #expect(try folder.life().canAdd("Partner changes jobs") == false)
@@ -99,15 +166,23 @@ final class Folder {
     #expect(HomeSums.payment(36_000, yearlyRate: 0) == 100)
 }
 
-@Test func ynabGroupsFindTheirLine() {
+@Test func ynabCategoriesFindTheirLine() {
     let category = { (group: String, name: String, monthly: Int) in YnabCategory(id: name, group: group, name: name, cents: monthly * 100) }
     let spending = YnabSpending(
         months: ["2026-01-01"], income: 0,
         categories: [
-            category("Subscriptions", "Netflix", 7), category("Activities", "Poker", 48), category("Activities", "Therapy", 5),
-            category("Bills", "Renters Insurance", 10), category("Stuff", "Big Thing", 500), category("Savings", "Roth IRA", 600),
+            category("Subscriptions", "Netflix", 7), category("Subscriptions", "Citi Bike", 24), category("Activities", "Poker", 48),
+            category("Activities", "Therapy", 5), category("Bills", "Renters Insurance", 10), category("Other", "Haircuts", 40),
+            category("Other", "Mystery", 10), category("Other", "Big Thing", 30), category("Savings", "Roth IRA", 600),
         ])
-    let budget = Ynab.budget(spending, choices: [:], existing: ["Health", "Everything else"])
-    #expect(budget.map(\.line) == ["Health", "Subscriptions", "Activities", "Everything else", "Big Thing"])
-    #expect(budget.map(\.yearly) == [6_000, 8_400, 57_600, 12_000, 600_000])
+    let existing = ["Health", "Everything else"]
+    let budget = Ynab.budget(spending, choices: [:], existing: existing)
+    #expect(
+        budget.map(\.line) == [
+            "Health", "Transportation", "Subscriptions", "Activities", "Personal care", "Insurance", "Everything else", "Big Thing",
+        ])
+    #expect(budget.map(\.yearly) == [6_000, 28_800, 8_400, 57_600, 48_000, 12_000, 12_000, 36_000])
+    let contents = Ynab.contents(spending, choices: [:], existing: existing)
+    #expect(contents["Everything else"] == "Mystery $10")
+    #expect(contents["Savings"] == nil)
 }

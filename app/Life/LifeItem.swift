@@ -1,12 +1,13 @@
 enum LifeItem {
     static let rent = "set:expense:Rent / owning"
     static let everythingElse = "expense:Everything else"
-    static let kids = ["kids_daycare", "kids_tuition", "kids_school", "kids_college"]
+    static let education = "expense:Education / daycare"
+    static let kids = ["kids_daycare", "kids_school", "kids_tuition", "kids_college"]
 
     private static let titles = [
         "pay": "Take-home pay", "retirement": "401(k) plans", "growth": "Investment growth",
         "mortgage": "Mortgage", "health_until_65": "Health insurance until 65", "partner_costs": "Partner's spending",
-        "kids_daycare": "Daycare", "kids_tuition": "School", "kids_school": "After-school and camps", "kids_college": "College",
+        "kids_daycare": "Daycare", "kids_tuition": "School", "kids_school": "After-school care and camps", "kids_college": "College",
     ]
 
     static func isExpense(_ item: String) -> Bool { item.hasPrefix("expense:") }
@@ -22,7 +23,7 @@ enum LifeItem {
 
     static func unit(_ item: String) -> LifeUnit { target(item) == "growth" ? .percent : .dollars }
 
-    static func isTypedYearly(_ item: String) -> Bool { ["pay", "retirement"].contains(target(item)) }
+    static func isTypedYearly(_ item: String) -> Bool { ["pay", "retirement", "kids_tuition", "kids_college"].contains(target(item)) }
 
     static func isPaidOverYear(_ item: String) -> Bool { isTypedYearly(item) || isExpense(target(item)) }
 }

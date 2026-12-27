@@ -24,9 +24,9 @@ struct NowEditor: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text("Budget now, in today's dollars").fontWeight(.semibold)
                 BudgetTable(
-                    budget: .today(life), creep: 0, header: AnyView(totalPay), retirement: retirement,
+                    budget: .today(life, contents: Ynab.savedContents), creep: 0, header: AnyView(totalPay), retirement: retirement,
                     addCost: { store.setLife("base", "", "expense:\($0)", "") },
-                    removeCost: { store.setLife("default", "", $0, "") }, save: store.saveCost, open: { _ in })
+                    remove: { store.setLife("default", "", $0.id, "") }, save: store.saveCost, open: { _ in })
             }
             NowSettings(life: life, store: store, showsDetails: $showsDetails)
         }

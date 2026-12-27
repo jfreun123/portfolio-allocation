@@ -6,6 +6,7 @@ struct LifeScreen: View {
     @EnvironmentObject private var store: Store
     @Environment(\.colorScheme) private var colorScheme
     @AppStorage("lifeShowsCrash") private var showsCrash = false
+    @AppStorage("lifeDollars") private var dollars = Dollars.today
     @State private var opened: String
     @State private var showsBudget: Bool
     @State private var showsDetails = false
@@ -15,7 +16,7 @@ struct LifeScreen: View {
 
     private static let widthForColumns: CGFloat = 1144
 
-    init(life: Life, scrolls: Bool = true, opens: String = "", showsBudget: Bool = false) {
+    init(life: Life, scrolls: Bool = true, opens: String = "", showsBudget: Bool = true) {
         self.life = life
         self.scrolls = scrolls
         _opened = State(initialValue: opens)
@@ -108,22 +109,22 @@ struct LifeScreen: View {
     }
 
     private func stages(_ events: [Int: String]) -> some View {
-        StageTable(stages: life.stages, events: events) { index in
-            let budget = Budget.at(life.stages[index], after: index == 0 ? nil : life.stages[index - 1], in: life)
-            return AnyView(BudgetTable(budget: budget, creep: life.value("creep") ?? 0, save: store.saveCost, open: { opened = $0 }))
+        StageTable(stages: life.stages(in: dollars), events: events, inflation: life.inflation, dollars: $dollars) { index in
+            let budget = Budget.at(life.stages[index], after: index == 0 ? nil : life.stages[index - 1], in: life, dollars: dollars)
+            return AnyView(BudgetTable(budget: budget, creep: life.value("creep") ?? 0, inflation: dollars == .actual ? life.inflation : nil, save: store.saveCost, open: { opened = $0 }))
         }
     }
 
     @ViewBuilder private func years(_ events: [Int: String]) -> some View {
         DisclosureTitle(isShown: $showsYears) {
             Text("Year by year").font(.title2).fontWeight(.semibold)
-            Text("in today's dollars").foregroundStyle(.secondary)
+            Text(dollars == .today ? "in today's dollars, so pay that keeps up with inflation looks flat" : dollars.phrase).foregroundStyle(.secondary)
         }
         .help("Every year of your plan, with what you have saved by then, and a chart of it")
         if showsYears, let plan {
-            Sealed { SavingsTable(years: plan.years, starts: events).equatable() }
-            ChartLegend(life: life, plan: plan, hasCrash: crash != nil, color: color)
-            Sealed { LifeChart(life: life, plan: plan, events: events, color: color, opened: $opened) }
+            Sealed { SavingsTable(years: plan.years, starts: events, dollars: dollars).equatable() }
+            ChartLegend(life: life, plan: plan, hasCrash: crash != nil, color: color, dollars: dollars)
+            Sealed { LifeChart(life: life, plan: plan, events: events, color: color, dollars: dollars, opened: $opened) }
         }
     }
 

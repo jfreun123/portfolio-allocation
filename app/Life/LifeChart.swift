@@ -6,6 +6,7 @@ struct LifeChart: View {
     let plan: LifeStep?
     let events: [Int: String]
     let color: Color
+    let dollars: Dollars
     @Binding var opened: String
 
     private struct Point: Identifiable {
@@ -16,15 +17,15 @@ struct LifeChart: View {
     }
 
     private func points(_ step: LifeStep?, isPlan: Bool) -> [Point] {
-        (step?.years ?? []).map { Point(isPlan: isPlan, age: $0.age, dollars: Double($0.netWorthToday) / 100) }
+        (step?.years ?? []).map { Point(isPlan: isPlan, age: $0.age, dollars: Double($0.savings(in: dollars)) / 100) }
     }
 
     private var notes: [Int: ChartNote] {
-        let unchanged = Dictionary((life.steps.first?.years ?? []).map { ($0.age, $0.netWorthToday) }, uniquingKeysWith: { $1 })
+        let unchanged = Dictionary((life.steps.first?.years ?? []).map { ($0.age, $0.savings(in: dollars)) }, uniquingKeysWith: { $1 })
         let notes = (plan?.years ?? []).map { year in
             let other = life.isChanged ? unchanged[year.age].map { "\(LifeText.short($0)) if nothing changed" } : nil
             return (year.age, ChartNote(
-                title: "\(LifeText.short(year.netWorthToday)) at \(year.age), in today's dollars",
+                title: "\(LifeText.short(year.savings(in: dollars))) at \(year.age), \(dollars == .today ? "in today's dollars" : "in actual dollars")",
                 detail: [other, events[year.age]].compactMap { $0 }.joined(separator: "\n")))
         }
         return Dictionary(notes, uniquingKeysWith: { $1 })
@@ -41,9 +42,9 @@ struct LifeChart: View {
 
     var body: some View {
         let points = points(life.isChanged ? life.steps.first : nil, isPlan: false) + points(plan, isPlan: true)
-        let dollars = points.map(\.dollars)
-        let top = max(dollars.max() ?? 0, 1) * 1.05
-        let bottom = min(dollars.min() ?? 0, 0) * 1.05
+        let amounts = points.map(\.dollars)
+        let top = max(amounts.max() ?? 0, 1) * 1.05
+        let bottom = min(amounts.min() ?? 0, 0) * 1.05
         let first = life.firstAge
         let last = max(life.lastAge, first + 1)
         return Chart {
@@ -57,7 +58,7 @@ struct LifeChart: View {
             }
             ForEach(life.steps.dropFirst(), id: \.decision) { step in
                 if let year = plan?.years.first(where: { $0.age == life.start(step) }) {
-                    PointMark(x: .value("Age", year.age), y: .value("Net worth", Double(year.netWorthToday) / 100))
+                    PointMark(x: .value("Age", year.age), y: .value("Net worth", Double(year.savings(in: dollars)) / 100))
                         .symbolSize(step.decision == opened ? 190 : 60)
                         .foregroundStyle(color)
                 }
@@ -92,12 +93,13 @@ struct ChartLegend: View {
     let plan: LifeStep?
     let hasCrash: Bool
     let color: Color
+    let dollars: Dollars
 
     private func key(_ name: String, _ step: LifeStep?, _ line: Color, help: String) -> some View {
         HStack(spacing: 7) {
             Capsule().fill(line).frame(width: 24, height: 3)
             Text(name)
-            Text(LifeText.short(step?.ending ?? 0)).foregroundStyle(.secondary)
+            Text(LifeText.short(step?.years.last?.savings(in: dollars) ?? 0)).foregroundStyle(.secondary)
         }
         .lineLimit(1)
         .help(help)

@@ -21,17 +21,8 @@ struct ChangeGrid: View {
         .foregroundStyle(.secondary)
     }
 
-    private var totalPay: some View {
-        let comp = decision.effect("comp")
-        return TotalPayRow(
-            entry: comp, detail: "Before tax, bonus included." + (decision.pay.map { "\n\n" + $0.breakdown } ?? ""),
-            note: "before tax, in today's dollars. It was \(LifeText.written(comp?.before ?? life.value("comp"), .dollars))", emptyColumns: 4
-        ) { edit.store.setLife("decision", decision.name, [("comp", $0), ("set:pay", ""), ("set:retirement", "")]) }
-    }
-
     private func title(_ effect: LifeValue) -> String {
-        if effect.item == "add:pay" { return "Extra income, after tax" }
-        return effect.item == "set:pay" && decision.kind == DecisionKind.retire ? "Pay from work" : LifeItem.title(effect.item)
+        LifeItem.title(effect.item)
     }
 
     private func before(_ effect: LifeValue) -> Int {
@@ -40,7 +31,7 @@ struct ChangeGrid: View {
 
     private func beforeText(_ effect: LifeValue) -> String {
         let value = before(effect)
-        if effect.item.hasPrefix("add:"), value == 0 || effect.item == "add:pay" { return "" }
+        if effect.item.hasPrefix("add:"), value == 0 { return "" }
         return LifeItem.isPaidOverYear(effect.item) ? LifeText.perMonth(value) : LifeText.written(value, LifeItem.unit(effect.item))
     }
 
@@ -65,7 +56,7 @@ struct ChangeGrid: View {
         let isSame = !isAdded && !BudgetRow.isWorthShowing(effect.value - before(effect)) && LifeItem.unit(effect.item) == .dollars
             || effect.value == before(effect) && !isAdded
         return GridRow {
-            Text(title(effect)).lineLimit(1)
+            Text(title(effect)).lineLimit(1).gridColumnAlignment(.leading)
             Text(isSame ? "" : beforeText(effect)).foregroundStyle(.secondary)
             Image(systemName: isAdded ? "plus" : "arrow.right").foregroundStyle(.secondary).opacity(isSame ? 0 : 1)
                 .help(isAdded ? "Added on top of whatever it is at that point" : "Replaces what it was")
@@ -79,8 +70,7 @@ struct ChangeGrid: View {
 
     var body: some View {
         Grid(alignment: .trailing, horizontalSpacing: 12, verticalSpacing: 7) {
-            headings
-            if decision.pay != nil { totalPay }
+            if lines.contains(where: { LifeItem.unit($0.item) == .dollars }) { headings }
             ForEach(lines) { line($0) }
         }
     }

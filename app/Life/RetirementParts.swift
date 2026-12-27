@@ -15,28 +15,12 @@ struct BenefitPart: View {
         let cut = Double(decision.value("benefit_cut") ?? 0) / 10_000
         let parts = [decision.effect("add:pay"), isMarried ? decision.effect("partner_benefit") : nil].compactMap { $0 }
         let total = parts.reduce(0) { $0 + $1.value }
-        return VStack(alignment: .leading, spacing: 12) {
-            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
-                if decision.effect("benefit_cut") != nil {
-                    GridRow {
-                        Text("Benefits are cut by")
-                        field("benefit_cut", .percent, width: 100)
-                        Text("of what today's rules promise").foregroundStyle(.secondary)
-                    }
-                }
-                if let own = decision.effect("add:pay") {
-                    GridRow {
-                        Text("You get")
-                        MonthlyField(entry: own) { edit.set("add:pay", $0) }
-                        Text(own.isTyped ? "a month in today's dollars, your own amount" : "a month in today's dollars, after the cut").foregroundStyle(.secondary)
-                    }
-                }
-                if isMarried, let theirs = decision.effect("partner_benefit") {
-                    GridRow {
-                        Text("Your partner gets")
-                        MonthlyField(entry: theirs) { edit.set("partner_benefit", $0) }
-                        Text(theirs.isTyped ? "a month in today's dollars, your own amount" : "a month in today's dollars, after the cut").foregroundStyle(.secondary)
-                    }
+        return VStack(alignment: .leading, spacing: 6) {
+            if decision.effect("benefit_cut") != nil {
+                HStack(spacing: 8) {
+                    Text("Benefits are cut by")
+                    field("benefit_cut", .percent, width: 74)
+                    Text("of what today's rules promise").foregroundStyle(.secondary)
                 }
             }
             if cut > 0, cut < 1, parts.allSatisfy({ !$0.isTyped }) {
@@ -98,19 +82,6 @@ private struct LegacyLine: View {
     }
 }
 
-struct HealthPart: View {
-    let edit: DecisionEdit
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("Health insurance")
-            MonthlyField(entry: edit.decision.effect("health_until_65")) { edit.set("health_until_65", $0) }
-            Text("a month in today's dollars until 65, when Medicare starts")
-            RemoveButton("health insurance") { edit.drop(["health_until_65"]) }
-        }
-    }
-}
-
 struct SpendingPart: View {
     let edit: DecisionEdit
 
@@ -127,6 +98,6 @@ struct SpendingPart: View {
             Text("of what I spend then, on everything else")
             RemoveButton("this") { edit.drop(["spending"]) }
         }
-        .help("Applies to every cost except a mortgage, health insurance and any cost listed here. Set any of them yourself under Budget")
+        .help("Applies to every cost except a mortgage, health insurance and any cost listed here. Set any of them yourself below")
     }
 }

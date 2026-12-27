@@ -28,7 +28,7 @@
  *                     when it is not, comp is worked back from pay
  *   expense:NAME      a yearly cost
  *   creep             percent a year these costs rise beyond prices, in years
- *                     with pay. Costs a decision sets do not creep
+ *                     with pay, from now or from the decision that sets them
  *   withdraw_tax      percent lost to tax on money taken from retirement
  *                     accounts; early_penalty more is lost before penalty_age
  *   crash             percent lost in the year used to test earliest; empty

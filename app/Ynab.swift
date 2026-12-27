@@ -31,8 +31,9 @@ enum Ynab {
     private static let host = "https://api.ynab.com/v1"
     private static let tokenItem = "ynab-token"
     private static let choicesKey = "ynabChoices"
+    private static let contentsKey = "ynabContents"
     private static let monthsAveraged = 12
-    private static let smallestOwnLine = 5_000
+    private static let smallestOwnLine = 2_500
     private static let session = URLSession(configuration: .ephemeral)
 
     static var token: String? {
@@ -49,6 +50,11 @@ enum Ynab {
     static var choices: [String: String] {
         get { UserDefaults.standard.dictionary(forKey: choicesKey) as? [String: String] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: choicesKey) }
+    }
+
+    static var savedContents: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: contentsKey) as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: contentsKey) }
     }
 
     static func liveFetch(_ token: String) -> Fetch {
@@ -172,11 +178,20 @@ enum Ynab {
         (["cat", "pet"], ["cat", "pet", "pets", "vet"]),
         (["subscriptions"], ["subscription", "subscriptions", "streaming", "software"]),
         (["activities"], ["activity", "activities", "entertainment", "hobbies", "hobby", "concerts", "movies", "fun"]),
-        (["shopping"], ["shopping", "clothes", "clothing", "amazon", "electronics", "furniture", "household"]),
-        (["transportation"], ["transportation", "transport", "transit", "subway", "taxi", "uber", "lyft", "car", "parking"]),
+        (["clothes"], ["clothes", "clothing", "shoes"]),
+        (["home"], ["home", "household", "furniture", "furnishings", "supplies", "laundry", "moving", "repairs"]),
+        (["shopping"], ["shopping", "amazon", "electronics", "tech", "stuff"]),
+        (["personal"], ["personal", "haircut", "haircuts", "barber", "beauty", "toiletries", "grooming"]),
+        (["insurance"], ["insurance"]),
+        (["learning"], ["learning", "books", "book", "courses", "course", "classes"]),
+        (["fees"], ["fees", "fee", "taxes", "tax", "interest", "legal"]),
+        (["transportation"], ["transportation", "transport", "transit", "subway", "mta", "taxi", "taxis", "uber", "lyft", "bike", "car", "parking"]),
         (["gifts"], ["gift", "gifts", "donation", "donations", "charity"]),
     ]
-    private static let extraLines = ["Subscriptions", "Activities", "Shopping", "Transportation", "Gifts"]
+    private static let extraLines = [
+        "Transportation", "Subscriptions", "Activities", "Shopping", "Clothes", "Home supplies", "Personal care", "Gifts", "Insurance",
+        "Learning", "Fees and taxes",
+    ]
     private static let otherLine = "Everything else"
 
     static func offeredLines(_ existing: [String]) -> [String] {
@@ -220,6 +235,16 @@ enum Ynab {
             return category.name
         }
         return choice.hasPrefix("line:") ? String(choice.dropFirst(5)) : nil
+    }
+
+    static func contents(_ spending: YnabSpending, choices: [String: String], existing: [String]) -> [String: String] {
+        let lines = offeredLines(existing)
+        var found: [String: [String]] = [:]
+        for category in spending.categories {
+            guard let line = line(for: category, in: spending, choices: choices, lines: lines) else { continue }
+            found[line, default: []].append("\(category.name) \(LifeText.perMonth(spending.yearly(category.cents)))")
+        }
+        return found.mapValues { $0.joined(separator: ", ") }
     }
 
     static func budget(_ spending: YnabSpending, choices: [String: String], existing: [String]) -> [(line: String, yearly: Int)] {

@@ -17,6 +17,16 @@ import SwiftUI
         }
     }
 
+    func save(_ row: BudgetRow, _ entered: String) {
+        if LifeItem.isExpense(row.id) {
+            setCost("set:" + row.id, entered)
+        } else if row.id == "comp" {
+            store.setLife("decision", decision.name, [("comp", entered), ("set:pay", ""), ("set:retirement", "")])
+        } else {
+            set(row.entry?.item ?? row.id, row.isTypedYearly ? entered : LifeText.yearly(fromMonthly: entered))
+        }
+    }
+
     func move(to entered: String, in life: Life) {
         let from = max(Int(entered) ?? decision.fromAgeFallback ?? 0, life.firstAge)
         let length = decision.forYears != nil ? nil : decision.untilAge.map { max($0 - life.start(decision), 1) }
@@ -32,7 +42,7 @@ extension Store {
             setLife("base", "", row.id, row.isTypedYearly ? entered : LifeText.yearly(fromMonthly: entered))
         case .decision(let name):
             guard let decision = life?.decisions.first(where: { $0.name == name }) else { return }
-            DecisionEdit(store: self, decision: decision).setCost("set:" + row.id, entered)
+            DecisionEdit(store: self, decision: decision).save(row, entered)
         case nil:
             break
         }

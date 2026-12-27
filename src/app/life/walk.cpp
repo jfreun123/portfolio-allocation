@@ -25,6 +25,7 @@ struct Year {
     double prices = 1.0;
     bool keeps_budget = false;
     std::vector<const Decision*> active;
+    std::map<const Decision*, double> crept;
     Amounts amounts;
     double partner_pay = 0.0;
     double other_costs = 0.0;
@@ -36,6 +37,9 @@ struct Year {
     std::vector<BudgetLine> income;
     std::vector<BudgetLine> budget;
 
+    double amount_of_change(const Decision& decision, const LifeValue& change, std::string_view target) const {
+        return static_cast<double>(change.value) * (is_expense(target) ? crept.at(&decision) : 1.0);
+    }
     void list(std::vector<BudgetLine>& lines, std::string_view item, double amount, const std::string& source) const {
         if (keeps_budget && std::abs(amount) >= 0.5) {
             lines.push_back(BudgetLine{std::string{item}, money(amount), source});
@@ -54,16 +58,19 @@ struct Year {
     }
 };
 
-Year begin_year(const Path& path, int age, double lifestyle, bool keeps_budget) {
+Year begin_year(const Path& path, int age, const std::vector<double>& lifestyles, bool keeps_budget) {
     Year year;
     year.age = age;
     year.since_now = age - path.current_age;
     year.prices = grown(rate_of(path.base, "raise"), year.since_now);
     year.keeps_budget = keeps_budget;
     year.active = path.active(age);
+    for (const Decision* decision : year.active) {
+        year.crept[decision] = lifestyles.back() / lifestyles[static_cast<std::size_t>(path.start(*decision) - path.current_age)];
+    }
     year.amounts = path.base;
     for (auto& [item, amount] : year.amounts) {
-        amount *= is_expense(item) ? lifestyle : 1.0;
+        amount *= is_expense(item) ? lifestyles.back() : 1.0;
     }
     return year;
 }
@@ -87,7 +94,7 @@ void apply_sets(Year& year) {
                 continue;
             }
             const std::string target = change.item.substr(set_prefix.size());
-            year.amounts[target] = static_cast<double>(change.value);
+            year.amounts[target] = year.amount_of_change(*decision, change, target);
             if (year.keeps_budget) {
                 year.sources[target] = decision->name;
             }
@@ -102,7 +109,7 @@ void apply_adds(Year& year) {
                 continue;
             }
             const std::string target = change.item.substr(add_prefix.size());
-            const auto amount = static_cast<double>(change.value);
+            const double amount = year.amount_of_change(*decision, change, target);
             year.amounts[target] += amount;
             year.credit(target, decision->name);
             if (target == "pay") {
@@ -260,9 +267,9 @@ LifeStep walk(const Path& path, Savings savings, bool keeps_budget) {
     const double creep = rate_of(path.base, "creep");
     const double tax_drag = rate_of(path.base, "tax_drag");
     const double withdraw_tax = std::clamp(rate_of(path.base, "withdraw_tax"), 0.0, most_withdraw_tax);
-    double lifestyle = 1.0;
+    std::vector<double> lifestyles = {1.0};
     for (int age = path.current_age; age <= path.last_age(); ++age) {
-        Year year = begin_year(path, age, lifestyle, keeps_budget);
+        Year year = begin_year(path, age, lifestyles, keeps_budget);
         apply_sets(year);
         const double earned = amount_of(year.amounts, "pay");
         year.receive("pay", earned, year.sources["pay"]);
@@ -284,7 +291,7 @@ LifeStep walk(const Path& path, Savings savings, bool keeps_budget) {
         savings.grow(amount_of(year.amounts, "growth") / whole_percent, tax_drag);
         savings.open += (invested(year) - saved) * year.prices;
         savings.retirement += saved * year.prices;
-        lifestyle *= earned > 0.0 ? 1.0 + creep : 1.0;
+        lifestyles.push_back(lifestyles.back() * (earned > 0.0 ? 1.0 + creep : 1.0));
         step.years.push_back(summed_up(std::move(year), net_worth));
     }
     return step;

@@ -6,6 +6,9 @@
  * money, cuts to spending, and costs that come with kids, health and a home.
  * What is left is invested, and savings grow into the next year.
  *
+ * Every cost in the budget creeps up while there is pay, counted from the age it
+ * was set: now for what life costs now, the start of a decision for its costs.
+ *
  * keeps_budget also lists every line of the budget and which decision it came
  * from. It is off where only the ending matters, because it is slower.
  */
