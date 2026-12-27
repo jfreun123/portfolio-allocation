@@ -170,7 +170,27 @@ enum Ynab {
         (["cleaning"], ["cleaning", "cleaner"]),
         (["gym"], ["gym", "fitness"]),
         (["cat", "pet"], ["cat", "pet", "pets", "vet"]),
+        (["subscriptions"], ["subscription", "subscriptions", "streaming", "software"]),
+        (["activities"], ["activity", "activities", "entertainment", "hobbies", "hobby", "concerts", "movies", "fun"]),
+        (["shopping"], ["shopping", "clothes", "clothing", "amazon", "electronics", "furniture", "household"]),
+        (["transportation"], ["transportation", "transport", "transit", "subway", "taxi", "uber", "lyft", "car", "parking"]),
+        (["gifts"], ["gift", "gifts", "donation", "donations", "charity"]),
     ]
+    private static let extraLines = ["Subscriptions", "Activities", "Shopping", "Transportation", "Gifts"]
+    private static let otherLine = "Everything else"
+
+    static func offeredLines(_ existing: [String]) -> [String] {
+        let known = Set(existing.map { $0.lowercased() })
+        let added = extraLines.filter { !known.contains($0.lowercased()) }
+        return existing.filter { $0 != otherLine } + added + existing.filter { $0 == otherLine }
+    }
+
+    private static func match(_ words: Set<String>, _ lines: [String]) -> String? {
+        for entry in lineWords where !words.isDisjoint(with: entry.category) {
+            if let line = lines.first(where: { !self.words($0).isDisjoint(with: entry.line) }) { return "line:" + line }
+        }
+        return nil
+    }
 
     private static func words(_ text: String) -> Set<String> {
         Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init))
@@ -185,15 +205,11 @@ enum Ynab {
         if savingWords.contains(where: { word in everything.contains { $0 == word || (word.count > 4 && $0.hasPrefix(word)) } }) {
             return notSpending
         }
-        for entry in lineWords where !name.isDisjoint(with: entry.category) {
-            if let line = lines.first(where: { !words($0).isDisjoint(with: entry.line) }) {
-                return "line:" + line
-            }
-        }
+        if let line = match(name, lines) ?? match(words(category.group), lines) { return line }
         if spending.yearly(category.cents) >= smallestOwnLine * 12 {
             return ownLine
         }
-        return lines.first { $0.lowercased() == "everything else" }.map { "line:" + $0 } ?? ownLine
+        return lines.first { $0 == otherLine }.map { "line:" + $0 } ?? ownLine
     }
 
     static func line(for category: YnabCategory, in spending: YnabSpending, choices: [String: String], lines: [String])
@@ -206,14 +222,16 @@ enum Ynab {
         return choice.hasPrefix("line:") ? String(choice.dropFirst(5)) : nil
     }
 
-    static func budget(_ spending: YnabSpending, choices: [String: String], lines: [String]) -> [(line: String, yearly: Int)] {
+    static func budget(_ spending: YnabSpending, choices: [String: String], existing: [String]) -> [(line: String, yearly: Int)] {
+        let lines = offeredLines(existing)
         var totals: [String: Int] = [:]
         for category in spending.categories {
             if let line = line(for: category, in: spending, choices: choices, lines: lines) {
                 totals[line, default: 0] += category.cents
             }
         }
-        let added = totals.keys.filter { !lines.contains($0) }.sorted()
-        return (lines + added).map { ($0, max(spending.yearly(totals[$0] ?? 0), 0)) }
+        let own = totals.keys.filter { !lines.contains($0) }.sorted()
+        let used = lines.filter { existing.contains($0) || (totals[$0] ?? 0) > 0 }
+        return (used + own).map { ($0, max(spending.yearly(totals[$0] ?? 0), 0)) }
     }
 }

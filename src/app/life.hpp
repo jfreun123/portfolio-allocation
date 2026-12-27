@@ -76,7 +76,6 @@
  *                     so they can also stop and start again
  *   partner_costs     what a partner adds to spending a year. None by default:
  *                     budgets are for the household
- *                     what you spend, as the OECD counts a second adult
  *   partner_benefit   a partner's Social Security, while married
  *   benefit_cut       percent Social Security is cut by. It lowers what is
  *                     worked out for add:pay and partner_benefit, which
@@ -120,6 +119,9 @@
  * with the rest.
  * decisions keeps the order of the file.
  *
+ * milestones are the ages a decision's kids are born, start school and finish
+ * college, up to the age it ends. They explain why a budget moves.
+ *
  * mistake is the first age where recheck.hpp, which works the path out a second
  * way, disagrees with steps or crashed. It is empty when they agree.
  *
@@ -162,14 +164,29 @@
  * on its default and adds the item when it was not there. With kind "default"
  * an empty value removes the item altogether.
  *
+ * A cost that is new to the base is also added to every marriage, so the two of
+ * you share it there from the start.
+ *
  * add_decision fills in a new decision from a template; the templates only
- * choose which changes are listed. The date of birth is kept in profile.csv
- * (item, value).
+ * choose which changes are listed.
+ *
+ * life() reads the plan and runs the steps below in order. Each is a header in
+ * app/life/ that can be used and tested alone:
+ *   items             what a row may hold, its unit and its range
+ *   file              life.csv on disk, and a plan from its rows
+ *   templates         the kinds of decision
+ *   defaults          every amount nobody typed
+ *   path              the decisions that are on, and who is active when
+ *   social_security, kids, home
+ *                     one kind of cost or income each
+ *   walk              lives a path out year by year
+ *   stages            years with the same budget, grouped
+ *   retire            the first age work could stop
+ * edit.cpp holds the functions that change the file.
  */
 #pragma once
 
 #include "app/tax.hpp"
-#include "core/date.hpp"
 #include "core/money.hpp"
 
 #include <cstdint>
@@ -207,12 +224,18 @@ struct LifeValue {
     std::int64_t value = 0;
     std::int64_t fallback = 0;
     bool is_typed = true;
+    bool has_given_fallback = false;
     std::optional<std::int64_t> before = std::nullopt;
 };
 
 struct Pay {
     bool is_given = false;
     Paycheck check;
+};
+
+struct Milestone {
+    int age = 0;
+    std::string text;
 };
 
 struct Decision {
@@ -232,6 +255,7 @@ struct Decision {
     std::optional<Partner> partner;
     std::optional<int> earliest;
     std::optional<int> earliest_safe;
+    std::vector<Milestone> milestones;
     std::string warning;
 };
 
@@ -310,9 +334,5 @@ std::expected<void, std::string> add_decision(const std::filesystem::path& data_
 std::expected<void, std::string> rename_decision(const std::filesystem::path& data_dir, const std::string& from,
                                                  const std::string& to);
 std::expected<void, std::string> delete_decision(const std::filesystem::path& data_dir, const std::string& name);
-
-std::expected<std::optional<Date>, std::string> birth_date(const std::filesystem::path& data_dir);
-std::expected<void, std::string> set_birth_date(const std::filesystem::path& data_dir, std::optional<Date> date);
-int age_on(Date birth, Date day);
 
 }

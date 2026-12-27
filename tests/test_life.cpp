@@ -1,4 +1,5 @@
 #include "app/life.hpp"
+#include "app/profile.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 

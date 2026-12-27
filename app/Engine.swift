@@ -270,6 +270,11 @@ struct Partner: Decodable {
     let taxSaved: Int
 }
 
+struct Milestone: Decodable {
+    let age: Int
+    let text: String
+}
+
 struct Decision: Decodable, Identifiable {
     let name: String
     let about: String
@@ -286,6 +291,7 @@ struct Decision: Decodable, Identifiable {
     let forYears: Int?
     let earliest: Int?
     let earliestSafe: Int?
+    let milestones: [Milestone]
     let effects: [LifeValue]
     let pay: Pay?
     var id: String { name }
@@ -519,6 +525,14 @@ enum Engine {
         }
         return try decoder.decode(T.self, from: data)
     }
+
+    static let logFile = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Logs/Portfolio/portfolio.log")
+
+    static func startLog() throws {
+        let _: Empty = try decode(pf_log_to(logFile.path))
+    }
+
+    static func log(_ text: String) { pf_log(text) }
 
     static func overview(dataDirectory: String, date: String, from: String = "") throws -> Overview {
         try decode(pf_overview(dataDirectory, date, from))

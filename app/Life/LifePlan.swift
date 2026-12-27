@@ -1,0 +1,118 @@
+extension Decision {
+    func effect(_ item: String) -> LifeValue? { effects.first { $0.item == item } }
+
+    func value(_ item: String) -> Int? { effect(item)?.value }
+
+    var partnerPay: Int? { value("partner_comp") ?? value("partner_pay") }
+
+    var isMarriage: Bool { value("partner_comp") != nil }
+
+    var ownsHome: Bool { (value("asset_price") ?? 0) > 0 }
+
+    var isOnce: Bool { !effects.isEmpty && effects.allSatisfy { ["one_off", "market_drop"].contains($0.item) } }
+}
+
+extension Life {
+    struct Ending: Equatable {
+        let text: String
+        let help: String
+    }
+
+    var firstAge: Int { currentAge ?? 0 }
+    var lastAge: Int { steps.first?.years.last?.age ?? 65 }
+    var inflation: Int { value("raise") ?? 0 }
+    var isChanged: Bool { steps.count > 1 }
+    var path: [Decision] { decisions.filter(\.isOn) }
+    var retiring: Decision? {
+        path.filter { $0.isJob && $0.value("set:pay") == 0 && start($0) <= lastAge }.max { start($0) < start($1) }
+    }
+    var expenses: [LifeValue] {
+        let all = base.filter { LifeItem.isExpense($0.item) }
+        return all.filter { $0.item != LifeItem.everythingElse } + all.filter { $0.item == LifeItem.everythingElse }
+    }
+    var fall: String { LifeText.percent(value("crash") ?? mixCrash) }
+
+    func start(_ decision: Decision) -> Int { max(decision.fromAge ?? 0, firstAge) }
+
+    func start(_ step: LifeStep) -> Int {
+        decisions.first { $0.name == step.decision }.map(start) ?? firstAge
+    }
+
+    func end(_ decision: Decision) -> Int? {
+        guard !decision.untilDecision.isEmpty else { return decision.untilAge }
+        return path.first { $0.name == decision.untilDecision }.map(start)
+    }
+
+    func isMarried(at age: Int) -> Bool {
+        path.contains { $0.isMarriage && start($0) <= age && end($0).map { age < $0 } ?? true }
+    }
+
+    func nextPartnerJob(_ decision: Decision) -> Int? {
+        path.filter { $0.name != decision.name && $0.value("partner_pay") != nil && start($0) > start(decision) }.map(start).min()
+    }
+
+    func nextRent(_ decision: Decision) -> Decision? {
+        guard decision.isOn, !decision.effects.isEmpty, decision.effects.allSatisfy({ $0.item == LifeItem.rent }) else { return nil }
+        return path
+            .filter { $0.name != decision.name && start($0) > start(decision) && $0.effect(LifeItem.rent) != nil }
+            .min { start($0) < start($1) }
+    }
+
+    func ending(_ decision: Decision?) -> Ending {
+        guard let decision else {
+            let job = path.filter(\.isJob).map(start).min()
+            return job.map { Ending(text: String($0), help: "Your job now ends at \($0), when the next one starts. Your other costs carry on until a decision changes them") }
+                ?? Ending(text: "for good", help: "Nothing on your path ends this")
+        }
+        if decision.isOnce { return Ending(text: "once", help: "Happens once, at \(start(decision))") }
+        let never = Ending(text: "for good", help: "Never ends")
+        if decision.value("partner_pay") != nil {
+            let ends = [nextPartnerJob(decision), decision.value("partner_until")].compactMap { $0 }
+            return ends.min().map { Ending(text: String($0), help: "Their next change, or when they stop working") } ?? never
+        }
+        let last = end(decision)
+        if let next = nextRent(decision), start(next) < last ?? .max {
+            return Ending(text: String(start(next)), help: "“\(next.name)” sets your rent from \(start(next)). If that ends, this rent comes back")
+        }
+        return last.map { Ending(text: String($0), help: "Ends when you turn \($0), so its last full year is \($0 - 1)") } ?? never
+    }
+
+    func events(crash: LifeStep?) -> [Int: String] {
+        let onPath = steps.dropFirst()
+        let starts = onPath.map { (start($0), $0.decision) }
+        let ends = onPath.compactMap { step -> (Int, String)? in
+            guard let decision = decisions.first(where: { $0.name == step.decision }), let age = end(decision) else { return nil }
+            let isExplained = decision.milestones.contains { $0.age == age }
+            return age > start(step) && !isExplained ? (age, "\(decision.name) ends") : nil
+        }
+        let milestones = path.flatMap(\.milestones).map { ($0.age, $0.text) }
+        let stops = path.compactMap { job -> (Int, String)? in
+            guard (job.partnerPay ?? 0) > 0, let until = job.value("partner_until"), until > start(job) else { return nil }
+            return until < nextPartnerJob(job) ?? .max ? (until, "Partner stops working") : nil
+        }
+        let fallen = crash.map { [(start($0), "Crash, down \(fall)")] } ?? []
+        return Dictionary(starts + ends + milestones + stops + fallen, uniquingKeysWith: { "\($0), \($1)" })
+    }
+
+    func stage(at age: Int) -> Stage? { stages.first { $0.firstAge <= age && age <= $0.lastAge } }
+
+    func isAdded(_ template: String) -> Bool { decisions.contains { $0.kind == template } }
+
+    func canAdd(_ template: String) -> Bool {
+        if DecisionKind.once.contains(template) && isAdded(template) { return false }
+        return template != DecisionKind.partnerJob || decisions.contains(where: \.isMarriage)
+    }
+
+    func difference(_ step: LifeStep) -> Int? {
+        guard let other = without.first(where: { $0.decision == step.decision }) else { return nil }
+        return (steps.last?.ending ?? 0) - other.ending
+    }
+
+    func breaksPlan(_ step: LifeStep) -> Bool {
+        steps.last?.runsOut != nil && without.contains { $0.decision == step.decision && $0.runsOut == nil }
+    }
+}
+
+extension LifeStep {
+    var ending: Int { years.last?.netWorthToday ?? 0 }
+}

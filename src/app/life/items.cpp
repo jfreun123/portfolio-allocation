@@ -1,0 +1,175 @@
+#include "app/life/items.hpp"
+
+#include "core/money.hpp"
+
+#include <cstdlib>
+#include <format>
+#include <span>
+
+namespace portfolio::app {
+
+namespace {
+
+constexpr int most_dollars = 1'000'000'000;
+
+constexpr ItemRule age{Unit::Age, 0, oldest_age};
+constexpr ItemRule on_or_off{Unit::Switch, 0, 1};
+constexpr ItemRule cost{Unit::Dollars, 0, most_dollars};
+constexpr ItemRule in_or_out{Unit::Dollars, -most_dollars, most_dollars};
+constexpr ItemRule growth{Unit::Percent, -20, 30};
+constexpr ItemRule part{Unit::Percent, 0, 100};
+constexpr ItemRule any_percent{Unit::Percent, -200, 200};
+
+struct Item {
+    std::string_view name;
+    ItemRule rule;
+};
+
+constexpr Item base_items[] = {
+    {"current_age", age},
+    {"end_age", age},
+    {"start", in_or_out},
+    {"comp", cost},
+    {"married", on_or_off},
+    {"tax_drag", part},
+    {"crash", part},
+    {"own_401k", part},
+    {"match_401k", part},
+    {"withdraw_tax", {Unit::Percent, 0, 80}},
+    {"raise", {Unit::Percent, -5, 20}},
+    {"creep", {Unit::Percent, -5, 20}},
+};
+
+constexpr Item decision_items[] = {
+    {"on", on_or_off},
+    {"from_age", age},
+    {"until_age", age},
+    {"for_years", age},
+    {"comp", cost},
+    {"one_off", in_or_out},
+    {"leave", cost},
+    {"health_until_65", cost},
+    {"spending", {Unit::Percent, 0, 200}},
+    {"market_drop", part},
+    {"benefit_cut", part},
+    {"partner_comp", cost},
+    {"partner_pay", cost},
+    {"partner_until", age},
+    {"partner_savings", in_or_out},
+    {"partner_costs", cost},
+    {"partner_benefit", cost},
+    {"asset_price", cost},
+    {"asset_help", cost},
+    {"asset_down", part},
+    {"asset_growth", growth},
+    {"asset_rate", {Unit::Percent, 0, 30}},
+};
+
+std::optional<ItemRule> find_rule(std::span<const Item> items, std::string_view name) {
+    for (const Item& item : items) {
+        if (item.name == name) {
+            return item.rule;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<ItemRule> target_rule(std::string_view target) {
+    if (target == "growth") {
+        return growth;
+    }
+    if (target == "pay" || target == "retirement" || is_expense(target)) {
+        return cost;
+    }
+    return std::nullopt;
+}
+
+std::optional<ItemRule> change_rule(std::string_view target) {
+    const std::optional<ItemRule> rule = target_rule(target);
+    if (!rule) {
+        return std::nullopt;
+    }
+    return rule->unit == Unit::Percent ? any_percent : in_or_out;
+}
+
+}
+
+std::optional<ItemRule> rule_of(std::string_view kind, std::string_view item) {
+    if (kind == "base") {
+        const std::optional<ItemRule> rule = find_rule(base_items, item);
+        return rule ? rule : target_rule(item);
+    }
+    if (kind != "decision") {
+        return std::nullopt;
+    }
+    if (item.starts_with(set_prefix)) {
+        return target_rule(item.substr(set_prefix.size()));
+    }
+    if (item.starts_with(add_prefix)) {
+        return change_rule(item.substr(add_prefix.size()));
+    }
+    if (item.starts_with("kids_")) {
+        return cost;
+    }
+    return find_rule(decision_items, item);
+}
+
+std::expected<std::int64_t, std::string> parse_value(Unit unit, std::string text) {
+    std::erase_if(text, [](char c) { return c == ' ' || c == '%'; });
+    const auto amount = parse_money(text);
+    if (!amount) {
+        return std::unexpected(amount.error());
+    }
+    if (unit == Unit::Age) {
+        if (amount->cents % 100 != 0 || amount->cents < 0 || amount->cents > oldest_age * 100) {
+            return std::unexpected(std::format("an age has to be a whole number up to {}", oldest_age));
+        }
+        return amount->cents / 100;
+    }
+    if (unit == Unit::Percent && std::abs(amount->cents) > any_percent.high * 100) {
+        return std::unexpected("a percentage has to be between -200 and 200");
+    }
+    return amount->cents;
+}
+
+std::expected<void, std::string> check_range(const ItemRule& rule, std::int64_t value) {
+    const std::int64_t low = std::int64_t{rule.low} * 100;
+    const std::int64_t high = std::int64_t{rule.high} * 100;
+    if (rule.unit == Unit::Percent && (value < low || value > high)) {
+        return std::unexpected(std::format("that has to be between {}% and {}%", rule.low, rule.high));
+    }
+    if (rule.unit == Unit::Dollars && value < 0 && low == 0) {
+        return std::unexpected("that can't be below $0");
+    }
+    if (rule.unit == Unit::Dollars && std::abs(value) > high) {
+        return std::unexpected("that is over $1 billion, so it looks like a typo");
+    }
+    return {};
+}
+
+std::string stored_value(Unit unit, std::int64_t value) {
+    switch (unit) {
+    case Unit::Age:
+        return std::to_string(value);
+    case Unit::Switch:
+        return value != 0 ? "1" : "0";
+    case Unit::Dollars:
+    case Unit::Percent:
+        break;
+    }
+    return plain_money(Money{value});
+}
+
+bool is_expense(std::string_view item) {
+    return item.starts_with(expense_prefix) && item.size() > expense_prefix.size();
+}
+
+bool is_end(std::string_view item) {
+    return item == "until_age" || item == "for_years" || item == until_decision_item;
+}
+
+bool is_timing(std::string_view item) {
+    return item == "on" || item == "from_age" || is_end(item);
+}
+
+}

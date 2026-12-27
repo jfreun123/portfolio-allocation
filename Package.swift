@@ -17,6 +17,11 @@ let package = Package(
             dependencies: ["PortfolioEngine"],
             path: "app"
         ),
+        .testTarget(
+            name: "PortfolioAppTests",
+            dependencies: ["PortfolioApp"],
+            path: "tests/app"
+        ),
     ],
     cxxLanguageStandard: .cxx2b
 )

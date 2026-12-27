@@ -23,13 +23,29 @@ add_library(portfolio_core
     src/app/recheck.cpp
     src/app/benefits.cpp
     src/app/life.cpp
+    src/app/life/defaults.cpp
+    src/app/life/edit.cpp
+    src/app/life/file.cpp
+    src/app/life/home.cpp
+    src/app/life/items.cpp
+    src/app/life/kids.cpp
+    src/app/life/path.cpp
+    src/app/life/retire.cpp
+    src/app/life/social_security.cpp
+    src/app/life/stages.cpp
+    src/app/life/templates.cpp
+    src/app/life/today.cpp
+    src/app/life/walk.cpp
+    src/app/profile.cpp
     src/app/tax.cpp
     src/app/service.cpp
     src/app/years.cpp
     src/capi/json.cpp
+    src/capi/life_json.cpp
     src/capi/portfolio_c.cpp
     src/core/csv.cpp
     src/core/date.cpp
+    src/core/log.cpp
     src/core/money.cpp
     src/core/tax_type.cpp
     src/dod/convert.cpp
@@ -77,6 +93,8 @@ add_executable(portfolio_tests
     tests/test_import.cpp
     tests/test_oop.cpp
     tests/test_life.cpp
+    tests/test_life_parts.cpp
+    tests/test_log.cpp
     tests/test_recheck.cpp
     tests/test_benefits.cpp
     tests/test_tax.cpp

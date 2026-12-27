@@ -8,13 +8,14 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 
 ## Layout
 
-- `src/core` money, dates, CSV
+- `src/core` money, dates, CSV, log
 - `src/oop` object-oriented engine: holdings, rollups, diff, reconcile, import
 - `src/dod` data-oriented engine: interned ids, struct-of-arrays snapshots, merge-join diff
 - `src/import` Schwab and Fidelity export readers, and the neutral positions format
 - `src/app`, `src/capi` operations shared by the front ends, and the C interface the Mac app calls
 - `src/cli`, `src/bench` command-line tool and benchmark
-- `app` SwiftUI Mac app
+- `app` SwiftUI Mac app. `app/Life` is the What if screen: plain logic in `LifePlan`, `LifeBudget` and `HomeSums`, one view
+  a file for the rest
 - `samples` made-up data; real data lives in `data/`, which git ignores
 
 ## Build
@@ -22,6 +23,7 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
     cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
     cmake --build build
     ctest --test-dir build
+    ./scripts/test-app.sh
     ./build/portfolio_bench
 
     ./scripts/make-app.sh
@@ -119,6 +121,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   source, every cost, what changed, and which decision set it. The second working-out checks that both lists add up.
 - Kids' costs follow their ages: daycare, then school with after-school and camps, then college, for two kids two years apart.
 - **Show a crash** puts a market crash in the year you stop working, in both the chart and the table.
+- `src/app/life.cpp` is the list of steps that work a plan out. Each step is a small file in `src/app/life` with its own
+  tests.
 - `src/app/recheck.hpp` works every plan out a second way, sharing only the tax code, and the screen says if the two
   ever disagree. The tests compare them on hundreds of random plans.
 - `src/app/checks.hpp` points out plans that make no sense, such as two jobs at the same age, and years that cost more
@@ -142,3 +146,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - `history/prices.csv` symbol, date, price
 - `history/benchmarks.csv` symbol, name, date, price
 - `estimates/YYYY-MM-DD.csv` rebuilt weekly snapshots, same format as real ones
+
+## Log
+
+The app writes what it does to `~/Library/Logs/Portfolio/portfolio.log`: which part of a plan changed, how long it took to
+work out, and why anything failed. It leaves out the amounts. Help, then Show Log, opens the folder.

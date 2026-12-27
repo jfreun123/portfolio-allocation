@@ -6,15 +6,6 @@ struct StageTable: View {
     let detail: (Int) -> AnyView
     @State private var shown: Int?
 
-    private static let names = [
-        "mortgage": "Mortgage", "health_until_65": "Health insurance until 65", "partner_costs": "Partner's spending",
-        "kids_daycare": "Daycare", "kids_tuition": "School", "kids_school": "After-school and camps", "kids_college": "College",
-    ]
-
-    static func name(_ item: String) -> String {
-        names[item] ?? (item.hasPrefix("expense:") ? String(item.dropFirst(8)) : item)
-    }
-
     private func heading(_ title: String, _ help: String, width: CGFloat = 92) -> some View {
         Text(title).frame(width: width, alignment: .trailing).help(help)
     }
@@ -38,7 +29,7 @@ struct StageTable: View {
         let now = Dictionary(stage.budget.map { ($0.item, $0.amount) }, uniquingKeysWith: +)
         let moved = Set(old.keys).union(now.keys).map { ($0, (now[$0] ?? 0) - (old[$0] ?? 0)) }.max { abs($0.1) < abs($1.1) }
         guard let moved, moved.1 != 0 else { return "Pay changes" }
-        return "\(StageTable.name(moved.0)) \(moved.1 > 0 ? "goes up" : "goes down")"
+        return "\(LifeItem.title(moved.0)) \(moved.1 > 0 ? "goes up" : "goes down")"
     }
 
     private func row(_ index: Int) -> some View {
@@ -79,7 +70,7 @@ struct StageTable: View {
             HStack(spacing: 12) {
                 Text("").frame(width: 12)
                 Text("Age").frame(width: 70, alignment: .leading)
-                heading("Money in", "Everything the two of you bring in after tax. Click a row to see where it comes from")
+                heading("Money in", "Everything you bring in after tax, both of you once you're married. Click a row to see where it comes from")
                 heading("Money out", "Housing and everything else you spend. Click a row to see each cost")
                 heading("401(k) plans", "What you and your companies put in")
                 heading("Added to savings", "Money in less money out, plus the 401(k). Below zero, it comes out of your savings", width: 118)

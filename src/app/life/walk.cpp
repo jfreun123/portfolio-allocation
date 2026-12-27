@@ -1,0 +1,305 @@
+#include "app/life/walk.hpp"
+
+#include "app/life/home.hpp"
+#include "app/life/items.hpp"
+#include "app/life/kids.hpp"
+#include "app/life/social_security.hpp"
+#include "app/life/templates.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace portfolio::app {
+
+namespace {
+
+constexpr double most_withdraw_tax = 0.8;
+
+Money money(double cents) {
+    return Money{std::llround(cents)};
+}
+
+struct Year {
+    int age = 0;
+    int since_now = 0;
+    double prices = 1.0;
+    bool keeps_budget = false;
+    std::vector<const Decision*> active;
+    Amounts amounts;
+    double partner_pay = 0.0;
+    double other_costs = 0.0;
+    double mortgage = 0.0;
+    double home_equity = 0.0;
+    double at_once = 0.0;
+    double kept_in_crash = 1.0;
+    std::map<std::string, std::string> sources;
+    std::vector<BudgetLine> income;
+    std::vector<BudgetLine> budget;
+
+    void list(std::vector<BudgetLine>& lines, std::string_view item, double amount, const std::string& source) const {
+        if (keeps_budget && std::abs(amount) >= 0.5) {
+            lines.push_back(BudgetLine{std::string{item}, money(amount), source});
+        }
+    }
+    void receive(std::string_view item, double amount, const std::string& source) { list(income, item, amount, source); }
+    void spend(std::string_view item, double amount, const std::string& source) {
+        other_costs += amount;
+        list(budget, item, amount, source);
+    }
+    void credit(const std::string& item, const std::string& decision) {
+        if (keeps_budget) {
+            std::string& source = sources[item];
+            source += (source.empty() ? "" : " + ") + decision;
+        }
+    }
+};
+
+Year begin_year(const Path& path, int age, double lifestyle, bool keeps_budget) {
+    Year year;
+    year.age = age;
+    year.since_now = age - path.current_age;
+    year.prices = grown(rate_of(path.base, "raise"), year.since_now);
+    year.keeps_budget = keeps_budget;
+    year.active = path.active(age);
+    year.amounts = path.base;
+    for (auto& [item, amount] : year.amounts) {
+        amount *= is_expense(item) ? lifestyle : 1.0;
+    }
+    return year;
+}
+
+bool is_overruled(const Year& year, const Decision& decision, std::string_view item) {
+    for (const Decision* other : year.active) {
+        if (item == set_rent && owns_home(*other) && !owns_home(decision)) {
+            return true;
+        }
+        if (other->kind == kinds::have_kids && has_item(*other, item) && yields_to_kids(decision, item)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void apply_sets(Year& year) {
+    for (const Decision* decision : year.active) {
+        for (const LifeValue& change : decision->effects) {
+            if (!change.item.starts_with(set_prefix) || is_overruled(year, *decision, change.item)) {
+                continue;
+            }
+            const std::string target = change.item.substr(set_prefix.size());
+            year.amounts[target] = static_cast<double>(change.value);
+            if (year.keeps_budget) {
+                year.sources[target] = decision->name;
+            }
+        }
+    }
+}
+
+void apply_adds(Year& year) {
+    for (const Decision* decision : year.active) {
+        for (const LifeValue& change : decision->effects) {
+            if (!change.item.starts_with(add_prefix)) {
+                continue;
+            }
+            const std::string target = change.item.substr(add_prefix.size());
+            const auto amount = static_cast<double>(change.value);
+            year.amounts[target] += amount;
+            year.credit(target, decision->name);
+            if (target == "pay") {
+                year.receive(is_social_security(*decision) ? "benefit" : "extra", amount, decision->name);
+            }
+        }
+    }
+}
+
+void add_partner(Year& year, const Path& path) {
+    for (const Decision* decision : year.active) {
+        if (!has_partner(*decision)) {
+            continue;
+        }
+        const Partner partner = path.partner(*decision, year.age);
+        const auto kept_alone = static_cast<double>((partner.take_home - partner.tax_saved).cents);
+        year.amounts["pay"] += static_cast<double>(partner.take_home.cents);
+        year.amounts["retirement"] += static_cast<double>(partner.saved.cents);
+        year.partner_pay += kept_alone;
+        year.receive("partner_pay", kept_alone, decision->name);
+        year.receive("tax_saved", static_cast<double>(partner.tax_saved.cents), decision->name);
+    }
+    if (path.marriage(year.age) == nullptr) {
+        return;
+    }
+    for (const Decision* decision : year.active) {
+        const auto benefit = static_cast<double>(effect(*decision, "partner_benefit"));
+        year.amounts["pay"] += benefit;
+        year.partner_pay += benefit;
+        year.receive("partner_benefit", benefit, decision->name);
+    }
+}
+
+void scale_spending(Year& year) {
+    for (const Decision* decision : year.active) {
+        const std::int64_t kept = effect(*decision, "spending", 10'000);
+        if (kept == 10'000) {
+            continue;
+        }
+        for (auto& [item, amount] : year.amounts) {
+            const bool is_own = has_item(*decision, std::string{set_prefix} + item) || has_item(*decision, std::string{add_prefix} + item);
+            if (is_expense(item) && !is_own) {
+                amount *= std::max(kept / whole_percent, 0.0);
+                year.credit(item, decision->name);
+            }
+        }
+    }
+}
+
+void list_living_costs(Year& year) {
+    for (const auto& [item, amount] : year.amounts) {
+        if (is_expense(item)) {
+            year.list(year.budget, item, amount, year.sources[item]);
+        }
+    }
+}
+
+void add_other_costs(Year& year, const Decision& decision, int since) {
+    if (year.age < medicare_age) {
+        year.spend("health_until_65", static_cast<double>(effect(decision, "health_until_65")), decision.name);
+    }
+    year.spend("partner_costs", static_cast<double>(effect(decision, "partner_costs")), decision.name);
+    for (const KidCost& cost : kid_costs) {
+        year.spend(cost.item, kids_cost(decision, cost, since), decision.name);
+    }
+}
+
+void add_home(Year& year, const Decision& decision, int since, double raise) {
+    const Home home = home_after(decision, year.since_now - since, since, raise);
+    year.home_equity += home.worth - home.owed;
+    year.mortgage += home.repaid;
+    year.list(year.budget, "mortgage", home.repaid / year.prices, decision.name);
+    if (since == 0) {
+        year.at_once -= home.upfront;
+    }
+}
+
+void add_one_time_events(Year& year, const Decision& decision) {
+    year.at_once += (effect(decision, "one_off") + effect(decision, "partner_savings")) * year.prices;
+    year.kept_in_crash *= 1.0 - std::clamp(effect(decision, "market_drop") / whole_percent, 0.0, 1.0);
+}
+
+void add_decision_costs(Year& year, const Path& path) {
+    for (const Decision* decision : path.decisions) {
+        const int since = year.age - path.start(*decision);
+        if (since < 0) {
+            continue;
+        }
+        if (path.covers(*decision, year.age)) {
+            add_other_costs(year, *decision, since);
+        }
+        add_home(year, *decision, since, rate_of(path.base, "raise"));
+        if (since == 0) {
+            add_one_time_events(year, *decision);
+        }
+    }
+}
+
+double contributed(const Year& year) {
+    return amount_of(year.amounts, "retirement");
+}
+
+double invested(const Year& year) {
+    double left = amount_of(year.amounts, "pay") + contributed(year) - year.other_costs;
+    for (const auto& [item, amount] : year.amounts) {
+        left -= is_expense(item) ? amount : 0.0;
+    }
+    return left - year.mortgage / year.prices;
+}
+
+LifeYear summed_up(Year year, double net_worth) {
+    const double pay = amount_of(year.amounts, "pay");
+    const double saved = contributed(year);
+    const double left = invested(year);
+    return {.age = year.age,
+            .invested = money(left * year.prices),
+            .net_worth = money(net_worth),
+            .assets = money(year.home_equity),
+            .invested_today = money(left),
+            .net_worth_today = money(net_worth / year.prices),
+            .assets_today = money(year.home_equity / year.prices),
+            .contributed = money(saved * year.prices),
+            .contributed_today = money(saved),
+            .pay_today = money(pay),
+            .housing_today = money(amount_of(year.amounts, "expense:Rent / owning") + year.mortgage / year.prices),
+            .costs_today = money(pay + saved - left),
+            .partner_today = money(year.partner_pay),
+            .prices = year.prices,
+            .budget = std::move(year.budget),
+            .income = std::move(year.income)};
+}
+
+}
+
+void Savings::fall_to(double kept) {
+    open *= open > 0.0 ? kept : 1.0;
+    retirement *= kept;
+}
+
+void Savings::draw_on_retirement(double lost_to_tax) {
+    if (open < 0.0 && retirement > 0.0) {
+        const double taken = std::min(retirement, -open / (1.0 - lost_to_tax));
+        retirement -= taken;
+        open += taken * (1.0 - lost_to_tax);
+    }
+}
+
+void Savings::grow(double growth, double tax_drag) {
+    open *= open > 0.0 ? 1.0 + growth * (1.0 - tax_drag) : 1.0;
+    retirement *= 1.0 + growth;
+}
+
+LifeStep walk(const Path& path, Savings savings, bool keeps_budget) {
+    LifeStep step;
+    const double creep = rate_of(path.base, "creep");
+    const double tax_drag = rate_of(path.base, "tax_drag");
+    const double withdraw_tax = std::clamp(rate_of(path.base, "withdraw_tax"), 0.0, most_withdraw_tax);
+    double lifestyle = 1.0;
+    for (int age = path.current_age; age <= path.last_age(); ++age) {
+        Year year = begin_year(path, age, lifestyle, keeps_budget);
+        apply_sets(year);
+        const double earned = amount_of(year.amounts, "pay");
+        year.receive("pay", earned, year.sources["pay"]);
+        apply_adds(year);
+        add_partner(year, path);
+        scale_spending(year);
+        list_living_costs(year);
+        add_decision_costs(year, path);
+
+        savings.fall_to(year.kept_in_crash);
+        savings.open += year.at_once;
+        savings.draw_on_retirement(withdraw_tax + (age < penalty_age ? early_penalty : 0.0));
+        const double net_worth = savings.total();
+        if (money(net_worth) < Money{} && !step.runs_out) {
+            step.runs_out = age;
+        }
+
+        const double saved = contributed(year);
+        savings.grow(amount_of(year.amounts, "growth") / whole_percent, tax_drag);
+        savings.open += (invested(year) - saved) * year.prices;
+        savings.retirement += saved * year.prices;
+        lifestyle *= earned > 0.0 ? 1.0 + creep : 1.0;
+        step.years.push_back(summed_up(std::move(year), net_worth));
+    }
+    return step;
+}
+
+LifeStep walk_with_benefits(Path path, Savings savings, bool keeps_budget) {
+    const auto place = std::find_if(path.decisions.begin(), path.decisions.end(),
+                                    [](const Decision* decision) { return is_social_security(*decision); });
+    if (place == path.decisions.end()) {
+        return walk(path, savings, keeps_budget);
+    }
+    Decision benefits = **place;
+    fill_benefits(benefits, path);
+    *place = &benefits;
+    return walk(path, savings, keeps_budget);
+}
+
+}

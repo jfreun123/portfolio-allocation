@@ -6,6 +6,8 @@ struct PortfolioApp: App {
 
     init() {
         NSApplication.shared.setActivationPolicy(.regular)
+        try? Engine.startLog()
+        Engine.log("app: opened")
     }
 
     var body: some Scene {
@@ -23,6 +25,9 @@ struct PortfolioApp: App {
         }
         .commands {
             CommandGroup(replacing: .newItem) {}
+            CommandGroup(replacing: .help) {
+                Button("Show Log") { NSWorkspace.shared.activateFileViewerSelecting([Engine.logFile]) }
+            }
         }
     }
 }
@@ -57,7 +62,7 @@ enum Main {
                 ("ynab", AnyView(YnabReview(spending: spending, life: life, choices: .constant([:]), usesIncome: .constant(false)).padding(20))))
         }
         if let life = try? Engine.life(dataDirectory: value(after: "--data") ?? "") {
-            all.append(("life", AnyView(LifeScreen(life: life, scrolls: false))))
+            all.append(("life", AnyView(LifeScreen(life: life, scrolls: false, opens: value(after: "--open") ?? "", showsBudget: true))))
         }
         if let history = try? Engine.history(
             dataDirectory: value(after: "--data") ?? "", includeEstimates: CommandLine.arguments.contains("--weekly"))

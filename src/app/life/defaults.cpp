@@ -1,0 +1,290 @@
+#include "app/life/defaults.hpp"
+
+#include "app/life/items.hpp"
+#include "app/life/templates.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <string_view>
+#include <utility>
+
+namespace portfolio::app {
+
+namespace {
+
+constexpr double second_adult = 1.5;
+constexpr std::int64_t groceries_for_two = 880'000;
+constexpr std::int64_t average_partner_pay = 7'800'000;
+constexpr std::int64_t home_fees_part = 50;
+constexpr int never = oldest_age + 1;
+
+const std::map<std::string_view, std::int64_t>& usual_amounts() {
+    static const std::map<std::string_view, std::int64_t> amounts = {
+        {"asset_price", 120'000'000},
+        {"asset_help", 10'000'000},
+        {"asset_down", 2'000},
+        {"asset_rate", 720},
+        {"health_until_65", 1'400'000},
+        {"kids_daycare", 2'760'000},
+        {"kids_school", 800'000},
+        {"kids_college", 3'100'000},
+        {"partner_comp", average_partner_pay},
+        {"partner_until", 65},
+        {"benefit_cut", 3'300},
+        {"market_drop", 3'000},
+        {"spending", 9'000},
+    };
+    return amounts;
+}
+
+struct PayItems {
+    std::string comp;
+    std::string pay;
+    std::string retirement;
+};
+
+Pay pay_from_total(std::vector<LifeValue>& values, const PayItems& items, const PayRules& rules, bool sets_retirement) {
+    const Pay pay{.is_given = true, .check = paycheck(Money{find_value(values, items.comp)->value}, rules)};
+    put_fallback(values, items.pay, pay.check.take_home.cents);
+    if (sets_retirement) {
+        put_fallback(values, items.retirement, (pay.check.own_401k + pay.check.match).cents);
+    }
+    return pay;
+}
+
+Pay pay_from_take_home(std::vector<LifeValue>& values, const PayItems& items, const PayRules& rules) {
+    constexpr std::int64_t whole = 100'000;
+    const LifeValue* take_home = find_value(values, items.pay);
+    const Money total = total_for(Money{take_home == nullptr ? 0 : take_home->value}, rules);
+    const Pay pay{.is_given = false, .check = paycheck(Money{(total.cents + whole / 2) / whole * whole}, rules)};
+    put_fallback(values, items.comp, pay.check.total.cents);
+    return pay;
+}
+
+class DecisionFiller {
+public:
+    DecisionFiller(const Life& life, int current_age)
+        : base_(amounts_from(life.base)), pay_now_(life.pay), current_age_(current_age) {}
+
+    void fill_all(std::vector<Decision>& decisions) {
+        for (Decision& decision : decisions) {
+            order_.push_back(&decision);
+        }
+        std::stable_sort(order_.begin(), order_.end(), [&](const Decision* a, const Decision* b) {
+            return std::pair{start(*a), !has_partner(*a)} < std::pair{start(*b), !has_partner(*b)};
+        });
+        for (Decision* decision : order_) {
+            fill(*decision);
+            if (decision->is_on) {
+                filled_.push_back(decision);
+            }
+        }
+    }
+
+private:
+    int start(const Decision& decision) const { return start_age(decision, current_age_); }
+
+    int end(const Decision& decision) const {
+        if (sets_pay(decision) && is_job_kind(decision.kind)) {
+            return never;
+        }
+        for (const Decision* other : order_) {
+            if (other->is_on && other->name == decision.until_decision) {
+                return start(*other);
+            }
+        }
+        return decision.for_years ? start(decision) + *decision.for_years : decision.until_age.value_or(never);
+    }
+
+    const Decision* last_with(const Decision& decision, std::string_view item) const {
+        const bool skips_kids = yields_to_kids(decision, item);
+        const Decision* last = nullptr;
+        for (const Decision* other : filled_) {
+            const bool is_skipped = skips_kids && other->kind == kinds::have_kids;
+            if (has_item(*other, item) && end(*other) >= start(decision) && !is_skipped) {
+                last = other;
+            }
+        }
+        return last;
+    }
+
+    void fill(Decision& decision) {
+        const Template* kind = find_template(decision.kind);
+        decision.about = kind == nullptr ? "" : std::string{kind->about};
+        for (LifeValue& change : decision.effects) {
+            if (change.item == "asset_price") {
+                fill_amount(decision, change);
+            }
+        }
+        for (LifeValue& change : decision.effects) {
+            if (change.item != "asset_price") {
+                fill_amount(decision, change);
+            }
+        }
+        const Decision* last_job = last_with(decision, "set:pay");
+        const Pay earned = last_job == nullptr ? pay_now_ : last_job->pay.value_or(Pay{});
+        fill_pay(decision, kind, earned);
+        fill_before(decision, earned);
+    }
+
+    void fill_amount(const Decision& decision, LifeValue& change) const {
+        if (change.has_given_fallback) {
+            return;
+        }
+        change.fallback = change.item == "partner_pay" ? partner_pay_before(decision) : usual_amount(decision, change.item);
+        if (!change.is_typed) {
+            change.value = change.fallback;
+        }
+    }
+
+    std::int64_t partner_pay_before(const Decision& decision) const {
+        const Decision* job = last_with(decision, "partner_pay");
+        const Decision* wedding = last_with(decision, "partner_comp");
+        if (job != nullptr && (wedding == nullptr || start(*job) >= start(*wedding))) {
+            return effect(*job, "partner_pay");
+        }
+        return wedding == nullptr ? average_partner_pay : effect(*wedding, "partner_comp");
+    }
+
+    double creep_until(const Decision& decision) const {
+        return grown(rate_of(base_, "creep"), start(decision) - current_age_);
+    }
+
+    std::int64_t amount_before(const Decision& decision, const std::string& item) const {
+        if (!item.starts_with(set_prefix)) {
+            return 0;
+        }
+        if (const Decision* last = last_with(decision, item)) {
+            return effect(*last, item);
+        }
+        const double now = amount_of(base_, item.substr(set_prefix.size()));
+        const bool has_crept = item.starts_with(set_expense_prefix) && !yields_to_kids(decision, item);
+        return std::llround(has_crept ? now * creep_until(decision) : now);
+    }
+
+    std::int64_t usual_amount(const Decision& decision, const std::string& item) const {
+        const std::int64_t before = amount_before(decision, item);
+        if (const std::optional<std::int64_t> chosen = template_amount(decision, item, before)) {
+            return *chosen;
+        }
+        if (item == set_rent && owns_home(decision)) {
+            return effect(decision, "asset_price") / home_fees_part;
+        }
+        if (item == "asset_growth") {
+            return std::llround(amount_of(base_, "raise"));
+        }
+        if (yields_to_kids(decision, item)) {
+            return household_amount(decision, item, before);
+        }
+        const auto usual = usual_amounts().find(item);
+        return usual == usual_amounts().end() ? before : usual->second;
+    }
+
+    std::optional<std::int64_t> template_amount(const Decision& decision, const std::string& item, std::int64_t before) const {
+        const Template* kind = find_template(decision.kind);
+        const std::string_view text = kind == nullptr ? std::string_view{} : kind->value(item);
+        if (text.empty()) {
+            return std::nullopt;
+        }
+        const bool is_on_top = text.starts_with('+');
+        const std::int64_t amount = parse_value(Unit::Dollars, std::string{text.substr(is_on_top ? 1 : 0)}).value_or(0);
+        if (is_on_top) {
+            return before + amount;
+        }
+        if (item == "set:growth") {
+            return std::min(amount, before);
+        }
+        return kind->is_at_least_now ? std::max(amount, before) : amount;
+    }
+
+    std::int64_t household_amount(const Decision& decision, const std::string& item, std::int64_t before) const {
+        const double creep = last_with(decision, item) == nullptr ? creep_until(decision) : 1.0;
+        const bool is_shared = decision.kind != kinds::marry || item == set_rent;
+        const std::int64_t amount = std::llround(before * (is_shared ? 1.0 : second_adult) * creep);
+        const bool is_groceries_for_two = decision.kind == kinds::marry && item == "set:expense:Groceries";
+        return is_groceries_for_two ? std::max(amount, groceries_for_two) : amount;
+    }
+
+    void fill_pay(Decision& decision, const Template* kind, const Pay& earned) const {
+        const bool has_total = has_item(decision, "comp");
+        if (!has_total && effect(decision, "set:pay") <= 0) {
+            return;
+        }
+        const LifeValue* take_home = find_value(decision.effects, "set:pay");
+        const bool is_open = !has_total && !(take_home != nullptr && take_home->is_typed);
+        if (is_open && decision.kind == kinds::change_jobs) {
+            put_fallback(decision.effects, "comp", earned.check.total.cents);
+            decision.pay = Pay{.is_given = false, .check = earned.check};
+            return;
+        }
+        const std::string usual{kind == nullptr ? std::string_view{} : kind->value("comp")};
+        if (is_open && !usual.empty()) {
+            put_fallback(decision.effects, "comp", parse_value(Unit::Dollars, usual).value_or(0));
+        }
+        const PayItems items{"comp", "set:pay", "set:retirement"};
+        const PayRules rules = pay_rules(base_);
+        const bool sets_retirement = kind == nullptr || kind->value("set:retirement").empty();
+        decision.pay = effect(decision, "comp") > 0 ? pay_from_total(decision.effects, items, rules, sets_retirement)
+                                                    : pay_from_take_home(decision.effects, items, rules);
+    }
+
+    void fill_before(Decision& decision, const Pay& earned) const {
+        for (LifeValue& change : decision.effects) {
+            if (change.item == "comp") {
+                change.before = earned.check.total.cents;
+            } else if (change.item.starts_with(set_prefix) && !change.item.starts_with(set_expense_prefix)) {
+                change.before = amount_before(decision, change.item);
+            }
+        }
+    }
+
+    Amounts base_;
+    Pay pay_now_;
+    int current_age_;
+    std::vector<Decision*> order_;
+    std::vector<const Decision*> filled_;
+};
+
+}
+
+void fill_base(Life& life, const Holdings& today) {
+    const double stocks = std::clamp(today.stocks, 0.0, 1.0);
+    life.mix_growth = std::llround((stocks * stock_growth + (1.0 - stocks) * other_growth) * 1'000.0) * 10;
+    life.mix_crash = std::llround(stocks * stock_crash * 100.0) * 100;
+    const std::pair<const char*, std::int64_t> usual[] = {
+        {"end_age", long_life},
+        {"growth", life.mix_growth},
+        {"tax_drag", 2'000},
+        {"raise", 300},
+        {"creep", 100},
+        {"withdraw_tax", 1'000},
+        {"crash", life.mix_crash},
+        {"own_401k", 600},
+        {"match_401k", 600},
+        {"married", 0},
+        {"pay", 0},
+        {"retirement", today.contributed.cents},
+    };
+    for (const auto& [item, value] : usual) {
+        const LifeValue* known = find_value(life.base, item);
+        if (known == nullptr || (known->is_typed && known->fallback == 0)) {
+            put_fallback(life.base, item, value);
+        }
+    }
+    const PayRules rules = pay_rules(amounts_from(life.base));
+    const PayItems items{"comp", "pay", "retirement"};
+    const LifeValue* total = find_value(life.base, items.comp);
+    const bool has_total = total != nullptr && total->is_typed && total->value > 0;
+    life.pay = has_total ? pay_from_total(life.base, items, rules, true) : pay_from_take_home(life.base, items, rules);
+}
+
+void fill_decisions(Life& life, int current_age) {
+    for (Decision& decision : life.decisions) {
+        if (!decision.is_from_age_typed) {
+            decision.from_age = decision.from_age_fallback;
+        }
+    }
+    DecisionFiller{life, current_age}.fill_all(life.decisions);
+}
+
+}

@@ -3,13 +3,17 @@
 #include "app/audit.hpp"
 #include "app/benchmark.hpp"
 #include "app/life.hpp"
+#include "app/life/today.hpp"
+#include "app/profile.hpp"
 #include "app/years.hpp"
 #include "app/history.hpp"
 #include "app/estimate.hpp"
 #include "app/service.hpp"
 #include "capi/json.hpp"
+#include "capi/life_json.hpp"
 #include "core/csv.hpp"
 #include "core/date.hpp"
+#include "core/log.hpp"
 #include "core/money.hpp"
 #include "oop/allocation.hpp"
 #include "oop/import.hpp"
@@ -46,6 +50,7 @@ char* duplicate(const std::string& text) {
 }
 
 char* failure(std::string_view message) {
+    log(LogLevel::Warning, "answered with an error: {}", message);
     Json json;
     json.begin_object();
     json.member_boolean("ok", false);
@@ -1179,229 +1184,15 @@ char* pf_set_year(const char* data_dir, const char* year_text, const char* field
 
 char* pf_life(const char* data_dir_text) {
     const std::filesystem::path data_dir{or_empty(data_dir_text)};
-    const auto review = app::years(data_dir, "");
-    if (!review) {
-        return failure(review.error());
+    const auto today = app::read_today(data_dir);
+    if (!today) {
+        return failure(today.error());
     }
-    Money today;
-    if (!review->rows.empty()) {
-        today = Money{review->rows.back().net_worth.shown().value_or(0)};
-    }
-    const auto birth = app::birth_date(data_dir);
-    if (!birth) {
-        return failure(birth.error());
-    }
-    std::optional<int> age;
-    const auto dates = oop::list_snapshots(data_dir);
-    if (*birth && dates && !dates->empty()) {
-        age = app::age_on(**birth, dates->back());
-    }
-    app::Holdings held;
-    held.net_worth = today;
-    if (dates && !dates->empty()) {
-        const auto scheme = oop::read_categories(data_dir);
-        if (!scheme) {
-            return failure(scheme.error());
-        }
-        const auto latest = oop::read_snapshot(data_dir, *scheme, dates->back());
-        if (!latest) {
-            return failure(latest.error());
-        }
-        for (const oop::Account& account : latest->accounts()) {
-            if (account.tax_type() == TaxType::Roth || account.tax_type() == TaxType::Traditional) {
-                held.retirement += account.value();
-            }
-        }
-        for (const oop::Slice& slice : oop::by_asset_class(*latest, *scheme)) {
-            if (slice.label == "Equities" && latest->value().cents > 0) {
-                held.stocks = static_cast<double>(slice.value.cents) / latest->value().cents;
-            }
-        }
-        if (app::has_history(data_dir)) {
-            const auto money = app::money_history(data_dir);
-            if (!money) {
-                return failure(money.error());
-            }
-            const auto last = std::chrono::sys_days{dates->back()};
-            const auto covered = money->first ? last - std::chrono::sys_days{*money->first} : std::chrono::days{0};
-            for (const app::MoneyMove& move : money->moves) {
-                const oop::Account* account = latest->find_account(move.account);
-                const auto age_in_days = last - std::chrono::sys_days{move.date};
-                if (covered >= std::chrono::days{330} && account != nullptr && move.kind == app::MoveKind::Deposit &&
-                    (account->tax_type() == TaxType::Roth || account->tax_type() == TaxType::Traditional) &&
-                    age_in_days >= std::chrono::days{0} && age_in_days < std::chrono::days{365}) {
-                    held.contributed += move.amount;
-                }
-            }
-            held.contributed = std::max(held.contributed, Money{});
-        }
-    }
-    const auto life = app::life(data_dir, held, age);
+    const auto life = app::life(data_dir, today->holdings, today->age);
     if (!life) {
         return failure(life.error());
     }
-    Json json;
-    const auto optional_age = [&](std::string_view name, const std::optional<int>& value) {
-        json.key(name);
-        if (value) {
-            json.number(*value);
-        } else {
-            json.null();
-        }
-    };
-    const auto write_values = [&](std::string_view name, const std::vector<app::LifeValue>& values) {
-        json.key(name);
-        json.begin_array();
-        for (const app::LifeValue& value : values) {
-            json.begin_object();
-            json.member("item", value.item);
-            json.member_number("value", value.value);
-            json.member_number("fallback", value.fallback);
-            json.member_boolean("is_typed", value.is_typed);
-            if (value.before) {
-                json.member_number("before", *value.before);
-            }
-            json.end_object();
-        }
-        json.end_array();
-    };
-    const auto write_pay = [&](const app::Pay& pay) {
-        json.begin_object();
-        json.member_boolean("is_given", pay.is_given);
-        json.member_number("total", pay.check.total.cents);
-        json.member_number("federal", pay.check.federal.cents);
-        json.member_number("state", pay.check.state.cents);
-        json.member_number("city", pay.check.city.cents);
-        json.member_number("payroll", pay.check.payroll.cents);
-        json.member_number("own", pay.check.own_401k.cents);
-        json.member_number("match", pay.check.match.cents);
-        json.member_number("take_home", pay.check.take_home.cents);
-        json.end_object();
-    };
-    json.begin_object();
-    json.member_boolean("ok", true);
-    json.member_number("today", today.cents);
-    json.member_number("retirement_today", held.retirement.cents);
-    json.member_number("stocks_percent", static_cast<std::int64_t>(held.stocks * 100.0 + 0.5));
-    json.member_number("mix_growth", life->mix_growth);
-    json.key("pay");
-    write_pay(life->pay);
-    json.member_number("mix_crash", life->mix_crash);
-    json.member_number("lasts_to", life->lasts_to);
-    if (life->shortfall) {
-        json.key("shortfall");
-        json.begin_object();
-        json.member_number("first_age", life->shortfall->first_age);
-        json.member_number("last_age", life->shortfall->last_age);
-        json.member_number("worst", life->shortfall->worst.cents);
-        json.end_object();
-    }
-    optional_age("mistake", life->mistake);
-    json.key("stages");
-    json.begin_array();
-    for (const app::Stage& stage : life->stages) {
-        json.begin_object();
-        json.member_number("first_age", stage.first_age);
-        json.member_number("last_age", stage.last_age);
-        json.member_number("own_pay", stage.own_pay.cents);
-        json.member_number("partner_pay", stage.partner_pay.cents);
-        json.member_number("contributed", stage.contributed.cents);
-        for (const auto& [name, lines] : {std::pair{"budget", &stage.budget}, std::pair{"income", &stage.income}}) {
-            json.key(name);
-            json.begin_array();
-            for (const app::BudgetLine& line : *lines) {
-                json.begin_object();
-                json.member("item", line.item);
-                json.member_number("amount", line.amount.cents);
-                json.member("source", line.source);
-                json.end_object();
-            }
-            json.end_array();
-        }
-        json.end_object();
-    }
-    json.end_array();
-    if (life->left_behind) {
-        json.member_number("left_behind", life->left_behind->cents);
-        json.member_number("left_in_home", life->left_in_home.cents);
-    }
-    json.member("birth_date", *birth ? format_date(**birth) : "");
-    optional_age("current_age", life->current_age);
-    optional_age("age_from_birth", age);
-    json.key("templates");
-    json.begin_array();
-    for (const std::string& name : app::decision_templates()) {
-        json.string(name);
-    }
-    json.end_array();
-    write_values("base", life->base);
-    json.key("decisions");
-    json.begin_array();
-    for (const app::Decision& decision : life->decisions) {
-        json.begin_object();
-        json.member("name", decision.name);
-        json.member("about", decision.about);
-        json.member("kind", decision.kind);
-        json.member("until_decision", decision.until_decision);
-        json.member("warning", decision.warning);
-        json.member_boolean("is_job", decision.is_job);
-        json.member_boolean("is_on", decision.is_on);
-        optional_age("from_age", decision.from_age);
-        optional_age("from_age_fallback", decision.from_age_fallback);
-        json.member_boolean("is_from_age_typed", decision.is_from_age_typed);
-        optional_age("until_age", decision.until_age);
-        optional_age("for_years", decision.for_years);
-        if (decision.partner) {
-            json.key("partner");
-            json.begin_object();
-            json.member_number("take_home", decision.partner->take_home.cents);
-            json.member_number("saved", decision.partner->saved.cents);
-            json.member_number("tax_saved", decision.partner->tax_saved.cents);
-            json.end_object();
-        }
-        optional_age("earliest", decision.earliest);
-        optional_age("earliest_safe", decision.earliest_safe);
-        write_values("effects", decision.effects);
-        json.key("pay");
-        if (decision.pay) {
-            write_pay(*decision.pay);
-        } else {
-            json.null();
-        }
-        json.end_object();
-    }
-    json.end_array();
-    const auto write_steps = [&](std::string_view name, const std::vector<app::LifeStep>& steps, bool is_brief) {
-        json.key(name);
-        json.begin_array();
-        for (const app::LifeStep& step : steps) {
-            const std::size_t skipped = is_brief && !step.years.empty() ? step.years.size() - 1 : 0;
-            json.begin_object();
-            json.member("decision", step.decision);
-            optional_age("runs_out", step.runs_out);
-            json.key("years");
-            json.begin_array();
-            for (const app::LifeYear& year : std::span{step.years}.subspan(skipped)) {
-                json.begin_array();
-                for (const std::int64_t value :
-                     {std::int64_t{year.age}, year.invested.cents, year.net_worth.cents, year.assets.cents,
-                      year.invested_today.cents, year.net_worth_today.cents, year.assets_today.cents, year.contributed.cents,
-                      year.contributed_today.cents, year.pay_today.cents, year.housing_today.cents, year.costs_today.cents,
-                      static_cast<std::int64_t>(std::llround(year.prices * 1'000'000.0)), year.partner_today.cents}) {
-                    json.number(value);
-                }
-                json.end_array();
-            }
-            json.end_array();
-            json.end_object();
-        }
-        json.end_array();
-    };
-    write_steps("steps", life->steps, false);
-    write_steps("without", life->without, true);
-    write_steps("crashed", life->crashed ? std::vector{*life->crashed} : std::vector<app::LifeStep>{}, false);
-    json.end_object();
-    return duplicate(json.text());
+    return duplicate(capi::life_json(*life, *today));
 }
 
 char* pf_set_life(const char* data_dir, const char* kind, const char* name, const char* item, const char* value) {
@@ -1456,6 +1247,15 @@ char* pf_backup(const char* data_dir_text, const char* destination_text) {
     json.member("path", saved->string());
     json.end_object();
     return duplicate(json.text());
+}
+
+char* pf_log_to(const char* path) {
+    const auto opened = log_to_file(std::filesystem::path{or_empty(path)});
+    return opened ? succeeded() : failure(opened.error());
+}
+
+void pf_log(const char* text) {
+    log(LogLevel::Info, "{}", or_empty(text));
 }
 
 void pf_free(char* text) {

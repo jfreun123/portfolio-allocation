@@ -11,6 +11,9 @@
  * pf_history covers everything stored when from is empty. Otherwise it
  * starts on that exact date, rebuilding what was held then if there is no
  * snapshot or estimate for it, and every return is measured from there.
+ *
+ * pf_log_to appends what the engine does to a file from then on, and pf_log
+ * adds a line of the app's own. Without it nothing is logged.
  */
 #ifndef PORTFOLIO_C_H
 #define PORTFOLIO_C_H
@@ -42,6 +45,8 @@ char* pf_resolve_account(const char* data_dir, const char* label);
 char* pf_set_category(const char* data_dir, const char* symbol, const char* category);
 char* pf_set_tax_type(const char* data_dir, const char* account, const char* tax_type);
 char* pf_backup(const char* data_dir, const char* destination);
+char* pf_log_to(const char* path);
+void pf_log(const char* text);
 void pf_free(char* text);
 
 #ifdef __cplusplus

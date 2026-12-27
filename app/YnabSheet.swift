@@ -6,11 +6,10 @@ struct YnabReview: View {
     @Binding var choices: [String: String]
     @Binding var usesIncome: Bool
 
-    private var lines: [String] { YnabReview.lines(life) }
+    private var lines: [String] { Ynab.offeredLines(existing) }
+    private var existing: [String] { YnabReview.existing(life) }
 
-    static func lines(_ life: Life) -> [String] {
-        life.base.map(\.item).filter { $0.hasPrefix("expense:") }.map { String($0.dropFirst(8)) }
-    }
+    static func existing(_ life: Life) -> [String] { life.expenses.map { LifeItem.title($0.item) } }
 
     private func monthly(_ yearly: Int) -> String { Format.dollars(Int((Double(yearly) / 12).rounded())) }
 
@@ -65,8 +64,8 @@ struct YnabReview: View {
     }
 
     private var preview: some View {
-        let budget = Ynab.budget(spending, choices: choices, lines: lines)
-        let now = lines.reduce(0) { $0 + (life.value("expense:\($1)") ?? 0) }
+        let budget = Ynab.budget(spending, choices: choices, existing: existing)
+        let now = existing.reduce(0) { $0 + (life.value("expense:\($1)") ?? 0) }
         let new = budget.reduce(0) { $0 + $1.yearly }
         return VStack(alignment: .leading, spacing: 8) {
             Text("2. Your monthly budget").font(.headline)
@@ -161,8 +160,10 @@ struct YnabSheet: View {
                 if isNew { Ynab.token = token }
                 isConnected = true
                 spending = try await Ynab.spending(fetch, plan: plan, today: Store.today())
+                Engine.log("ynab: read \(spending?.categories.count ?? 0) categories")
                 status = ""
             } catch {
+                Engine.log("ynab: could not read the spending")
                 status = error.localizedDescription
             }
             isLoading = false
@@ -223,7 +224,7 @@ struct YnabSheet: View {
                 if let spending {
                     Button("Use these numbers") {
                         Ynab.choices = Ynab.choices.merging(choices) { $1 }
-                        let budget = Ynab.budget(spending, choices: choices, lines: YnabReview.lines(life))
+                        let budget = Ynab.budget(spending, choices: choices, existing: YnabReview.existing(life))
                         if store.setBudget(budget, pay: usesIncome ? spending.yearly(spending.income) : nil) { dismiss() }
                     }
                     .keyboardShortcut(.defaultAction)
