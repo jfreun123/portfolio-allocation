@@ -226,7 +226,7 @@ struct YnabSheet: View {
                     }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isLoading)
-                    .help("Replace the expenses in What I do now with the YNAB column")
+                    .help("Replace the expenses in Starting expenses with the YNAB column")
                 } else if !isConnected {
                     Button("Connect") {
                         let entered = token.trimmingCharacters(in: .whitespacesAndNewlines)

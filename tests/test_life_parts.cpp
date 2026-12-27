@@ -199,14 +199,14 @@ TEST_CASE("a walk invests what is left each year") {
 }
 
 TEST_CASE("work can stop once savings cover the rest") {
-    Decision retire = decision("Retire / FI", 60, {{.item = "set:pay", .value = 0}});
-    retire.is_job = true;
-    const Path path = path_of({{"end_age", 39}, {"pay", 200}, {"expense:Food", 100}}, {&retire});
-    CHECK(earliest_age(path, 0, Savings{}, 0) == 35);
-    CHECK(earliest_age(path, 0, Savings{.open = 1'000.0}, 0) == 30);
-    CHECK(earliest_age(path, 0, Savings{.open = 1'000.0}, 5'000) == 33);
-    retire.effects.push_back({.item = "leave", .value = 200});
-    CHECK(earliest_age(path, 0, Savings{}, 0) == 36);
+    Life life{.base = {{.item = "end_age", .value = 95}, {.item = "pay", .value = 200}, {.item = "expense:Food", .value = 100}},
+              .decisions = {decision("Retire / FI", 60, {{.item = "set:pay", .value = 0}})},
+              .current_age = 86};
+    CHECK(earliest_age(life, 0, Savings{}, 0) == 91);
+    CHECK(earliest_age(life, 0, Savings{.open = 1'000.0}, 0) == 86);
+    CHECK(earliest_age(life, 0, Savings{.open = 1'000.0}, 5'000) == 89);
+    life.decisions[0].effects.push_back({.item = "leave", .value = 200});
+    CHECK(earliest_age(life, 0, Savings{}, 0) == 92);
 }
 
 TEST_CASE("defaults build on the decision before") {

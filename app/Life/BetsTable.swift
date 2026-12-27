@@ -19,7 +19,7 @@ struct BetMark: View {
 extension Life {
     private static let clashes: [Set<String>] = [
         ["job_never", "job_late"], ["job_never", "job_short"], ["job_never", "job_more"], ["job_never", "job_less"], ["job_less", "job_more"], ["marry_never", "partner"],
-        ["marry_never", "partner_more"], ["partner", "partner_more"], ["growth", "growth_more"], ["inflation", "inflation_less"],
+        ["marry_never", "partner_more"], ["marry_never", "divorce"], ["marry_never", "partner_stops"], ["job_never", "job_early"], ["job_late", "job_early"], ["creep", "creep_less"], ["partner", "partner_more"], ["growth", "growth_more"], ["inflation", "inflation_less"],
     ]
 
     func isOn(_ item: String) -> Bool { (value(item) ?? 0) != 0 }
@@ -42,6 +42,7 @@ extension Life {
         guard retiring != nil else {
             return before.runsOut == after.runsOut ? "no difference" : after.runsOut.map { "money runs out at \($0)" } ?? "money lasts"
         }
+        if after.earliest == nil, before.earliest != nil, let broke = after.runsOut, let retiring, broke < start(retiring) { return "broke at \(broke)" }
         guard let age = after.earliest else { return before.earliest != nil ? "never" : before.runsOut == after.runsOut ? "no difference" : "still never" }
         guard let planned = before.earliest else { return "at \(age)" }
         let years = abs(age - planned)
@@ -61,9 +62,14 @@ struct TickRow<Label: View>: View {
     let toggle: () -> Void
     @ViewBuilder let label: Label
 
+    private func tick() {
+        NSApp?.keyWindow?.makeFirstResponder(nil)
+        toggle()
+    }
+
     var body: some View {
         HStack(spacing: 8) {
-            Button(action: toggle) {
+            Button(action: tick) {
                 Image(systemName: isTicked ? "checkmark.square.fill" : "square")
                     .font(.title3)
                     .foregroundStyle(isTicked ? color : .secondary)
@@ -79,7 +85,7 @@ struct TickRow<Label: View>: View {
         .padding(.horizontal, 8)
         .background(RoundedRectangle(cornerRadius: 6).fill(isTicked ? color.opacity(0.14) : .clear))
         .contentShape(Rectangle())
-        .onTapGesture(perform: toggle)
+        .onTapGesture(perform: tick)
     }
 }
 
@@ -146,9 +152,65 @@ struct BetsTable: View {
             Text("years early")
             age(max(setback.age - (life.value("bad_kids_early") ?? 0), life.firstAge))
         case "kids_cost":
-            Text("Daycare, school and college cost")
+            Text("Kids cost")
             field("bad_kids_cost", .percent)
+            Text("more than you expect")
+        case "divorce":
+            Text("You divorce at")
+            field("bad_divorce_age", .age, width: 40)
+            Text("and lose")
+            field("bad_divorce_share", .percent)
+            Text("of your savings")
+        case "partner_stops":
+            Text("Your partner stops working at")
+            field("bad_partner_stops", .age, width: 40)
+        case "parent":
+            Text("A parent needs care at")
+            field("bad_parent_age", .age, width: 40)
+            Text("and it costs you")
+            field("bad_parent_cost", .dollars, width: 84)
+        case "old_care":
+            Text("You need")
+            field("bad_care_years", .age, width: 36)
+            Text("years of care at")
+            field("bad_care_age", .age, width: 40)
+            Text("for")
+            field("bad_care_cost", .dollars, width: 84)
+            Text("a year")
+        case "flat":
+            Text("Investments don't grow for the first")
+            field("bad_flat_years", .age, width: 40)
+            Text("years")
+        case "creep":
+            Text("Your spending creeps up")
+            field("bad_creep", .percent)
+            Text("a year, not \(LifeText.percent(life.value("creep") ?? 0))")
+        case "creep_less":
+            Text("Your spending creeps up only")
+            field("good_creep", .percent)
+            Text("not \(LifeText.percent(life.value("creep") ?? 0))")
+        case "home_cost":
+            Text("“\(setback.decision)” costs")
+            field("bad_home_cost", .percent)
             Text("more")
+        case "home_help":
+            Text("Family adds")
+            field("good_home_help", .dollars, width: 84)
+            Text("toward “\(setback.decision)”")
+        case "job_early":
+            Text(job(setback.decision) + " comes")
+            field("good_job_early", .age, width: 40)
+            Text("years early")
+            age(setback.age)
+        case "side":
+            Text("A side business brings")
+            field("good_side_pay", .dollars, width: 84)
+            Text("a year until")
+            field("good_side_until", .age, width: 40)
+        case "college_less":
+            Text("College costs")
+            field("good_college", .percent)
+            Text("less")
         case "health":
             Text("A health problem at")
             field("bad_health_age", .age, width: 40)
@@ -175,7 +237,7 @@ struct BetsTable: View {
             Text("more")
         case "windfall":
             Text("You come into")
-            field("good_windfall", .dollars, width: 84)
+            field("good_windfall", .dollars, width: 100)
             Text("at")
             field("good_windfall_age", .age, width: 40)
         case "growth_more":
@@ -199,13 +261,23 @@ struct BetsTable: View {
         case "marry_never": "Everything else stays, kids and home included, so you'd pay for them alone"
         case "job_lost": "You find lower-paid work, by default half of what you make now, and the rest of your plan goes on as before" + (setback.next.isEmpty ? "" : ". On its own, that's until “\(setback.next)” starts")
         case "job_replaced": "No other job comes after that. This is pay before tax, in today's money, until you retire"
-        case "kids_cost": "On top of the \(LifeText.short(setback.amount)) your plan has for both kids. Food, rent and the rest stay the same"
+        case "kids_cost": "On top of the \(LifeText.short(setback.amount)) your plan has: daycare, school and college, and everything they add to your other costs. Housing stays the same"
         case "health": "One bill in today's money, after insurance. Include any pay you'd miss"
         case "crash": "It assumes you never win the loss back. The size follows your mix, with stocks falling 37% as they did in 2008"
         case "inflation": "Pay and costs rise with prices, so what hurts is that your investments buy less"
         case "windfall": "An inheritance, a company that sells, stock that takes off. After tax, in today's money"
         case "growth_more": "Until you stop working. If you set a growth rate for after that, it stays"
         case "inflation_less": "Pay and costs rise with prices, so what helps is that your investments buy more"
+        case "divorce": "You keep the kids' costs and the home, and your partner's pay and Social Security stop. Alimony and lawyers aren't counted"
+        case "partner_stops": "For good, such as to stay home with the kids. By default that's when the first one comes"
+        case "parent": "One amount in today's money, however long it lasts"
+        case "old_care": "In today's money. The default is about what a private nursing home room costs across the US. New York is closer to $190,000"
+        case "flat": "From now on, whatever you expect after that"
+        case "creep", "creep_less": "How much more you spend each year on top of inflation, while you work"
+        case "home_cost": "The price goes up, and the taxes and fees with it unless you typed your own"
+        case "home_help": "A gift, so you don't pay it back"
+        case "side": "What's left after tax, in today's money, from now on. It goes on after you retire, until that age"
+        case "college_less": "Scholarships, financial aid or a cheaper school"
         case "job_never", "job_late": "You keep the job you have until then"
         default: "Tick it to see it together with the others"
         }
@@ -221,10 +293,10 @@ struct BetsTable: View {
         .padding(.bottom, 4)
     }
 
-    private func fix(_ item: String, clashing: String? = nil, @ViewBuilder _ label: () -> some View) -> some View {
+    private func fix(_ item: String, clashing: [String] = [], @ViewBuilder _ label: () -> some View) -> some View {
         let alone = life.fixes.first { $0.item == item }?.alone ?? life.together
         return TickRow(isTicked: life.isOn(item), color: .accentColor, effect: life.change(from: life.together, to: alone), effectColor: color(of: alone, against: life.together)) {
-            store.setLife("base", "", [(item, life.isOn(item) ? "" : "1")] + (clashing.map { [($0, "")] } ?? []))
+            store.setLife("base", "", [(item, life.isOn(item) ? "" : "1")] + clashing.map { ($0, "") })
         } label: {
             label()
         }
@@ -242,32 +314,57 @@ struct BetsTable: View {
         ) {
             store.setLife("base", "", life.ticking(setback))
         } label: {
-            Image(systemName: BetKind(setback).icon).foregroundStyle(BetKind(setback).color).frame(width: 20)
+            if setback.isGood { Image(systemName: BetKind(setback).icon).foregroundStyle(BetKind(setback).color).frame(width: 20) }
             title(setback)
         }
         .help(detail(setback))
     }
 
-    private var home: Decision? { life.path.first(where: \.ownsHome) }
+    private var home: Decision? { life.path.first { $0.ownsHome && life.start($0) > life.firstAge } }
+    private var partnerStops: Int? { life.path.compactMap { $0.value("partner_until") }.max() }
     private var leaves: Bool { life.path.contains { ($0.value("leave") ?? 0) > 0 } }
-    private var hasPlanB: Bool {
-        life.isOn("plan_b_spend_less") || life.isOn("plan_b_spend_more") || (leaves && life.isOn("plan_b_leave_less")) || (home != nil && life.isOn("plan_b_skip_home"))
+    private var planB: [String] {
+        ["plan_b_spend_less", "plan_b_spend_more"] + (leaves ? ["plan_b_leave_less"] : []) + (partnerStops == nil ? [] : ["plan_b_partner_works"])
+            + (home == nil ? [] : homePlans)
+    }
+    private let homePlans = ["plan_b_wait_home", "plan_b_cheaper_home", "plan_b_skip_home"]
+    private var hasPlanB: Bool { planB.contains(where: life.isOn) }
+    private var effect: String { life.retiring == nil ? "On its own" : "On its own, you'd retire" }
+
+    private var wrong: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            heading("What could go wrong", effect)
+            ForEach(BetKind.allCases, id: \.self) { kind in
+                let bets = life.setbacks.filter { !$0.isGood && BetKind($0) == kind }
+                if !bets.isEmpty {
+                    Label(kind.rawValue, systemImage: kind.icon)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(kind.color)
+                        .padding(.horizontal, 8)
+                        .padding(.top, kind == .work ? 2 : 10)
+                        .padding(.bottom, 2)
+                    ForEach(bets) { bet($0) }
+                }
+            }
+        }
     }
 
-    private var choices: some View {
+    private var right: some View {
         VStack(alignment: .leading, spacing: 2) {
-            let effect = life.retiring == nil ? "On its own" : "On its own, you'd retire"
-            heading("What could go wrong", effect)
-            ForEach(life.setbacks.filter { !$0.isGood }) { bet($0) }
-            heading("What could go right", effect).padding(.top, 14)
+            heading("What could go right", effect)
             ForEach(life.setbacks.filter(\.isGood)) { bet($0) }
-            heading("What you'd do about it", effect).padding(.top, 14)
-            fix("plan_b_spend_less", clashing: "plan_b_spend_more") {
+        }
+    }
+
+    private var fixes: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            heading("What you'd do about it", effect)
+            fix("plan_b_spend_less", clashing: ["plan_b_spend_more"]) {
                 Text("Spend")
                 field("plan_b_spending", .percent)
                 Text("less, except on housing and kids")
             }
-            fix("plan_b_spend_more", clashing: "plan_b_spend_less") {
+            fix("plan_b_spend_more", clashing: ["plan_b_spend_less"]) {
                 Text("Spend")
                 field("plan_b_spending_more", .percent)
                 Text("more, except on housing and kids")
@@ -279,8 +376,28 @@ struct BetsTable: View {
                     Text("behind")
                 }
             }
+            if let partnerStops {
+                fix("plan_b_partner_works") {
+                    Text("Your partner works until you're")
+                    field("plan_b_partner_until", .age, width: 40)
+                    Text("not \(partnerStops)")
+                }
+                .help("Does nothing if you ticked that they stop working early")
+            }
             if let home {
-                fix("plan_b_skip_home") {
+                fix("plan_b_wait_home", clashing: ["plan_b_skip_home"]) {
+                    Text("“\(home.name)”")
+                    field("plan_b_home_wait", .age, width: 40)
+                    Text("years later")
+                    age(life.start(home) + (life.value("plan_b_home_wait") ?? 0))
+                }
+                .help("You keep renting until then, for the rent in your plan")
+                fix("plan_b_cheaper_home", clashing: ["plan_b_skip_home"]) {
+                    Text("“\(home.name)” for")
+                    field("plan_b_home_price", .dollars, width: 100)
+                    Text("not \(LifeText.short(home.value("asset_price") ?? 0))")
+                }
+                fix("plan_b_skip_home", clashing: ["plan_b_wait_home", "plan_b_cheaper_home"]) {
                     Text("Skip “\(home.name)” and rent for")
                     MonthlyField(entry: life.entry("plan_b_rent"), width: 76) { store.setLife("base", "", "plan_b_rent", $0) }
                     Text("a month")
@@ -288,6 +405,7 @@ struct BetsTable: View {
                 .help("Only counts if you haven't bought it by then. Starts from the rent you'd be paying just before you buy")
             }
         }
+        .padding(.horizontal, -8)
     }
 
     @ViewBuilder private func result(_ title: String, _ outcome: BetOutcome, against before: BetOutcome, _ comparison: String) -> some View {
@@ -304,7 +422,13 @@ struct BetsTable: View {
             } else if change == "still never", let was = before.runsOut {
                 Text("But your money lasts to \(outcome.runsOut ?? life.lastAge), not \(was)").fontWeight(.medium)
             }
+            if let countsOn = countsOnWindfall(outcome) { Text(countsOn).foregroundStyle(Palette.warning) }
         }
+    }
+
+    private func countsOnWindfall(_ outcome: BetOutcome) -> String? {
+        guard let windfall = life.ticked.first(where: { $0.bet == "windfall" }), let age = outcome.earliest, age < windfall.age else { return nil }
+        return "That counts on the \(LifeText.short(life.value("good_windfall") ?? 0)) still coming at \(windfall.age)."
     }
 
     private var roomToSpend: String? {
@@ -346,18 +470,17 @@ struct BetsTable: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .help("Everything but housing, daycare, school and college, with your money still lasting to \(life.lastsTo)")
             }
+            Divider()
+            fixes
             if hasPlanB {
                 Divider()
                 result(count == 0 ? "If you did this anyway" : "And you do something about it", life.withPlanB, against: life.together, "than doing nothing")
                 if let rentCostsMore { Text(rentCostsMore).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
-            } else if count > 0 {
-                Divider()
-                Text("Tick what you'd do about it to see what changes.").foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
         }
         .padding(16)
-        .frame(maxWidth: 440, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 10).fill(Color.secondary.opacity(0.08)))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.35)))
     }
@@ -369,14 +492,16 @@ struct BetsTable: View {
                 Text("Tick as many as you like. The tables below follow, and your plan stays as it is.").foregroundStyle(.secondary)
                 Spacer()
                 Button("Untick all") {
-                    store.setLife("base", "", (life.ticked.map(\.item) + ["plan_b_spend_less", "plan_b_spend_more", "plan_b_leave_less", "plan_b_skip_home"]).map { ($0, "") })
+                    store.setLife("base", "", (life.ticked.map(\.item) + planB).map { ($0, "") })
                 }
                 .disabled(life.ticked.isEmpty && !hasPlanB)
             }
             HStack(alignment: .top, spacing: 24) {
-                choices.frame(width: 610)
-                answer
-                Spacer(minLength: 0)
+                wrong.frame(width: 590)
+                VStack(alignment: .leading, spacing: 18) {
+                    answer
+                    right.padding(.horizontal, 8)
+                }
             }
             .fixedSize(horizontal: false, vertical: true)
         }

@@ -8,8 +8,9 @@ enum BetKind: String, CaseIterable {
 
     init(_ setback: Setback) {
         switch setback.bet {
-        case "growth", "growth_more", "crash", "inflation", "inflation_less", "benefits", "windfall": self = .money
-        case "health": self = .health
+        case "growth", "growth_more", "flat", "crash", "inflation", "inflation_less", "creep", "creep_less", "benefits", "windfall", "home_cost", "home_help": self = .money
+        case "health", "parent", "old_care": self = .health
+        case "side": self = .work
         case let bet where bet.hasPrefix("job"): self = .work
         default: self = .family
         }
@@ -42,6 +43,10 @@ struct Bet: Identifiable {
 }
 
 extension Life {
+    static let expected = "@expected"
+    static let expectedTitle = "Expected parameters"
+    static let nowTitle = "Starting expenses"
+
     var bets: [Bet] { workBets + familyBets + healthBets + moneyBets }
 
     private func setback(_ bets: String...) -> Setback? { setbacks.first { bets.contains($0.bet) } }
@@ -50,7 +55,7 @@ extension Life {
         var found: [Bet] = []
         if setback("job_lost") != nil {
             let next = path.filter(\.isJob).map(start).min()
-            found.append(Bet(kind: .work, text: "You keep your \(LifeText.short(pay.total)) job" + (next.map { " until \($0)" } ?? ""), decision: ""))
+            found.append(Bet(kind: .work, text: "You keep your \(LifeText.short(pay.total)) job" + (next.map { " until \($0)" } ?? ""), decision: Life.expected))
         }
         if let name = setback("job_never", "job_late", "job_short")?.decision, let job = path.first(where: { $0.name == name }), let total = job.pay?.total {
             found.append(Bet(kind: .work, text: "You land a \(LifeText.short(total)) job at \(start(job))", decision: name))
@@ -70,29 +75,44 @@ extension Life {
                 found.append(Bet(kind: .family, text: "They bring \(LifeText.short(savings)) in savings", decision: name))
             }
         }
+        if let marriage = setback("divorce") {
+            found.append(Bet(kind: .family, text: "You stay married", decision: marriage.decision))
+        }
         if let kids = setback("kids_early") {
             found.append(Bet(kind: .family, text: "Your first kid comes at \(kids.age)", decision: kids.decision))
         }
         if let kids = setback("kids_cost") {
-            found.append(Bet(kind: .family, text: "Daycare, school and college cost \(LifeText.short(kids.amount)) in all", decision: kids.decision))
+            found.append(Bet(kind: .family, text: "Raising your kids costs \(LifeText.short(kids.amount)) in all, housing aside", decision: kids.decision))
         }
         return found
     }
 
     private var healthBets: [Bet] {
-        setback("health") == nil ? [] : [Bet(kind: .health, text: "You have no major health problem", decision: "")]
+        setback("health") == nil
+            ? []
+            : [
+                Bet(kind: .health, text: "You have no major health problem", decision: Life.expected),
+                Bet(kind: .health, text: "Nobody needs years of care", decision: Life.expected),
+            ]
     }
 
     private var moneyBets: [Bet] {
         var found: [Bet] = []
         if setback("growth") != nil {
-            found.append(Bet(kind: .money, text: "Investments grow \(LifeText.percent(value("growth") ?? 0)) a year", decision: ""))
+            found.append(Bet(kind: .money, text: "Investments grow \(LifeText.percent(value("growth") ?? 0)) a year", decision: Life.expected))
         }
         if let crash = setback("crash") {
             found.append(Bet(kind: .money, text: "No crash when you stop working at \(crash.age)", decision: crash.decision))
         }
         if setback("inflation") != nil {
-            found.append(Bet(kind: .money, text: "Inflation is \(LifeText.percent(inflation))", decision: ""))
+            found.append(Bet(kind: .money, text: "Inflation is \(LifeText.percent(inflation))", decision: Life.expected))
+        }
+        if setback("creep") != nil {
+            let creep = value("creep") ?? 0
+            found.append(Bet(kind: .money, text: creep == 0 ? "Your spending only follows inflation" : "Your spending creeps up only \(LifeText.percent(creep)) a year", decision: Life.expected))
+        }
+        if let home = setback("home_cost"), let price = path.first(where: { $0.name == home.decision })?.value("asset_price") {
+            found.append(Bet(kind: .money, text: "Your home costs \(LifeText.short(price))", decision: home.decision))
         }
         if let benefits = setback("benefits") {
             found.append(Bet(kind: .money, text: "Social Security still pays at \(benefits.age)", decision: benefits.decision))
@@ -100,7 +120,9 @@ extension Life {
         return found
     }
 
-    func bet(on decision: Decision?) -> BetKind? { bets.first { $0.decision == decision?.name ?? "" }?.kind }
+    func bet(on name: String) -> BetKind? {
+        name == Life.expected ? .money : bets.first { $0.decision == name }?.kind
+    }
 }
 
 struct TodaysMoneyBanner: View {

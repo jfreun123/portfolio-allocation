@@ -2,6 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -95,7 +96,9 @@ struct Plans {
         maybe(80, "expense:Food", 0, 20'000);
         for (const char* bet : {"wrong_job_never", "wrong_job_late", "wrong_job_short", "wrong_job_less", "wrong_job_lost", "wrong_job_replaced", "wrong_marry_never",
                                 "wrong_partner", "wrong_kids_early", "wrong_kids_cost", "wrong_health", "wrong_growth", "wrong_crash",
-                                "wrong_inflation", "wrong_benefits", "right_job_more", "right_partner_more", "right_windfall", "right_growth_more",
+                                "wrong_inflation", "wrong_benefits", "wrong_divorce", "wrong_partner_stops", "wrong_parent", "wrong_old_care", "wrong_flat",
+                                "wrong_home_cost", "wrong_creep", "right_job_early", "right_side", "right_college_less", "right_home_help", "right_creep_less",
+                                "plan_b_partner_works", "plan_b_wait_home", "plan_b_cheaper_home", "right_job_more", "right_partner_more", "right_windfall", "right_growth_more",
                                 "right_inflation_less", "plan_b_spend_less", "plan_b_spend_more", "plan_b_leave_less", "plan_b_skip_home"}) {
             maybe(ticks, bet, 1, 1);
         }
@@ -151,6 +154,39 @@ TEST_CASE("a second working-out agrees with the first on random plans with rando
             CHECK(life->risks.as_ticked->steps.back().runs_out == life->risks.with_plan_b.runs_out);
         }
     }
+}
+
+TEST_CASE("stopping work at the earliest age it gives is what a plan with that age typed gives too") {
+    int tried = 0;
+    for (unsigned seed = 1; seed <= 400; ++seed) {
+        Plans plans(seed);
+        plans.write();
+        const app::Holdings today{Money{plans.pick(0, 50'000'000)}, Money{plans.pick(0, 20'000'000)}, 0.8, Money{plans.pick(0, 3'000'000)}};
+        const auto before = app::life(plans.path, today, std::nullopt);
+        REQUIRE(before);
+        for (const app::Decision& decision : before->decisions) {
+            const auto starts_with_it = [&](const app::Decision& other) { return other.name != decision.name && other.is_on && other.from_age == decision.earliest; };
+            const bool is_tied = std::any_of(before->decisions.begin(), before->decisions.end(), starts_with_it);
+            if (!decision.is_on || !decision.is_job || !decision.earliest || is_tied) {
+                continue;
+            }
+            INFO("seed " << seed << ", " << decision.name << " at " << *decision.earliest);
+            plans = Plans(seed);
+            plans.write();
+            REQUIRE(app::set_life(plans.path, "decision", decision.name, "from_savings", ""));
+            REQUIRE(app::set_life(plans.path, "decision", decision.name, "from_age", std::to_string(*decision.earliest)));
+            const auto after = app::life(plans.path, today, std::nullopt);
+            REQUIRE(after);
+            CHECK_FALSE(after->steps.back().runs_out);
+            for (const app::Decision& moved : after->decisions) {
+                if (moved.name == decision.name) {
+                    CHECK(moved.earliest == decision.earliest);
+                }
+            }
+            ++tried;
+        }
+    }
+    CHECK(tried > 50);
 }
 
 TEST_CASE("the second working-out notices a wrong year") {

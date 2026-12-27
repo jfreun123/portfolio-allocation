@@ -8,7 +8,6 @@ struct LifeScreen: View {
     @AppStorage("lifeDollars") private var dollars = Dollars.today
     @State private var opened: String
     @State private var showsBudget: Bool
-    @State private var showsDetails = false
     @State private var showsYears = false
     @State private var showsYnab = false
     @State private var isWide = true
@@ -31,13 +30,13 @@ struct LifeScreen: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 14) {
                 HStack(spacing: 8) {
-                    Text(edit?.decision.name ?? "What I do now").font(.headline).lineLimit(1)
-                    if let kind = life.bet(on: edit?.decision) { BetMark(kind: kind) }
+                    Text(edit?.decision.name ?? (opened == Life.expected ? Life.expectedTitle : Life.nowTitle)).font(.headline).lineLimit(1)
+                    if let kind = life.bet(on: edit?.decision.name ?? opened) { BetMark(kind: kind) }
                 }
                 Spacer()
                 if let edit {
                     DecisionControls(edit: edit, opened: $opened)
-                } else {
+                } else if opened != Life.expected {
                     Button("Fill in from YNAB…") { showsYnab = true }
                         .help("Replace these expenses with what you really spent over the last 12 months")
                         .sheet(isPresented: $showsYnab) { YnabSheet(life: life) }
@@ -49,8 +48,10 @@ struct LifeScreen: View {
             Group {
                 if let edit {
                     Sealed { DecisionEditor(life: life, edit: edit, opened: $opened, showsBudget: $showsBudget) }
+                } else if opened == Life.expected {
+                    Sealed { NowSettings(life: life, store: store) }
                 } else {
-                    Sealed { NowEditor(life: life, store: store, showsDetails: $showsDetails) }
+                    Sealed { NowEditor(life: life, store: store) }
                 }
             }
             .id(opened)
@@ -109,7 +110,7 @@ struct LifeScreen: View {
         return AnyView(
             BudgetTable(
                 budget: isTicked ? budget.readOnly : budget, creep: shown.value("creep") ?? 0,
-                inflation: dollars == .actual ? shown.inflation : nil, save: store.saveCost,
+                inflation: dollars == .actual ? shown.inflation : nil, canShorten: true, save: store.saveCost,
                 open: { name in if life.decisions.contains(where: { $0.name == name }) { opened = name } }))
     }
 
@@ -145,7 +146,7 @@ struct LifeScreen: View {
         MaybeScroll(enabled: scrolls) {
             VStack(alignment: .leading, spacing: 20) {
                 if life.steps.isEmpty {
-                    Text("Add your date of birth under “What I do now” to see where you end up.").font(.title3)
+                    Text("Add your date of birth under “\(Life.expectedTitle)” to see where you end up.").font(.title3)
                 } else {
                     LifeAnswer(life: life, plan: plan, opened: $opened)
                 }

@@ -7,6 +7,7 @@
 #include "app/life/items.hpp"
 #include "app/life/retire.hpp"
 #include "app/life/stages.hpp"
+#include "app/life/templates.hpp"
 #include "app/life/timing.hpp"
 #include "app/life/walk.hpp"
 #include "app/recheck.hpp"
@@ -63,6 +64,21 @@ void fill_costs_before(std::vector<Decision>& decisions, const Path& path, const
     }
 }
 
+void fill_bet_amounts(Life& life, const Path& path) {
+    for (const Decision* decision : path.decisions) {
+        if (has_partner(*decision)) {
+            put_fallback(life.base, "bad_divorce_age", path.start(*decision) + 10);
+            put_fallback(life.base, "plan_b_partner_until", std::min<std::int64_t>(effect(*decision, "partner_until") + 5, oldest_age));
+        }
+        if (decision->kind == kinds::have_kids) {
+            put_fallback(life.base, "bad_partner_stops", path.start(*decision));
+        }
+        if (owns_home(*decision)) {
+            put_fallback(life.base, "plan_b_home_price", effect(*decision, "asset_price") / 4 * 3);
+        }
+    }
+}
+
 void fill_rent_without_home(Life& life) {
     for (const Decision& decision : life.decisions) {
         const LifeValue* rent = find_value(decision.effects, "set:expense:Rent / owning");
@@ -97,27 +113,14 @@ void fill_left_behind(Life& life, const Path& long_path, Savings start) {
     life.left_behind = last.net_worth_today + last.assets_today;
 }
 
-std::size_t place_on(Path& path, const Decision& decision) {
-    auto place = std::find(path.decisions.begin(), path.decisions.end(), &decision);
-    if (place == path.decisions.end()) {
-        place = std::find_if(path.decisions.begin(), path.decisions.end(), [&](const Decision* other) {
-            return other->from_age.value_or(0) > decision.from_age.value_or(0);
-        });
-        place = path.decisions.insert(place, &decision);
-    }
-    return static_cast<std::size_t>(place - path.decisions.begin());
-}
-
-void fill_earliest(std::vector<Decision>& decisions, const Path& long_path, Savings start) {
-    const std::int64_t crash = std::llround(amount_of(long_path.base, "crash"));
-    for (Decision& decision : decisions) {
-        if (!sets_pay(decision) || decision.is_waiting) {
-            continue;
+void fill_earliest(Life& life, Savings start) {
+    const std::int64_t crash = std::llround(amount_of(amounts_from(life.base), "crash"));
+    for (std::size_t i = 0; i < life.decisions.size(); ++i) {
+        Decision& decision = life.decisions[i];
+        if (sets_pay(decision) && !decision.is_waiting) {
+            decision.earliest = earliest_age(life, i, start, 0);
+            decision.earliest_safe = earliest_age(life, i, start, crash);
         }
-        Path path = long_path;
-        const std::size_t index = place_on(path, decision);
-        decision.earliest = earliest_age(path, index, start, 0);
-        decision.earliest_safe = earliest_age(path, index, start, crash);
     }
 }
 
@@ -138,6 +141,7 @@ Path work_out(Life& life, Savings start) {
     life.stages = split_stages(life.steps.back().years);
     fill_costs_before(life.decisions, path, life.steps.back().years);
     fill_rent_without_home(life);
+    fill_bet_amounts(life, path);
     life.lasts_to = std::max(path.last_age(), long_life);
     return path;
 }
@@ -191,7 +195,7 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
     Path long_path = work_out(life, start);
     long_path.base["end_age"] = life.lasts_to;
     fill_left_behind(life, long_path, start);
-    fill_earliest(life.decisions, long_path, start);
+    fill_earliest(life, start);
 
     life.risks = risks(given, life, today);
     check(life);

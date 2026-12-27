@@ -18,6 +18,18 @@ constexpr std::int64_t average_partner_pay = 7'800'000;
 constexpr std::int64_t home_fees_part = 50;
 constexpr int never = oldest_age + 1;
 
+struct KidExtra {
+    std::string_view item;
+    std::int64_t yearly = 0;
+    bool is_in_everything_else = false;
+};
+
+constexpr KidExtra kid_extras[] = {
+    {"expense:Clothes", 180'000, true},    {"expense:Shopping", 240'000, true}, {"expense:Activities", 240'000, true},
+    {"expense:Personal care", 60'000, true}, {"expense:Transportation", 240'000}, {"expense:Gifts", 60'000},
+    {"expense:Subscriptions", 24'000},     {"expense:Insurance", 60'000},
+};
+
 const std::map<std::string_view, std::int64_t>& usual_amounts() {
     static const std::map<std::string_view, std::int64_t> amounts = {
         {"asset_price", 120'000'000},
@@ -111,6 +123,7 @@ private:
     void fill(Decision& decision) {
         const Template* kind = find_template(decision.kind);
         decision.about = kind == nullptr ? "" : std::string{kind->about};
+        add_kid_extras(decision);
         for (LifeValue& change : decision.effects) {
             if (change.item == "asset_price") {
                 fill_amount(decision, change);
@@ -125,6 +138,30 @@ private:
         const Pay earned = last_job == nullptr ? pay_now_ : last_job->pay.value_or(Pay{});
         fill_pay(decision, kind, earned);
         fill_before(decision, earned);
+    }
+
+    void add_kid_extras(Decision& decision) const {
+        if (decision.kind != kinds::have_kids) {
+            return;
+        }
+        for (const KidExtra& extra : kid_extras) {
+            const std::string item = std::string{set_prefix} + std::string{extra.item};
+            if (base_.contains(std::string{extra.item}) && !has_item(decision, item)) {
+                put_fallback(decision.effects, item, 0);
+            }
+        }
+    }
+
+    std::int64_t kid_extra(std::string_view target, std::int64_t on_top) const {
+        for (const KidExtra& extra : kid_extras) {
+            if (target == extra.item) {
+                return extra.yearly;
+            }
+            if (extra.is_in_everything_else && base_.contains(std::string{extra.item})) {
+                on_top -= extra.yearly;
+            }
+        }
+        return on_top;
     }
 
     void fill_amount(const Decision& decision, LifeValue& change) const {
@@ -195,13 +232,15 @@ private:
     std::optional<std::int64_t> template_amount(const Decision& decision, const std::string& item, std::int64_t before) const {
         const Template* kind = find_template(decision.kind);
         const std::string_view text = kind == nullptr ? std::string_view{} : kind->value(item);
+        const bool is_kids_cost = decision.kind == kinds::have_kids && item.starts_with(set_expense_prefix);
         if (text.empty()) {
-            return std::nullopt;
+            const std::int64_t extra = is_kids_cost ? kid_extra(item.substr(set_prefix.size()), 0) : 0;
+            return extra > 0 ? std::optional{before + extra} : std::nullopt;
         }
         const bool is_on_top = text.starts_with('+');
         const std::int64_t amount = parse_value(Unit::Dollars, std::string{text.substr(is_on_top ? 1 : 0)}).value_or(0);
         if (is_on_top) {
-            return before + amount;
+            return before + (is_kids_cost ? kid_extra(item.substr(set_prefix.size()), amount) : amount);
         }
         if (item == "set:growth") {
             return std::min(amount, before);
@@ -293,6 +332,20 @@ void fill_base(Life& life, const Holdings& today) {
         {"plan_b_spending", 2'000},
         {"plan_b_spending_more", 2'000},
         {"plan_b_leave", 0},
+        {"plan_b_home_wait", 3},
+        {"bad_divorce_share", 5'000},
+        {"bad_parent_age", life.current_age.value_or(0) + 25},
+        {"bad_parent_cost", 20'000'000},
+        {"bad_care_age", 85},
+        {"bad_care_years", 3},
+        {"bad_care_cost", 13'000'000},
+        {"bad_flat_years", 10},
+        {"bad_home_cost", 3'000},
+        {"good_job_early", 2},
+        {"good_side_pay", 3'000'000},
+        {"good_side_until", 65},
+        {"good_college", 5'000},
+        {"good_home_help", 10'000'000},
     };
     for (const auto& [item, value] : usual) {
         const LifeValue* known = find_value(life.base, item);
@@ -304,6 +357,9 @@ void fill_base(Life& life, const Holdings& today) {
     put_fallback(life.base, "good_growth", find_value(life.base, "growth")->value + 200);
     put_fallback(life.base, "good_inflation", find_value(life.base, "raise")->value - 100);
     put_fallback(life.base, "bad_inflation", find_value(life.base, "raise")->value + 200);
+    const std::int64_t creep = find_value(life.base, "creep")->value;
+    put_fallback(life.base, "bad_creep", creep + 100);
+    put_fallback(life.base, "good_creep", std::max<std::int64_t>(creep - 100, 0));
     const PayRules rules = pay_rules(amounts_from(life.base));
     const PayItems items{"comp", "pay", "retirement"};
     const LifeValue* total = find_value(life.base, items.comp);

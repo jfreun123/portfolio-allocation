@@ -54,7 +54,7 @@ extension Life {
         let since = setter.map(start) ?? firstAge
         var steps: [String] = []
         if let given, LifeItem.isExpense(item) {
-            steps.append("\(LifeText.perMonth(given)) a month, set at \(since) by \(setter?.name ?? "What I do now")")
+            steps.append("\(LifeText.perMonth(given)) a month, set at \(since) by \(setter?.name ?? Life.nowTitle)")
             if abs(now - given) >= 600 {
                 steps.append("\(LifeText.perMonth(now)) a month at \(age), after \(LifeText.percent(value("creep") ?? 0)) a year of lifestyle creep while you work")
             }

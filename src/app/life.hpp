@@ -42,13 +42,30 @@
  *   bad_ai_age, bad_ai_pay
  *                     when AI takes the job for good, and the yearly pay before
  *                     tax from then on
- *   bad_kids_cost     percent more that daycare, school and college cost
+ *   bad_kids_cost     percent more that kids cost: daycare, school and college,
+ *                     and what they add to every other cost but housing
  *   bad_health_age, bad_health_cost
  *                     when a health problem comes and what it costs, once
- *   bad_inflation     what raise turns out to be
+ *   bad_inflation, bad_creep
+ *                     what raise and creep turn out to be
+ *   bad_divorce_age, bad_divorce_share
+ *                     when a marriage ends, and the percent of savings that goes
+ *   bad_partner_stops your age when a partner stops working for good
+ *   bad_parent_age, bad_parent_cost
+ *                     when a parent needs care and what it costs, once
+ *   bad_care_age, bad_care_years, bad_care_cost
+ *                     when you need care, for how long, and what it costs a year
+ *   bad_flat_years    years from now in which investments don't grow
+ *   bad_home_cost     percent more than planned a home costs
  *   good_job_pay, good_partner, good_growth, good_inflation
  *                     how well bets could go: percent more the best job pays,
  *                     percent more a partner brings, growth and raise
+ *   good_job_early    years sooner than planned the best job comes
+ *   good_side_pay, good_side_until
+ *                     yearly money after tax from a side business, and until when
+ *   good_college      percent less than planned college costs
+ *   good_home_help    what family adds toward a home
+ *   good_creep        what creep turns out to be
  *   good_windfall_age, good_windfall
  *                     when unplanned money comes, and how much
  *   wrong_BET, right_BET
@@ -59,6 +76,10 @@
  *   plan_b_spending, plan_b_spending_more, plan_b_leave
  *                     percent less or more to spend, housing aside, and what
  *                     to leave behind instead
+ *   plan_b_partner_works, plan_b_wait_home, plan_b_cheaper_home
+ *                     1 for a partner who works until plan_b_partner_until, a
+ *                     home bought plan_b_home_wait years later, and one that
+ *                     costs plan_b_home_price
  *   plan_b_rent       yearly rent for good when the home is skipped. Empty
  *                     keeps the rents already in the plan
  *   withdraw_tax      percent lost to tax on money taken from retirement

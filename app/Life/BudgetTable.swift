@@ -5,6 +5,7 @@ struct BudgetTable: View {
     let creep: Int
     var inflation: Int?
     var showsTotals = true
+    var canShorten = false
     var header: AnyView?
     var retirement: BudgetRow?
     var addCost: ((String) -> Void)?
@@ -14,10 +15,15 @@ struct BudgetTable: View {
     var kids: DecisionEdit?
     let save: (BudgetRow, String) -> Void
     let open: (String) -> Void
+    @AppStorage("showsBudgetDetails") private var showsDetails = false
 
     private var stage: Stage { budget.stage }
     private var old: Stage? { budget.old }
     private var compares: Bool { old != nil }
+    private var isShort: Bool { canShorten && !showsDetails }
+    private var shown: (income: [BudgetRow], costs: [BudgetRow], rest: [BudgetRow]) {
+        isShort ? budget.highlights : (budget.income, budget.costs, [])
+    }
 
     private var columns: some View {
         GridRow {
@@ -124,6 +130,22 @@ struct BudgetTable: View {
         .frame(minHeight: 22)
     }
 
+    private func others(_ rows: [BudgetRow]) -> some View {
+        let now = rows.reduce(0) { $0 + $1.now }
+        let past = compares ? rows.reduce(0) { $0 + ($1.before ?? $1.now) } : nil
+        let moved = now - (past ?? now)
+        return GridRow {
+            Text("\(rows.count) other \(rows.count == 1 ? "cost" : "costs")")
+            before(past, isShown: BudgetRow.isWorthShowing(moved))
+            Text(LifeText.perMonth(now)).padding(.trailing, 6)
+            change(moved, isGood: moved < 0, isShown: BudgetRow.isWorthShowing(moved))
+            Text(LifeText.perYear(now)).padding(.trailing, 6)
+        }
+        .foregroundStyle(.secondary)
+        .frame(minHeight: 22)
+        .help(rows.map(\.title).joined(separator: ", "))
+    }
+
     private func total(_ title: String, _ now: Int, _ before: Int?, isGoodUp: Bool = true, isResult: Bool = false) -> some View {
         let moved = now - (before ?? now)
         let isMoved = BudgetRow.isWorthShowing(moved)
@@ -161,13 +183,23 @@ struct BudgetTable: View {
     }
 
     @ViewBuilder private var whatsLeft: some View {
-        heading(Text("What's left"))
-        total("Into investments", stage.left, old?.left)
+        if !isShort {
+            heading(Text("What's left"))
+            total("Into investments", stage.left, old?.left)
+        }
         if let retirement { line(retirement).fontWeight(retirement.isPart ? .regular : .semibold) }
-        if retirement?.isPart ?? true {
+        if !isShort, retirement?.isPart ?? true {
             total("Into 401(k) plans", stage.contributed, old?.contributed)
         }
         total("Added to savings", stage.saved, old?.saved, isResult: true)
+        if canShorten {
+            GridRow {
+                Button(showsDetails ? "Show less" : "Show details") { showsDetails.toggle() }
+                    .buttonStyle(.link)
+                    .help(showsDetails ? "Only the biggest changes" : "Every line of the budget, and where the rest goes")
+            }
+            .padding(.top, 6)
+        }
     }
 
     var body: some View {
@@ -175,17 +207,18 @@ struct BudgetTable: View {
             if let header { header }
             columns
             if let moneyIn { settings(moneyIn) }
-            ForEach(budget.income) { line($0) }
-            if budget.income.filter({ !$0.isBeforeTax }).count != 1 { total("Total in", stage.received, old?.received) }
+            ForEach(shown.income) { line($0) }
+            if shown.income.filter({ !$0.isBeforeTax }).count != 1 { total("Total in", stage.received, old?.received) }
             moneyOutHeading
             if let moneyOut { settings(moneyOut) }
-            ForEach(budget.costs) { line($0) }
+            ForEach(shown.costs) { line($0) }
+            if !shown.rest.isEmpty { others(shown.rest) }
             if let addCost {
                 GridRow {
                     EditCell(text: "", prompt: "Add an expense", width: 150, alignment: .leading) { if !$0.isEmpty { addCost($0) } }
                 }
             }
-            if BudgetRow.isWorthShowing(budget.drift) { driftLine }
+            if !isShort, BudgetRow.isWorthShowing(budget.drift) { driftLine }
             if showsTotals {
                 total("Total out", stage.spent, old?.spent, isGoodUp: false)
                 whatsLeft

@@ -57,6 +57,8 @@ struct DecisionList: View {
             .padding(.bottom, 6)
             headings
             DecisionRow(life: life, store: store, color: color, decision: nil, step: life.steps.first, opened: $opened)
+            Divider()
+            ExpectedRow(life: life, color: color, opened: $opened)
             ForEach(life.inOrder) { decision in
                 Divider()
                 DecisionRow(
@@ -64,6 +66,35 @@ struct DecisionList: View {
                     opened: $opened)
             }
         }
+    }
+}
+
+private struct ExpectedRow: View {
+    let life: Life
+    let color: Color
+    @Binding var opened: String
+
+    var body: some View {
+        Button { opened = Life.expected } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "person.circle.fill").font(.title2).foregroundStyle(color).frame(width: 26, height: 26)
+                HStack(spacing: 6) {
+                    Text(Life.expectedTitle).fontWeight(.medium)
+                    if let kind = life.bet(on: Life.expected) { BetMark(kind: kind) }
+                }
+                Spacer(minLength: 0)
+                Text("\(LifeText.percent(life.value("growth") ?? 0)) growth, \(LifeText.percent(life.inflation)) inflation").font(.callout).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("What you expect of growth, inflation and the rest. See and change them")
+        .font(.title3)
+        .monospacedDigit()
+        .lineLimit(1)
+        .padding(.horizontal, 10)
+        .frame(height: 42)
+        .background(RoundedRectangle(cornerRadius: 8).fill(opened == Life.expected ? color.opacity(0.18) : .clear))
     }
 }
 
@@ -122,8 +153,8 @@ private struct DecisionRow: View {
             toggle
             Button { opened = name } label: {
                 HStack(spacing: 6) {
-                    Text(decision?.name ?? "What I do now").fontWeight(.medium)
-                    if let kind = life.bet(on: decision) { BetMark(kind: kind) }
+                    Text(decision?.name ?? Life.nowTitle).fontWeight(.medium)
+                    if let kind = life.bet(on: decision?.name ?? "") { BetMark(kind: kind) }
                 }
                 .frame(width: 176, alignment: .leading).contentShape(Rectangle())
             }
@@ -175,7 +206,7 @@ private struct Outcome: View {
 
     private var help: String {
         if isFirst { return "Where you end up if nothing changes" }
-        if isLater { return "This makes no difference by the last age shown. Raise Look ahead to age, under What I do now, to see it" }
+        if isLater { return "This makes no difference by the last age shown. Raise Look ahead to age, under \(Life.expectedTitle), to see it" }
         return life.breaksPlan(step) ? "Without this, your money wouldn't run out" : "How much more or less you end up with than the same plan without this"
     }
 

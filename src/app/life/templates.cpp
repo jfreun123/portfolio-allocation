@@ -47,8 +47,9 @@ const std::vector<Template>& templates() {
          "College menus fill in a yearly cost for each kid, before any aid. Tutoring is two hours a week at $75. "
          "Religious is the average for Catholic schools in New York. Private is a well-known Brooklyn or Manhattan "
          "school. College is the national average with housing and food. "
-         "Everything else is their clothes, sports, lessons, toys and haircuts, on top of your own. It is what "
-         "higher-income families in the urban Northeast spend, from the USDA, at today's prices. A car is not "
+         "Their clothes, sports, lessons, toys and haircuts come on top of your own. Together they are what "
+         "higher-income families in the urban Northeast spend, from the USDA, at today's prices. Getting around, gifts, "
+         "subscriptions and life insurance go up by a rough guess. A car is not "
          "counted. Any other cost you already spend more on stays as it is.",
          {{"from_age", "32"},
           {"set:expense:Rent / owning", "80400"},

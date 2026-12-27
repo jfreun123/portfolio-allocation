@@ -951,7 +951,7 @@ void add_half_pay(const Folder& folder) {
 TEST_CASE("each bet gone wrong is the same as changing the plan by hand") {
     const Folder folder = working_life();
     const app::Life life = folder.read();
-    CHECK(life.risks.setbacks.size() == 14);
+    CHECK(life.risks.setbacks.size() == 20);
     CHECK(setback(life, "job_short").age == 35);
     CHECK(setback(life, "job_short").next == "Teach");
     CHECK(setback(life, "job_lost").age == 31);
@@ -1032,7 +1032,7 @@ TEST_CASE("health and money bets gone wrong are the same as changing the plan by
     is_same(folder.read(), setback(life, "health").alone);
 }
 
-TEST_CASE("the kids bet counts what daycare, school and college cost") {
+TEST_CASE("the kids bet counts all that kids cost but housing") {
     const Folder folder = working_life();
     REQUIRE(app::add_decision(folder.path, "Have kids", "Kids"));
     CHECK(folder.decision("Kids", "from_age", "34"));
@@ -1041,7 +1041,16 @@ TEST_CASE("the kids bet counts what daycare, school and college cost") {
     CHECK(folder.decision("Kids", "kids_tuition", "0"));
     CHECK(folder.decision("Kids", "kids_college", "40000"));
     const app::Life life = folder.read();
-    CHECK(setback(life, "kids_cost").amount == Money{32'000'000});
+    std::int64_t living = 0;
+    for (const app::LifeValue& cost : named(life, "Kids").effects) {
+        const bool is_living = cost.item.starts_with("set:expense:") && cost.item != "set:expense:Rent / owning";
+        if (is_living && cost.value > cost.before.value()) {
+            living += cost.value - *cost.before;
+            CHECK(folder.decision("Kids", cost.item, std::to_string((cost.value + (cost.value - *cost.before) / 2) / 100)));
+        }
+    }
+    CHECK(living > 0);
+    CHECK(setback(life, "kids_cost").amount == Money{32'000'000 + living * app::kids_years});
     CHECK(folder.decision("Kids", "kids_college", "60000"));
     is_same(folder.read(), setback(life, "kids_cost").alone);
 }
@@ -1076,6 +1085,89 @@ TEST_CASE("bets that go right are the same as changing the plan by hand") {
     CHECK(folder.decision("Windfall", "from_age", "40"));
     CHECK(folder.decision("Windfall", "one_off", "500000"));
     is_same(folder.read(), setback(life, "windfall").alone);
+}
+
+TEST_CASE("kids raise every cost they touch, without counting any twice") {
+    const Folder folder = working_life();
+    REQUIRE(app::add_decision(folder.path, "Have kids", "Kids"));
+    CHECK(folder.decision("Kids", "from_age", "34"));
+    const auto added = [&](const std::string& item) {
+        const app::Life life = folder.read();
+        const app::LifeValue* cost = app::find_value(named(life, "Kids").effects, "set:expense:" + item);
+        return cost == nullptr ? 0 : (cost->value - *cost->before) / 100;
+    };
+    CHECK(added("Everything else") == 9'600);
+    CHECK(added("Clothes") == 0);
+    CHECK(folder.base("expense:Clothes", "1000"));
+    CHECK(folder.base("expense:Transportation", "2000"));
+    CHECK(added("Clothes") == 1'800);
+    CHECK(added("Everything else") == 7'800);
+    CHECK(added("Transportation") == 2'400);
+    CHECK(folder.decision("Kids", "set:expense:Clothes", "5000"));
+    CHECK(added("Clothes") == 4'000);
+}
+
+TEST_CASE("the rest of the bets and plan B are the same as changing the plan by hand") {
+    const Folder folder = working_life();
+    CHECK(folder.base("growth", "5"));
+    CHECK(folder.base("creep", "1"));
+    REQUIRE(app::add_decision(folder.path, "Get married", "Marry"));
+    CHECK(folder.decision("Marry", "from_age", "33"));
+    CHECK(folder.decision("Marry", "partner_comp", "100000"));
+    CHECK(folder.decision("Marry", "partner_until", "55"));
+    REQUIRE(app::add_decision(folder.path, "Have kids", "Kids"));
+    CHECK(folder.decision("Kids", "from_age", "34"));
+    REQUIRE(app::add_decision(folder.path, "Buy a home", "Home"));
+    CHECK(folder.decision("Home", "from_age", "36"));
+    CHECK(folder.decision("Home", "asset_price", "400000"));
+    CHECK(folder.decision("Home", "asset_help", "10000"));
+    CHECK(folder.decision("Kids", "kids_college", "40000"));
+    const app::Life life = folder.read();
+    const auto fixed = [&](const std::string& item) {
+        for (const app::Fix& fix : life.risks.fixes) {
+            if (fix.item == item) {
+                return fix.alone;
+            }
+        }
+        FAIL("no such fix: " << item);
+        return app::Outcome{};
+    };
+    const auto check = [&](const std::string& name, const std::string& item, const std::string& changed, const std::string& back, const app::Outcome& expected) {
+        INFO(item);
+        CHECK(folder.decision(name, item, changed));
+        is_same(folder.read(), expected);
+        CHECK(folder.decision(name, item, back));
+    };
+    check("Marry", "partner_until", "34", "55", setback(life, "partner_stops").alone);
+    check("Marry", "partner_until", "60", "55", fixed("plan_b_partner_works"));
+    check("Home", "asset_price", "520000", "400000", setback(life, "home_cost").alone);
+    check("Home", "asset_price", "300000", "400000", fixed("plan_b_cheaper_home"));
+    check("Home", "asset_help", "110000", "10000", setback(life, "home_help").alone);
+    check("Home", "from_age", "39", "36", fixed("plan_b_wait_home"));
+    check("Kids", "kids_college", "20000", "40000", setback(life, "college_less").alone);
+    check("Big job", "from_age", "30", "32", setback(life, "job_early").alone);
+    CHECK(folder.base("creep", "2"));
+    is_same(folder.read(), setback(life, "creep").alone);
+    CHECK(folder.base("creep", "0"));
+    is_same(folder.read(), setback(life, "creep_less").alone);
+    CHECK(folder.base("creep", "1"));
+
+    const auto happens = [&](const std::string& from, const std::vector<std::pair<std::string, std::string>>& changes, const app::Outcome& expected) {
+        INFO(changes.front().first);
+        REQUIRE(app::add_decision(folder.path, "Something else", "Event"));
+        CHECK(folder.decision("Event", "from_age", from));
+        for (const auto& [item, value] : changes) {
+            CHECK(folder.decision("Event", item, value));
+        }
+        is_same(folder.read(), expected);
+        CHECK(app::delete_decision(folder.path, "Event"));
+    };
+    happens("55", {{"one_off", "-200000"}}, setback(life, "parent").alone);
+    happens("85", {{"add:expense:Care", "130000"}, {"for_years", "3"}}, setback(life, "old_care").alone);
+    happens("30", {{"set:growth", "0"}, {"for_years", "10"}}, setback(life, "flat").alone);
+    happens("30", {{"add:pay", "30000"}, {"until_age", "65"}}, setback(life, "side").alone);
+    CHECK(folder.decision("Marry", "until_age", "43"));
+    happens("43", {{"market_drop", "50"}}, setback(life, "divorce").alone);
 }
 
 TEST_CASE("the room to spend is the most that still lets work stop as planned") {

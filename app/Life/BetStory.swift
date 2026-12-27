@@ -5,13 +5,15 @@ extension Life {
 
     var workStory: String {
         var words = ""
-        for (index, pay) in story.pay.enumerated() {
-            let next = index + 1 < story.pay.count ? story.pay[index + 1] : nil
+        let steps = story.pay.enumerated().filter { $0.offset == 0 || $0.element.total != story.pay[$0.offset - 1].total }.map(\.element)
+        for (index, pay) in steps.enumerated() {
+            let next = index + 1 < steps.count ? steps[index + 1] : nil
             guard pay.total > 0 else { break }
             words += (words.isEmpty ? "You earn " : ", then ") + LifeText.short(pay.total)
             words += next.map { $0.total > 0 ? " until \($0.age)" : " until you retire" } ?? " for good"
         }
-        return words.isEmpty ? "You don't work" : words
+        let side = isTicked("side") ? ". A side business brings \(LifeText.short(value("good_side_pay") ?? 0)) a year until \(value("good_side_until") ?? 0)" : ""
+        return (words.isEmpty ? "You don't work" : words) + side
     }
 
     var familyStory: String {
@@ -23,17 +25,29 @@ extension Life {
             parts.append("You don't marry")
         }
         if let age = story.firstKid { parts.append("Your first kid comes at \(age)") }
-        if isTicked("kids_cost") { parts.append("Daycare, school and college cost \(LifeText.percent(value("bad_kids_cost") ?? 0)) more") }
+        if isTicked("divorce") { parts.append("You divorce at \(value("bad_divorce_age") ?? 0) and lose \(LifeText.percent(value("bad_divorce_share") ?? 0)) of your savings") }
+        if isTicked("college_less") { parts.append("College costs \(LifeText.percent(value("good_college") ?? 0)) less") }
+        if isTicked("kids_cost") { parts.append("Kids cost \(LifeText.percent(value("bad_kids_cost") ?? 0)) more") }
         return parts.joined(separator: ". ")
     }
 
     var healthStory: String? {
-        guard isTicked("health") else { return nil }
-        return "A health problem at \(value("bad_health_age") ?? 0) costs you \(LifeText.short(value("bad_health_cost") ?? 0))"
+        var parts: [String] = []
+        if isTicked("health") { parts.append("A health problem at \(value("bad_health_age") ?? 0) costs you \(LifeText.short(value("bad_health_cost") ?? 0))") }
+        if isTicked("parent") { parts.append("A parent's care costs you \(LifeText.short(value("bad_parent_cost") ?? 0)) at \(value("bad_parent_age") ?? 0)") }
+        if isTicked("old_care") {
+            parts.append("You need care from \(value("bad_care_age") ?? 0) for \(value("bad_care_years") ?? 0) years, at \(LifeText.short(value("bad_care_cost") ?? 0)) a year")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: ". ")
     }
 
     var moneyStory: String {
         var parts = ["Investments grow \(LifeText.percent(story.growth)) a year, and inflation is \(LifeText.percent(story.raise))"]
+        if isTicked("flat") { parts.append("The first \(value("bad_flat_years") ?? 0) years bring no growth") }
+        if isTicked("creep") { parts.append("Your spending creeps up \(LifeText.percent(value("bad_creep") ?? 0)) a year") }
+        if isTicked("creep_less") { parts.append("Your spending creeps up \(LifeText.percent(value("good_creep") ?? 0)) a year") }
+        if isTicked("home_cost") { parts.append("Your home costs \(LifeText.percent(value("bad_home_cost") ?? 0)) more") }
+        if isTicked("home_help") { parts.append("Family adds \(LifeText.short(value("good_home_help") ?? 0)) toward your home") }
         if isTicked("windfall") { parts.append("You come into \(LifeText.short(value("good_windfall") ?? 0)) at \(value("good_windfall_age") ?? 0)") }
         if isTicked("crash") { parts.append("The market falls \(LifeText.percent(value("crash") ?? 0)) the year you stop working") }
         if isTicked("benefits") { parts.append("Social Security pays nothing") }

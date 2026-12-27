@@ -6,6 +6,9 @@ extension Life {
             ("plan_b_spend_less", "You spend \(LifeText.percent(value("plan_b_spending") ?? 0)) less"),
             ("plan_b_spend_more", "You spend \(LifeText.percent(value("plan_b_spending_more") ?? 0)) more"),
             ("plan_b_leave_less", "You leave \(LifeText.short(value("plan_b_leave") ?? 0)) behind"),
+            ("plan_b_partner_works", "Your partner works until \(value("plan_b_partner_until") ?? 0)"),
+            ("plan_b_wait_home", "You buy \(value("plan_b_home_wait") ?? 0) years later"),
+            ("plan_b_cheaper_home", "You buy for \(LifeText.short(value("plan_b_home_price") ?? 0))"),
             ("plan_b_skip_home", "You rent instead of buying"),
         ]
         return ticked.map(label) + fixes.filter { isOn($0.0) }.map(\.1)
@@ -16,6 +19,18 @@ extension Life {
         let job = "The \(path.first { $0.name == setback.decision }?.pay.map { LifeText.short($0.total) } ?? "new") job"
         switch setback.bet {
         case "job_never": return job + " never comes"
+        case "job_early": return job + " comes \(value("good_job_early") ?? 0) years early"
+        case "side": return "A side business brings \(LifeText.short(value("good_side_pay") ?? 0))"
+        case "divorce": return "You divorce at \(setback.age)"
+        case "partner_stops": return "Your partner stops working at \(setback.age)"
+        case "college_less": return "College costs \(percent("good_college")) less"
+        case "parent": return "A parent needs care at \(setback.age)"
+        case "old_care": return "You need care at \(setback.age)"
+        case "flat": return "No growth for \(value("bad_flat_years") ?? 0) years"
+        case "creep": return "Spending creeps up \(percent("bad_creep"))"
+        case "creep_less": return "Spending creeps up \(percent("good_creep"))"
+        case "home_cost": return "The home costs \(percent("bad_home_cost")) more"
+        case "home_help": return "Family adds \(LifeText.short(value("good_home_help") ?? 0)) for the home"
         case "job_late": return job + " comes \(value("bad_job_late") ?? 0) years late"
         case "job_short": return job + " ends after \(value("bad_job_years") ?? 0) years"
         case "job_less": return job + " pays \(percent("bad_job_pay")) less"

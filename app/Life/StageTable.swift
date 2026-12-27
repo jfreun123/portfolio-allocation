@@ -7,7 +7,7 @@ struct StageTable: View {
     let ticked: [String]
     @Binding var dollars: Dollars
     let detail: (Int) -> AnyView
-    @State private var shown: Int?
+    @State private var shown = Main.value(after: "--stage").flatMap(Int.init)
 
     private func heading(_ title: String, _ help: String, width: CGFloat = 92) -> some View {
         Text(title).frame(width: width, alignment: .trailing).help(help)

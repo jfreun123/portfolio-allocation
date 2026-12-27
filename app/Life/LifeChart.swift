@@ -107,7 +107,7 @@ struct ChartLegend: View {
 
     var body: some View {
         HStack(spacing: 24) {
-            key(isTicked ? "With what you ticked" : life.isChanged ? "Your plan" : "What I do now", plan, color, help: "Every decision that is switched on")
+            key(isTicked ? "With what you ticked" : life.isChanged ? "Your plan" : "Life as it is now", plan, color, help: "Every decision that is switched on")
             if life.isChanged {
                 key("If nothing changed", life.steps.first, Color.secondary.opacity(0.45), help: "What you do now, with no decisions, all the way to \(life.lastAge)")
             }

@@ -38,6 +38,16 @@ struct Budget {
     let costs: [BudgetRow]
     let isShared: Bool
 
+    private static let mostHighlights = 6
+    private static let bigChange = 120_000
+
+    var highlights: (income: [BudgetRow], costs: [BudgetRow], rest: [BudgetRow]) {
+        let weight = { (row: BudgetRow) in abs(old == nil ? row.now : row.change) }
+        let biggest = costs.filter { weight($0) >= Budget.bigChange }.sorted { weight($0) > weight($1) }.prefix(Budget.mostHighlights).map(\.id)
+        let rest = costs.filter { !biggest.contains($0.id) }
+        return (old == nil ? income : income.filter(\.isChanged), rest.count < 2 ? costs : costs.filter { biggest.contains($0.id) }, rest.count < 2 ? [] : rest)
+    }
+
     var drift: Int { costs.filter(\.isDrift).reduce(0) { $0 + $1.now - ($1.before ?? $1.now) } }
 }
 

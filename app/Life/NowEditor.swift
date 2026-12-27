@@ -3,7 +3,6 @@ import SwiftUI
 struct NowEditor: View {
     let life: Life
     let store: Store
-    @Binding var showsDetails: Bool
 
     private var totalPay: some View {
         TotalPayRow(
@@ -20,15 +19,12 @@ struct NowEditor: View {
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 24) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Budget now, in today's money").fontWeight(.semibold)
-                BudgetTable(
-                    budget: .today(life, contents: Ynab.savedContents), creep: 0, header: AnyView(totalPay), retirement: retirement,
-                    addCost: { store.setLife("base", "", "expense:\($0)", "") },
-                    remove: { store.setLife("default", "", $0.id, "") }, save: store.saveCost, open: { _ in })
-            }
-            NowSettings(life: life, store: store, showsDetails: $showsDetails)
+        VStack(alignment: .leading, spacing: 10) {
+            Text("What you bring in and spend now, in today's money").fontWeight(.semibold)
+            BudgetTable(
+                budget: .today(life, contents: Ynab.savedContents), creep: 0, header: AnyView(totalPay), retirement: retirement,
+                addCost: { store.setLife("base", "", "expense:\($0)", "") },
+                remove: { store.setLife("default", "", $0.id, "") }, save: store.saveCost, open: { _ in })
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .monospacedDigit()

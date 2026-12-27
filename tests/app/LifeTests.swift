@@ -119,7 +119,7 @@ final class Folder {
     #expect(abs(food(today) - Int(1_200_000 * pow(1.01, 10))) <= 1)
     #expect(abs(food(actual) - Int(1_200_000 * pow(1.01 * 1.03, 10))) <= 2)
     #expect(actual.costs.allSatisfy { $0.owner == nil })
-    #expect(today.costs.first { $0.title == "Food" }?.math.contains("set at 30 by What I do now") == true)
+    #expect(today.costs.first { $0.title == "Food" }?.math.contains("set at 30 by Starting expenses") == true)
 }
 
 @Test func decisionAmountsAreEditedInTheBudget() throws {
@@ -157,9 +157,9 @@ final class Folder {
     try folder.add("Get married", at: 33)
     try folder.set("decision", "Get married", "partner_comp", "150000")
     let life = try folder.life()
-    #expect(life.bets.dropFirst().map(\.text) == ["You land a $700K job at 32", "It lasts for good", "You get married at 33", "Your partner earns $150K a year", "You have no major health problem", "Investments grow 8% a year", "Inflation is 3%"])
+    #expect(life.bets.dropFirst().map(\.text) == ["You land a $700K job at 32", "It lasts for good", "You get married at 33", "Your partner earns $150K a year", "You stay married", "You have no major health problem", "Nobody needs years of care", "Investments grow 8% a year", "Inflation is 3%", "Your spending only follows inflation"])
     #expect(life.bets.first?.text.hasSuffix("job until 32") == true)
-    #expect(life.decisions.map(life.bet) == [.work, .family])
+    #expect(life.decisions.map { life.bet(on: $0.name) } == [.work, .family])
 }
 
 @Test func tickingABetUnticksWhatItRulesOut() throws {
@@ -246,4 +246,29 @@ final class Folder {
     let contents = Ynab.contents(spending, choices: [:], existing: existing)
     #expect(contents["Everything else"] == "Mystery $10")
     #expect(contents["Savings"] == nil)
+}
+
+@Test func aStageShowsOnlyItsBiggestChanges() throws {
+    let folder = try Folder()
+    for item in ["Clothes", "Gifts", "Insurance", "Shopping"] { try folder.set("base", "", "expense:\(item)", "1200") }
+    try folder.add("Have kids", at: 34)
+    let life = try folder.life()
+    let index = try #require(life.stages.firstIndex { $0.firstAge == 34 })
+    let budget = Budget.at(life.stages[index], after: life.stages[index - 1], in: life)
+    let shown = budget.highlights
+    #expect(shown.costs.count <= 6)
+    #expect(shown.costs.allSatisfy { abs($0.change) >= 120_000 })
+    #expect(shown.costs.count + shown.rest.count == budget.costs.count)
+    #expect(shown.income.isEmpty)
+    let kept = shown.costs.map(\.now).reduce(0, +) + shown.rest.map(\.now).reduce(0, +)
+    #expect(kept == budget.costs.map(\.now).reduce(0, +))
+}
+
+@Test func equalPayIsToldOnce() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "comp", "300000")
+    try folder.set("base", "", "bad_ai_age", "33")
+    try folder.set("base", "", "bad_ai_pay", "300000")
+    try folder.set("base", "", "wrong_job_replaced", "1")
+    #expect(try folder.life().workStory == "You earn $300K for good")
 }
