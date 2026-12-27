@@ -23,18 +23,28 @@
  *   asset_price, asset_growth
  *                     something bought outright at from_age, such as a home:
  *                     its price today, and how fast that rises
+ *   asset_down, asset_rate
+ *                     with a mortgage: the part of the price paid at once
+ *                     (empty: all of it) and the yearly rate on the rest,
+ *                     repaid in equal monthly payments over mortgage_years.
+ *                     Payments do not rise with prices
  * where TARGET is pay, retirement, growth or expense:NAME.
  *
  * There is one path. steps[0] is life with no decisions, and each later step
  * adds the next decision that is on, in order of age and then of the file, to
  * the step before. Every set is applied first, the latest decision winning,
- * and then every add.
+ * and then every add. decisions keeps the order of the file.
  *
  * Every amount is in today's money and is grown to the year it falls in. A
  * year's invested is pay plus retirement less expenses, and may be below
  * zero. The next year starts with this year's amount grown, plus invested.
  * An amount below zero does not grow; runs_out is the first age it is there.
- * net_worth leaves out what was bought with asset_price, which is in assets.
+ * net_worth leaves out what was bought with asset_price, which is in assets
+ * less what is still owed on it. Mortgage payments come out of invested.
+ * earliest is worked out for a decision that is on and sets pay, such as
+ * retiring: the first age it could happen with money lasting to end_age and
+ * the rest of the path unchanged. It stays between the decisions that set pay
+ * before and after it, and is empty when no age works.
  * The figures ending in _today have the yearly raise taken back out.
  *
  * add_decision fills in a new decision from a template; the templates only
@@ -55,6 +65,8 @@
 
 namespace portfolio::app {
 
+inline constexpr int mortgage_years = 30;
+
 struct LifeValue {
     std::string item;
     std::int64_t value = 0;
@@ -66,6 +78,7 @@ struct Decision {
     std::optional<int> from_age;
     std::optional<int> until_age;
     std::vector<LifeValue> effects;
+    std::optional<int> earliest;
 };
 
 struct LifeYear {

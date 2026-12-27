@@ -50,6 +50,12 @@ enum Main {
         if let review = try? Engine.years(dataDirectory: value(after: "--data") ?? "", account: "") {
             all.append(("years", AnyView(YearsScreen(review: review, scrolls: false))))
         }
+        if let fixture = value(after: "--ynab-fixture"), let life = try? Engine.life(dataDirectory: value(after: "--data") ?? ""),
+            let spending = ynabFixture(fixture)
+        {
+            all.append(
+                ("ynab", AnyView(YnabReview(spending: spending, life: life, choices: .constant([:]), usesIncome: .constant(false)).padding(20))))
+        }
         if let life = try? Engine.life(dataDirectory: value(after: "--data") ?? "") {
             all.append(("life", AnyView(LifeScreen(life: life, scrolls: false))))
         }
@@ -130,6 +136,23 @@ enum Main {
             FileHandle.standardError.write(Data("error: \(error.localizedDescription)\n".utf8))
             return 1
         }
+    }
+
+    static func ynabFixture(_ directory: String) -> YnabSpending? {
+        let done = DispatchSemaphore(value: 0)
+        var found: YnabSpending?
+        Task.detached {
+            let fetch = Ynab.fixtureFetch(URL(fileURLWithPath: directory))
+            do {
+                let plan = try await Ynab.plans(fetch).first?.id ?? ""
+                found = try await Ynab.spending(fetch, plan: plan, today: value(after: "--date") ?? Store.today())
+            } catch {
+                FileHandle.standardError.write(Data("error: \(error.localizedDescription)\n".utf8))
+            }
+            done.signal()
+        }
+        done.wait()
+        return found
     }
 
     static func runSnapTradeCheck() async -> Int32 {

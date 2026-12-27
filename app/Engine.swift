@@ -254,6 +254,7 @@ struct Decision: Decodable, Identifiable {
     let isOn: Bool
     let fromAge: Int?
     let untilAge: Int?
+    let earliest: Int?
     let effects: [LifeValue]
     var id: String { name }
 }

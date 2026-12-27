@@ -78,6 +78,7 @@ TEST_CASE("each decision forks the path before it, in order of age") {
     REQUIRE(life.steps.size() == 3);
     CHECK(life.steps[1].decision == "Kids");
     CHECK(life.steps[2].decision == "Teach");
+    CHECK(life.decisions[0].name == "Teach");
     CHECK(life.steps[1].years[1].net_worth == life.steps[0].years[1].net_worth);
     CHECK(life.steps[1].years[1].invested_today == Money{1'600'000});
     CHECK(life.steps[1].years[3].invested_today == Money{2'000'000});
@@ -123,9 +124,11 @@ TEST_CASE("decisions can be added, renamed and deleted, and bad input is refused
     CHECK_FALSE(app::add_decision(folder.path, "Have kids", "Have kids"));
     CHECK_FALSE(app::add_decision(folder.path, "Win the lottery", "Luck"));
     CHECK(folder.read().decisions.size() == app::decision_templates().size());
-    REQUIRE(app::delete_decision(folder.path, "Stop working"));
+    REQUIRE(app::delete_decision(folder.path, "Retire / FI"));
     CHECK(folder.read().steps.back().years.back().net_worth == before.back().net_worth);
-    REQUIRE(app::add_decision(folder.path, "Stop working", "Stop working"));
+    REQUIRE(app::add_decision(folder.path, "Retire / FI", "Retire / FI"));
+    CHECK(folder.decision("Retire / FI", "from_age", ""));
+    CHECK(folder.decision("Social Security", "on", "0"));
     CHECK(folder.read().steps.back().years.back().invested_today == Money{-3'500'000});
     CHECK_FALSE(folder.decision("Missing", "from_age", "30"));
     CHECK_FALSE(folder.decision("Have kids", "set:luck", "1"));
@@ -156,4 +159,58 @@ TEST_CASE("a date of birth gives the current age") {
     CHECK(folder.read(26).steps[0].years.front().age == 50);
     CHECK(folder.base("current_age", ""));
     CHECK(folder.read(26).steps[0].years.front().age == 26);
+}
+
+TEST_CASE("a mortgage takes the down payment, then level payments that do not rise, for thirty years") {
+    const Folder folder;
+    CHECK(folder.base("current_age", "30"));
+    CHECK(folder.base("end_age", "65"));
+    CHECK(folder.base("growth", "0"));
+    CHECK(folder.base("raise", "3"));
+    CHECK(folder.base("start", "1000000"));
+    REQUIRE(app::add_decision(folder.path, "Something else", "Home"));
+    CHECK(folder.decision("Home", "from_age", "31"));
+    CHECK(folder.decision("Home", "asset_price", "500000"));
+    CHECK(folder.decision("Home", "asset_down", "20"));
+    CHECK(folder.decision("Home", "asset_rate", "6"));
+    const std::vector<app::LifeYear> years = folder.read().steps[1].years;
+    CHECK(years[0].assets == Money{});
+    CHECK(years[1].net_worth == Money{90'000'000});
+    CHECK(years[1].assets == Money{10'000'000});
+    CHECK(years[1].invested == Money{-2'877'843});
+    CHECK(years[20].invested == Money{-2'877'843});
+    CHECK(years[31].invested == Money{});
+    CHECK(years[31].assets == Money{50'000'000});
+    CHECK(years[2].assets > years[1].assets);
+    CHECK(folder.decision("Home", "asset_rate", "0"));
+    CHECK(folder.read().steps[1].years[2].assets == Money{11'333'333});
+    CHECK(folder.decision("Home", "asset_down", "100"));
+    CHECK(folder.read().steps[1].years[1].net_worth == Money{50'000'000});
+    CHECK(folder.read().steps[1].years[1].invested == Money{});
+}
+
+TEST_CASE("the earliest age to retire is the first where money lasts, given the rest of the path") {
+    const Folder folder;
+    for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{
+             {"current_age", "30"}, {"end_age", "50"}, {"growth", "0"}, {"raise", "0"}, {"start", "0"}, {"pay", "30000"},
+             {"expense:Living", "10000"}}) {
+        CHECK(folder.base(item, value));
+    }
+    REQUIRE(app::add_decision(folder.path, "Retire / FI", "Retire"));
+    CHECK(folder.decision("Retire", "from_age", "45"));
+    CHECK(folder.read().decisions[0].earliest == 37);
+    REQUIRE(app::add_decision(folder.path, "Social Security", "Benefits"));
+    CHECK(folder.decision("Benefits", "from_age", "40"));
+    CHECK(folder.decision("Benefits", "add:pay", "4000"));
+    CHECK(folder.read().decisions[0].earliest == 36);
+    CHECK_FALSE(folder.read().decisions[1].earliest);
+    CHECK(folder.decision("Benefits", "on", "0"));
+    REQUIRE(app::add_decision(folder.path, "Change jobs", "Teach"));
+    CHECK(folder.decision("Teach", "from_age", "35"));
+    CHECK(folder.decision("Teach", "set:pay", "15000"));
+    CHECK(folder.read().decisions[0].earliest == 39);
+    CHECK(folder.decision("Teach", "set:pay", "0"));
+    CHECK_FALSE(folder.read().decisions[0].earliest);
+    CHECK(folder.decision("Retire", "on", "0"));
+    CHECK_FALSE(folder.read().decisions[0].earliest);
 }

@@ -1240,6 +1240,7 @@ char* pf_life(const char* data_dir_text) {
         json.member_boolean("is_on", decision.is_on);
         optional_age("from_age", decision.from_age);
         optional_age("until_age", decision.until_age);
+        optional_age("earliest", decision.earliest);
         write_values("effects", decision.effects);
         json.end_object();
     }

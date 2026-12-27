@@ -4,6 +4,8 @@ struct FlowStop: Identifiable {
     let id: String
     let when: String
     let title: String
+    var age: String?
+    var ageSuffix = ""
     var isEnd = false
     var isBad = false
 }
@@ -58,12 +60,55 @@ struct WrappingRow: Layout {
 struct FlowView: View {
     let stops: [FlowStop]
     let color: Color
+    let selected: String?
+    let select: (String) -> Void
+    let setAge: (String, String) -> Void
+
+    @ViewBuilder
+    private func step(_ stop: FlowStop) -> some View {
+        if stop.id == selected {
+            card(stop)
+        } else {
+            Button { select(stop.id) } label: { card(stop) }
+                .buttonStyle(.plain)
+                .help(stop.isEnd ? "Click to change how far ahead to look" : "Click to see and change this")
+        }
+    }
+
+    private func name(_ stop: FlowStop) -> some View {
+        Text(stop.title).fontWeight(.semibold).foregroundStyle(stop.isEnd ? Color.white : .primary)
+    }
 
     private func card(_ stop: FlowStop) -> some View {
+        let isSelected = stop.id == selected
         let tint = stop.isBad ? Palette.critical : color
         return VStack(alignment: .leading, spacing: 3) {
-            Text(stop.when).font(.caption).foregroundStyle(stop.isEnd ? Color.white.opacity(0.85) : .secondary)
-            Text(stop.title).fontWeight(.semibold).foregroundStyle(stop.isEnd ? Color.white : .primary)
+            ZStack(alignment: .leading) {
+                if stop.age != nil {
+                    HStack(spacing: 5) {
+                        Text("At")
+                        Color.clear.frame(width: 44, height: 22)
+                        Text(stop.ageSuffix)
+                    }
+                    .font(.callout)
+                    .hidden()
+                }
+                if isSelected, let age = stop.age {
+                    HStack(spacing: 5) {
+                        Text("At")
+                        EditCell(text: age, prompt: "now", width: 44, isWholeNumber: true) { setAge(stop.id, $0) }
+                            .foregroundStyle(.primary)
+                            .background(RoundedRectangle(cornerRadius: 5).fill(.background))
+                        Text(stop.ageSuffix)
+                    }
+                    .font(.callout)
+                    .foregroundStyle(stop.isEnd ? Color.white : .secondary)
+                } else {
+                    Text(stop.when).font(.callout).foregroundStyle(stop.isEnd ? Color.white.opacity(0.85) : .secondary)
+                }
+            }
+            .frame(height: 24)
+            name(stop)
         }
         .monospacedDigit()
         .lineLimit(1)
@@ -71,16 +116,23 @@ struct FlowView: View {
         .frame(maxWidth: 220, alignment: .leading)
         .fixedSize()
         .padding(.horizontal, 14)
-        .padding(.vertical, 9)
-        .background(RoundedRectangle(cornerRadius: 9).fill(stop.isEnd ? tint : tint.opacity(0.12)))
-        .overlay(RoundedRectangle(cornerRadius: 9).stroke(tint.opacity(stop.isEnd ? 0 : 0.45)))
+        .frame(height: 62)
+        .background(
+            RoundedRectangle(cornerRadius: 9).fill(stop.isEnd ? tint : tint.opacity(isSelected ? 0.3 : 0.12)))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9)
+                .strokeBorder(
+                    isSelected ? (stop.isEnd ? Color.primary : tint) : tint.opacity(stop.isEnd ? 0 : 0.45),
+                    lineWidth: isSelected ? 2.5 : 1))
+        .contentShape(RoundedRectangle(cornerRadius: 9))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     var body: some View {
         WrappingRow {
             ForEach(stops) { stop in
                 HStack(spacing: 0) {
-                    card(stop)
+                    step(stop)
                     if !stop.isEnd {
                         Image(systemName: "arrow.right")
                             .fontWeight(.semibold)
@@ -90,6 +142,5 @@ struct FlowView: View {
                 }
             }
         }
-        .accessibilityElement(children: .combine)
     }
 }

@@ -60,6 +60,16 @@ struct DataSources: View {
                 kept: "snapshots/, sources/",
                 feeds: "Holdings, Allocation, Changes, the broker-total accuracy check"),
             Source(
+                name: "YNAB",
+                covers: "Optional. Your own YNAB plan, read when you choose “Fill in from YNAB” in What if.",
+                gives: [
+                    "Spending in each category for the last 12 full months",
+                    "Income marked Ready to Assign in the same months",
+                ],
+                lacks: ["Which categories are saving rather than spending. You confirm that before anything changes"],
+                kept: "Only the budget you accept, in life.csv",
+                feeds: "The budget in What if"),
+            Source(
                 name: "SnapTrade, transactions",
                 covers: "Activity in the same accounts. Each refresh asks for the last year and adds it to what is already stored.",
                 gives: [
@@ -147,7 +157,7 @@ struct DataSources: View {
                     .background(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.35)))
                 }
             }
-            Text("Public prices from Yahoo Finance and your own labels and reviews also go into the data folder. Nothing leaves this Mac except the ticker symbols sent to Yahoo and the requests to SnapTrade.")
+            Text("Public prices from Yahoo Finance and your own labels and reviews also go into the data folder. Nothing leaves this Mac except the ticker symbols sent to Yahoo and the requests to SnapTrade and, if you connect it, YNAB.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text("Each source, what it gives, and what it cannot tell you:")

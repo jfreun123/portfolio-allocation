@@ -98,7 +98,10 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   are filled in from the data for years it covers, and a typed figure always wins.
 - What if answers one question: where do I end up if nothing changes? Each decision that is switched on forks the path
   at its age and answers it again. A decision is a set of changes to pay, expenses, growth, one-off amounts or a home,
-  so new ones need no code.
+  so new ones need no code. For one that changes pay, such as retiring, it also finds the earliest age your money lasts.
+- "Fill in from YNAB" replaces the expenses with the average of the last 12 full months. It needs a YNAB personal access
+  token, which is kept in the Keychain, and only makes GET requests. Card payments are left out, and you confirm which
+  categories are saving rather than spending. `--render-screens DIR --ynab-fixture DIR` tries it with saved replies.
 - It uses the same growth every year, and is in today's dollars unless switched.
 
 ## Data folder

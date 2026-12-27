@@ -142,7 +142,7 @@ final class Store: ObservableObject {
     private static let autoSyncKey = "autoSync"
     private static let lastAutoSyncKey = "lastAutoSyncDate"
 
-    private static func today() -> String {
+    nonisolated static func today() -> String {
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd"
         formatter.locale = Locale(identifier: "en_US_POSIX")
@@ -202,6 +202,18 @@ final class Store: ObservableObject {
 
     func setBirthDate(_ date: String) {
         change("the date of birth") { try Engine.setBirthDate(dataDirectory: dataDirectory, date: date) }
+    }
+
+    func setBudget(_ lines: [(line: String, yearly: Int)], pay: Int?) -> Bool {
+        change("the budget") {
+            var values = lines.map { ("expense:\($0.line)", $0.yearly) }
+            if let pay { values.append(("pay", pay)) }
+            for (item, cents) in values {
+                try Engine.setLife(
+                    dataDirectory: dataDirectory, kind: "base", name: "", item: item,
+                    value: String(format: "%d.%02d", cents / 100, cents % 100))
+            }
+        }
     }
 
     func addDecision(_ template: String) -> String? {
