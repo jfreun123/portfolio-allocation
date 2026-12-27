@@ -1306,16 +1306,18 @@ char* pf_life(const char* data_dir_text) {
         json.member_number("own_pay", stage.own_pay.cents);
         json.member_number("partner_pay", stage.partner_pay.cents);
         json.member_number("contributed", stage.contributed.cents);
-        json.key("budget");
-        json.begin_array();
-        for (const app::BudgetLine& line : stage.budget) {
-            json.begin_object();
-            json.member("item", line.item);
-            json.member_number("amount", line.amount.cents);
-            json.member("source", line.source);
-            json.end_object();
+        for (const auto& [name, lines] : {std::pair{"budget", &stage.budget}, std::pair{"income", &stage.income}}) {
+            json.key(name);
+            json.begin_array();
+            for (const app::BudgetLine& line : *lines) {
+                json.begin_object();
+                json.member("item", line.item);
+                json.member_number("amount", line.amount.cents);
+                json.member("source", line.source);
+                json.end_object();
+            }
+            json.end_array();
         }
-        json.end_array();
         json.end_object();
     }
     json.end_array();

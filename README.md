@@ -115,8 +115,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - Social Security is worked out from the pay on the path (`src/app/benefits.hpp`), less a cut you can change.
 - Getting married adds a partner's pay with taxes filed together. Their jobs start, change and stop on their own, not with yours.
   Marrying starts a budget for two that later budgets build on, so their pay is extra, in its own column.
-- **Your budget at each stage** splits the path wherever pay or a cost moves. Open a stage to see every cost, what
-  changed, and which decision set it. The second working-out checks that each list adds up.
+- **Your budget at each stage** splits the path wherever pay or a cost moves. Open a stage to see money in by
+  source, every cost, what changed, and which decision set it. The second working-out checks that both lists add up.
 - Kids' costs follow their ages: daycare, then school with after-school and camps, then college, for two kids two years apart.
 - **Show a crash** puts a market crash in the year you stop working, in both the chart and the table.
 - `src/app/recheck.hpp` works every plan out a second way, sharing only the tax code, and the screen says if the two

@@ -341,10 +341,12 @@ struct Stage: Decodable {
     let partnerPay: Int
     let contributed: Int
     let budget: [BudgetLine]
+    let income: [BudgetLine]
 
     var spent: Int { budget.reduce(0) { $0 + $1.amount } }
     var housing: Int { budget.filter { ["mortgage", "expense:Rent / owning"].contains($0.item) }.reduce(0) { $0 + $1.amount } }
-    var left: Int { ownPay + partnerPay - spent }
+    var received: Int { ownPay + partnerPay }
+    var left: Int { received - spent }
     var saved: Int { left + contributed }
 }
 

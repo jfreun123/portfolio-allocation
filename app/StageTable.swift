@@ -3,8 +3,7 @@ import SwiftUI
 struct StageTable: View {
     let stages: [Stage]
     let events: [Int: String]
-    let hasPartner: Bool
-    let open: (String) -> Void
+    let detail: (Int) -> AnyView
     @State private var shown: Int?
 
     private static let names = [
@@ -16,16 +15,6 @@ struct StageTable: View {
         names[item] ?? (item.hasPrefix("expense:") ? String(item.dropFirst(8)) : item)
     }
 
-    private func monthly(_ yearly: Int) -> String { Format.dollars(Int((Double(yearly) / 12).rounded())) }
-
-    private func signed(_ yearly: Int) -> String { (yearly > 0 ? "+" : "") + monthly(yearly) }
-
-    private func amount(_ yearly: Int) -> some View {
-        Text(yearly == 0 ? "–" : monthly(yearly))
-            .foregroundStyle(yearly < 0 ? Palette.critical : yearly == 0 ? .secondary : .primary)
-            .frame(width: 92, alignment: .trailing)
-    }
-
     private func heading(_ title: String, _ help: String, width: CGFloat = 92) -> some View {
         Text(title).frame(width: width, alignment: .trailing).help(help)
     }
@@ -34,16 +23,6 @@ struct StageTable: View {
         Text(cents == 0 ? "–" : Format.dollars(cents / 100 * 100))
             .foregroundStyle(cents < 0 ? Palette.critical : cents == 0 ? .secondary : .primary)
             .frame(width: width, alignment: .trailing)
-    }
-
-    private func total(_ title: String, _ yearly: Int, isBold: Bool = false) -> some View {
-        GridRow {
-            Text(title)
-            Text(monthly(yearly))
-            Text(Format.dollars(yearly / 100 * 100))
-        }
-        .fontWeight(isBold ? .semibold : .regular)
-        .foregroundStyle(yearly < 0 ? Palette.critical : isBold ? Palette.good : .primary)
     }
 
     private func before(_ index: Int) -> [String: Int] {
@@ -69,11 +48,11 @@ struct StageTable: View {
             HStack(spacing: 12) {
                 Image(systemName: isOpen ? "chevron.down" : "chevron.right").foregroundStyle(.secondary).frame(width: 12)
                 Text(stage.firstAge == stage.lastAge ? "\(stage.firstAge)" : "\(stage.firstAge) to \(stage.lastAge)").frame(width: 70, alignment: .leading)
-                year(stage.ownPay)
-                if hasPartner { year(stage.partnerPay) }
+                year(stage.received)
                 year(stage.spent)
                 year(stage.contributed)
                 year(stage.saved, width: 118).fontWeight(.medium)
+                change(index)
                 Text(reason(index)).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 20)
                 Spacer(minLength: 0)
             }
@@ -84,65 +63,11 @@ struct StageTable: View {
         .help(isOpen ? "Hide this budget" : "Show every cost in this budget")
     }
 
-    private func breakdown(_ index: Int) -> some View {
-        let stage = stages[index]
-        let old = before(index)
-        let lines = stage.budget.sorted { ($0.amount, $1.item) > ($1.amount, $0.item) }
-        let gone = old.filter { item, _ in !lines.contains { $0.item == item } }.map { StageTable.name($0.key) }.sorted()
-        return VStack(alignment: .leading, spacing: 8) {
-            Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 5) {
-                GridRow {
-                    Text("Cost")
-                    Text("A month").gridColumnAlignment(.trailing)
-                    Text("A year").gridColumnAlignment(.trailing)
-                    if index > 0 {
-                        Text("Change").gridColumnAlignment(.trailing)
-                        Text("Set by")
-                    }
-                }
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                ForEach(lines) { line in
-                    let change = line.amount - (old[line.item] ?? 0)
-                    GridRow {
-                        Text(StageTable.name(line.item))
-                        Text(monthly(line.amount))
-                        Text(Format.dollars(line.amount / 100 * 100))
-                        if index > 0 {
-                            Text(abs(change) < 600 ? "" : signed(change)).foregroundStyle(.secondary)
-                            source(line.source)
-                        }
-                    }
-                }
-                GridRow {
-                    Text("Total costs")
-                    Text(monthly(stage.spent))
-                    Text(Format.dollars(stage.spent / 100 * 100))
-                    Text(index == 0 || abs(stage.spent - stages[index - 1].spent) < 600 ? "" : signed(stage.spent - stages[index - 1].spent)).foregroundStyle(.secondary)
-                    Text("")
-                }
-                .fontWeight(.semibold)
-                .padding(.top, 4)
-                Divider()
-                total("Take-home pay", stage.ownPay + stage.partnerPay)
-                total("Into investments", stage.left)
-                total("Into 401(k) plans", stage.contributed)
-                total("Added to savings", stage.saved, isBold: true)
-            }
-            if !gone.isEmpty { Text("No longer paid: \(gone.joined(separator: ", "))").foregroundStyle(.secondary) }
-        }
-        .padding(14)
-        .frame(maxWidth: index == 0 ? 400 : 640, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
-        .padding(.leading, 24)
-        .padding(.vertical, 6)
-    }
-
-    @ViewBuilder private func source(_ text: String) -> some View {
-        let first = text.components(separatedBy: " + ").first ?? ""
-        Button(text.isEmpty ? "What I do now" : text) { open(first) }
-            .buttonStyle(.link)
-            .help("Open this to change it")
+    private func change(_ index: Int) -> some View {
+        let moved = index == 0 ? 0 : stages[index].saved - stages[index - 1].saved
+        return Text(abs(moved) < 100_000 ? "" : (moved > 0 ? "+" : "") + Format.dollars(moved / 100 * 100))
+            .foregroundStyle(moved < 0 ? Palette.critical : Palette.good)
+            .frame(width: 92, alignment: .trailing)
     }
 
     var body: some View {
@@ -154,11 +79,11 @@ struct StageTable: View {
             HStack(spacing: 12) {
                 Text("").frame(width: 12)
                 Text("Age").frame(width: 70, alignment: .leading)
-                heading(hasPartner ? "Your pay" : "Take-home", "After tax and your 401(k)")
-                if hasPartner { heading("Partner's pay", "After tax and their 401(k)") }
-                heading("Total costs", "Housing and everything else you spend. Click a row to see each cost")
+                heading("Money in", "Everything the two of you bring in after tax. Click a row to see where it comes from")
+                heading("Money out", "Housing and everything else you spend. Click a row to see each cost")
                 heading("401(k) plans", "What you and your companies put in")
-                heading("Added to savings", "Pay less total costs, plus the 401(k). Below zero, it comes out of your savings", width: 118)
+                heading("Added to savings", "Money in less money out, plus the 401(k). Below zero, it comes out of your savings", width: 118)
+                heading("Change", "How much more or less you save than in the stage before")
                 Text("What changes").padding(.leading, 20)
             }
             .font(.callout)
@@ -168,7 +93,13 @@ struct StageTable: View {
             Divider()
             ForEach(Array(stages.indices), id: \.self) { index in
                 row(index)
-                if shown == stages[index].firstAge { breakdown(index) }
+                if shown == stages[index].firstAge {
+                    detail(index)
+                        .padding(14)
+                        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08)))
+                        .padding(.leading, 24)
+                        .padding(.vertical, 6)
+                }
             }
         }
         .monospacedDigit()

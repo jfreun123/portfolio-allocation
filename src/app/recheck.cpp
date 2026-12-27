@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <limits>
 #include <set>
 #include <string>
@@ -271,11 +272,11 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
             return age;
         }
 
-        double listed = 0.0;
-        for (const BudgetLine& line : year.budget) {
-            listed += line.amount.cents / 100.0;
-        }
-        if (!year.budget.empty() && std::abs(listed - housing - spent) > 1.0) {
+        const auto total = [](const std::vector<BudgetLine>& lines) {
+            return std::accumulate(lines.begin(), lines.end(), 0.0, [](double sum, const BudgetLine& line) { return sum + line.amount.cents / 100.0; });
+        };
+        if ((!year.budget.empty() && std::abs(total(year.budget) - housing - spent) > 1.0) ||
+            (!year.income.empty() && std::abs(total(year.income) - pay) > 1.0)) {
             return age;
         }
 

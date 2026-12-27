@@ -151,6 +151,10 @@
  * prices is how much prices have risen since now, for the actual amounts.
  * The figures ending in _today have the yearly raise taken back out.
  *
+ * income lists where pay_today comes from, after tax: pay, partner_pay,
+ * tax_saved by filing together (below zero when it costs more), benefit and
+ * partner_benefit from Social Security, and extra for anything added on top.
+ *
  * set_life with an empty value removes what was typed, which puts an item back
  * on its default and adds the item when it was not there. With kind "default"
  * an empty value removes the item altogether.
@@ -256,6 +260,7 @@ struct LifeYear {
     Money partner_today;
     double prices = 1.0;
     std::vector<BudgetLine> budget;
+    std::vector<BudgetLine> income;
 };
 
 struct Stage {
@@ -265,6 +270,7 @@ struct Stage {
     Money partner_pay;
     Money contributed;
     std::vector<BudgetLine> budget;
+    std::vector<BudgetLine> income;
 };
 
 struct LifeStep {

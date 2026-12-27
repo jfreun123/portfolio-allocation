@@ -532,12 +532,21 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
         }
         bool is_paid = false;
         std::map<std::string, std::string> sources;
+        std::vector<BudgetLine> income;
+        const auto receive = [&](const std::string& item, double amount, const std::string& source) {
+            if (keeps_budget && std::abs(amount) >= 0.5) {
+                income.push_back(BudgetLine{item, money(amount), source});
+            }
+        };
         double assets = 0.0;
         const bool is_owner = std::any_of(chosen.begin(), chosen.end(), [&](const Decision* decision) {
             return owns_home(*decision) && age >= start_of(*decision) && !is_over(*decision, age);
         });
         for (const std::string_view prefix : {set_prefix, add_prefix}) {
             is_paid = is_paid || (prefix == add_prefix && amount_of(now, "pay") > 0.0);
+            if (prefix == add_prefix) {
+                receive("pay", amount_of(now, "pay"), sources["pay"]);
+            }
             for (const Decision* decision : chosen) {
                 if (age < start_of(*decision) || is_over(*decision, age)) {
                     continue;
@@ -554,6 +563,9 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
                     if (change.item.starts_with(prefix)) {
                         double& target = now[change.item.substr(prefix.size())];
                         target = prefix == set_prefix ? static_cast<double>(change.value) : target + change.value;
+                        if (change.item == "add:pay") {
+                            receive(is_social_security(*decision) ? "benefit" : "extra", static_cast<double>(change.value), decision->name);
+                        }
                         if (keeps_budget) {
                             std::string& source = sources.try_emplace(change.item.substr(prefix.size()), "").first->second;
                             source = prefix == set_prefix ? decision->name : (source.empty() ? "" : source + " + ") + decision->name;
@@ -569,12 +581,15 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
                 now["pay"] += static_cast<double>(partner.take_home.cents);
                 partner_pay += static_cast<double>(partner.take_home.cents - partner.tax_saved.cents);
                 now["retirement"] += static_cast<double>(partner.saved.cents);
+                receive("partner_pay", static_cast<double>(partner.take_home.cents - partner.tax_saved.cents), decision->name);
+                receive("tax_saved", static_cast<double>(partner.tax_saved.cents), decision->name);
             }
         }
         for (const Decision* decision : chosen) {
             if (age >= start_of(*decision) && !is_over(*decision, age) && marriage_at(chosen, age, current) != nullptr) {
                 now["pay"] += static_cast<double>(effect(*decision, "partner_benefit"));
                 partner_pay += static_cast<double>(effect(*decision, "partner_benefit"));
+                receive("partner_benefit", static_cast<double>(effect(*decision, "partner_benefit")), decision->name);
             }
         }
         for (const Decision* decision : chosen) {
@@ -657,7 +672,7 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
                                       money(net_worth / prices), money(assets / prices), money(contributed * prices),
                                       money(contributed), money(amount_of(now, "pay")),
                                       money(amount_of(now, "expense:Rent / owning") + repaid / prices),
-                                      money(amount_of(now, "pay") + contributed - invested), money(partner_pay), prices, std::move(budget)});
+                                      money(amount_of(now, "pay") + contributed - invested), money(partner_pay), prices, std::move(budget), std::move(income)});
         if (money(net_worth) < Money{} && !step.runs_out) {
             step.runs_out = age;
         }
@@ -686,12 +701,13 @@ bool is_same_stage(const LifeYear& before, const LifeYear& after) {
         const double most = static_cast<double>(std::max(std::abs(a.cents), std::abs(b.cents)));
         return static_cast<double>(std::abs(a.cents - b.cents)) <= std::max(most * same_stage, 100.0);
     };
-    return is_near(before.pay_today - before.partner_today, after.pay_today - after.partner_today) &&
-           is_near(before.partner_today, after.partner_today) && is_near(before.contributed_today, after.contributed_today) &&
-           std::equal(before.budget.begin(), before.budget.end(), after.budget.begin(), after.budget.end(),
-                      [&](const BudgetLine& a, const BudgetLine& b) {
-                          return a.item == b.item && a.source == b.source && is_near(a.amount, b.amount);
-                      });
+    const auto is_same = [&](const std::vector<BudgetLine>& a, const std::vector<BudgetLine>& b) {
+        return std::equal(a.begin(), a.end(), b.begin(), b.end(), [&](const BudgetLine& x, const BudgetLine& y) {
+            return x.item == y.item && x.source == y.source && is_near(x.amount, y.amount);
+        });
+    };
+    return is_near(before.contributed_today, after.contributed_today) && is_same(before.income, after.income) &&
+           is_same(before.budget, after.budget);
 }
 
 std::vector<Stage> split_stages(const LifeStep& step) {
@@ -701,7 +717,7 @@ std::vector<Stage> split_stages(const LifeStep& step) {
         if (i > 0 && is_same_stage(step.years[i - 1], year)) {
             stages.back().last_age = year.age;
         } else {
-            stages.push_back(Stage{year.age, year.age, year.pay_today - year.partner_today, year.partner_today, year.contributed_today, year.budget});
+            stages.push_back(Stage{year.age, year.age, year.pay_today - year.partner_today, year.partner_today, year.contributed_today, year.budget, year.income});
         }
     }
     return stages;

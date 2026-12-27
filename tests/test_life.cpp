@@ -547,6 +547,49 @@ TEST_CASE("marrying keeps the rent you had by then until you type one for two") 
     CHECK_FALSE(folder.read().mistake);
 }
 
+TEST_CASE("every stage lists where the money comes from") {
+    const Folder folder;
+    for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{
+             {"current_age", "30"}, {"end_age", "80"}, {"growth", "0"}, {"raise", "0"}, {"creep", "0"}, {"start", "5000000"},
+             {"comp", "200000"}, {"expense:Food", "20000"}}) {
+        CHECK(folder.base(item, value));
+    }
+    REQUIRE(app::add_decision(folder.path, "Get married", "Marry"));
+    REQUIRE(app::add_decision(folder.path, "Social Security", "Benefits"));
+    REQUIRE(app::add_decision(folder.path, "Retire / FI", "Retire"));
+    REQUIRE(app::add_decision(folder.path, "Something else", "Side job"));
+    CHECK(folder.decision("Marry", "from_age", "33"));
+    CHECK(folder.decision("Marry", "partner_until", "50"));
+    CHECK(folder.decision("Benefits", "from_age", "67"));
+    CHECK(folder.decision("Retire", "from_age", "60"));
+    CHECK(folder.decision("Side job", "from_age", "40"));
+    CHECK(folder.decision("Side job", "until_age", "45"));
+    CHECK(folder.decision("Side job", "add:pay", "5000"));
+    const app::Life life = folder.read();
+    const auto items = [&](int age) {
+        std::vector<std::string> found;
+        for (const app::Stage& stage : life.stages) {
+            if (age < stage.first_age || age > stage.last_age) {
+                continue;
+            }
+            Money total;
+            for (const app::BudgetLine& line : stage.income) {
+                found.push_back(line.item);
+                total = total + line.amount;
+            }
+            CHECK(std::abs((total - stage.own_pay - stage.partner_pay).cents) <= 10);
+        }
+        return found;
+    };
+    using Items = std::vector<std::string>;
+    CHECK(items(30) == Items{"pay"});
+    CHECK(items(33) == Items{"pay", "partner_pay", "tax_saved"});
+    CHECK(items(42) == Items{"pay", "extra", "partner_pay", "tax_saved"});
+    CHECK(items(61) == Items{});
+    CHECK(items(70) == Items{"benefit", "partner_benefit"});
+    CHECK_FALSE(life.mistake);
+}
+
 TEST_CASE("marrying starts a budget for two, which later budgets build on, and every stage lists its costs") {
     const Folder folder;
     for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{
