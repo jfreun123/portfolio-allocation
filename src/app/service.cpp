@@ -331,8 +331,7 @@ std::expected<std::filesystem::path, std::string> backup(const std::filesystem::
     localtime_r(&now, &local);
     char stamp[32] = {};
     std::strftime(stamp, sizeof stamp, "%Y-%m-%d-%H%M%S", &local);
-    const std::string name = std::string{stamp} + "-" + std::string{label};
-    const std::filesystem::path target = destination / name;
+    const std::filesystem::path target = destination / (std::string{stamp} + "-" + std::string{label});
 
     std::error_code error;
     std::filesystem::create_directories(target, error);

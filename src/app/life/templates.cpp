@@ -95,9 +95,9 @@ const std::vector<Template>& templates() {
 }
 
 std::string_view Template::value(std::string_view item) const {
-    for (const auto& [name, value] : effects) {
-        if (name == item) {
-            return value;
+    for (const auto& [known, usual] : effects) {
+        if (known == item) {
+            return usual;
         }
     }
     return {};

@@ -267,7 +267,6 @@ struct Pay: Decodable {
 struct Partner: Decodable {
     let takeHome: Int
     let saved: Int
-    let taxSaved: Int
 }
 
 struct Milestone: Decodable {
@@ -431,11 +430,9 @@ struct LifeStep: Decodable {
 
 struct Life: Decodable {
     let today: Int
-    let retirementToday: Int
     let stocksPercent: Int
     let mixGrowth: Int
     let pay: Pay
-    let mixCrash: Int
     let lastsTo: Int
     let leftBehind: Int?
     let leftInHome: Int?
@@ -516,8 +513,6 @@ struct History: Decodable {
     let total: [Int]
     let contributed: [Int]
     let earned: [Int]
-    let unclassified: [Int]
-    let periodReturn: [Int]
     let cumulativeReturn: [Int]
     let income: [Int]
     let price: [Int]
@@ -533,7 +528,6 @@ struct History: Decodable {
 struct Reconcile: Decodable {
     let reconciled: Bool
     let openItems: Int
-    let outstanding: Int
     let totalItems: Int
     let reviewable: Bool
     let items: [ReviewItem]
