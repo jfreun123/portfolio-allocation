@@ -63,6 +63,16 @@ void fill_costs_before(std::vector<Decision>& decisions, const Path& path, const
     }
 }
 
+void fill_rent_without_home(Life& life) {
+    for (const Decision& decision : life.decisions) {
+        const LifeValue* rent = find_value(decision.effects, "set:expense:Rent / owning");
+        if (decision.is_on && owns_home(decision) && rent != nullptr) {
+            put_fallback(life.base, "plan_b_rent", rent->before.value_or(0));
+            return;
+        }
+    }
+}
+
 std::optional<LifeStep> crash_when_work_stops(const Path& path, Savings start) {
     const auto last_job = std::find_if(path.decisions.rbegin(), path.decisions.rend(), [](const Decision* decision) { return decision->is_job; });
     if (last_job == path.decisions.rend() || effect(**last_job, "set:pay") != 0 || path.start(**last_job) > path.last_age()) {
@@ -119,6 +129,30 @@ std::optional<int> find_mistake(const Life& life, const Holdings& today) {
     return recheck(life, *life.crashed, today, true);
 }
 
+Path work_out(Life& life, Savings start) {
+    settle_starts(life, start);
+    Path path = lay_out(life);
+    life.steps = add_one_by_one(path, start);
+    life.without = leave_out_each(path, start);
+    life.crashed = crash_when_work_stops(path, start);
+    life.stages = split_stages(life.steps.back().years);
+    fill_costs_before(life.decisions, path, life.steps.back().years);
+    fill_rent_without_home(life);
+    life.lasts_to = std::max(path.last_age(), long_life);
+    return path;
+}
+
+void work_out_ticked(Life& life, const Holdings& today) {
+    if (life.risks.as_ticked == nullptr) {
+        return;
+    }
+    Life& ticked = *life.risks.as_ticked;
+    fill_base(ticked, today);
+    work_out(ticked, savings_today(today, ticked));
+    ticked.mistake = find_mistake(ticked, today);
+    life.mistake = life.mistake ? life.mistake : ticked.mistake;
+}
+
 void log_result(const Life& life, double milliseconds) {
     log(LogLevel::Info, "plan: worked out {} decisions, {} on, in {:.0f} ms", life.decisions.size(), life.steps.size() - 1, milliseconds);
     if (life.mistake) {
@@ -154,16 +188,7 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
         fill_decisions(life, 0);
         return plan;
     }
-    settle_starts(life, start);
-    const Path path = lay_out(life);
-    life.steps = add_one_by_one(path, start);
-    life.without = leave_out_each(path, start);
-    life.crashed = crash_when_work_stops(path, start);
-    life.stages = split_stages(life.steps.back().years);
-    fill_costs_before(life.decisions, path, life.steps.back().years);
-
-    life.lasts_to = std::max(path.last_age(), long_life);
-    Path long_path = path;
+    Path long_path = work_out(life, start);
     long_path.base["end_age"] = life.lasts_to;
     fill_left_behind(life, long_path, start);
     fill_earliest(life.decisions, long_path, start);
@@ -171,6 +196,7 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
     life.risks = risks(given, life, today);
     check(life);
     life.mistake = find_mistake(life, today);
+    work_out_ticked(life, today);
     log_result(life, watch.milliseconds());
     return plan;
 }

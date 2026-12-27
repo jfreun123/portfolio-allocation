@@ -3,7 +3,6 @@ import SwiftUI
 struct LifeAnswer: View {
     let life: Life
     let plan: LifeStep?
-    let hasCrash: Bool
     @Binding var opened: String
 
     private var isShort: Bool { plan?.runsOut != nil }
@@ -21,7 +20,7 @@ struct LifeAnswer: View {
             ?? "you'd have about \(LifeText.short(plan?.ending ?? 0)) at \(life.lastAge)"
                 + (home > 0 ? ", plus a home worth \(LifeText.short(home))" : "") + ", in today's money"
         let when = life.retiring.map { "Retiring at \(life.start($0))" } ?? (life.isChanged ? "With these decisions" : "If nothing changes")
-        return when + (hasCrash ? " into a \(life.fall) crash, " : ", ") + result + "."
+        return when + ", " + result + "."
     }
 
     var body: some View {

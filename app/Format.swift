@@ -148,7 +148,8 @@ enum Palette {
 
     static let workBet = color(0xe8641f)
     static let familyBet = color(0x8a5ce6)
-    static let marketBet = color(0x009d8a)
+    static let healthBet = color(0xd6336c)
+    static let moneyBet = color(0x009d8a)
     static let warning = Color(red: 0xfb / 255, green: 0xb3 / 255, blue: 0x15 / 255)
 
     static func tone(_ cents: Int) -> Color {

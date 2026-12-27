@@ -3,17 +3,24 @@ import SwiftUI
 enum BetKind: String, CaseIterable {
     case work = "Work"
     case family = "Family"
-    case market = "Markets"
+    case health = "Health"
+    case money = "Money"
 
     init(_ setback: Setback) {
-        self = setback.bet.hasPrefix("job") ? .work : setback.bet == "growth" ? .market : .family
+        switch setback.bet {
+        case "growth", "growth_more", "crash", "inflation", "inflation_less", "benefits", "windfall": self = .money
+        case "health": self = .health
+        case let bet where bet.hasPrefix("job"): self = .work
+        default: self = .family
+        }
     }
 
     var color: Color {
         switch self {
         case .work: Palette.workBet
         case .family: Palette.familyBet
-        case .market: Palette.marketBet
+        case .health: Palette.healthBet
+        case .money: Palette.moneyBet
         }
     }
 
@@ -21,7 +28,8 @@ enum BetKind: String, CaseIterable {
         switch self {
         case .work: "briefcase.fill"
         case .family: "heart.fill"
-        case .market: "chart.line.uptrend.xyaxis"
+        case .health: "cross.case.fill"
+        case .money: "chart.line.uptrend.xyaxis"
         }
     }
 }
@@ -34,7 +42,7 @@ struct Bet: Identifiable {
 }
 
 extension Life {
-    var bets: [Bet] { workBets + familyBets + marketBets }
+    var bets: [Bet] { workBets + familyBets + healthBets + moneyBets }
 
     private func setback(_ bets: String...) -> Setback? { setbacks.first { bets.contains($0.bet) } }
 
@@ -58,15 +66,38 @@ extension Life {
         }
         if let name = setback("partner")?.decision, let pay = path.first(where: { $0.name == name })?.partnerPay {
             found.append(Bet(kind: .family, text: "Your partner earns \(LifeText.short(pay)) a year", decision: name))
+            if let savings = path.first(where: { $0.name == name })?.value("partner_savings"), savings > 0 {
+                found.append(Bet(kind: .family, text: "They bring \(LifeText.short(savings)) in savings", decision: name))
+            }
         }
         if let kids = setback("kids_early") {
             found.append(Bet(kind: .family, text: "Your first kid comes at \(kids.age)", decision: kids.decision))
         }
+        if let kids = setback("kids_cost") {
+            found.append(Bet(kind: .family, text: "Daycare, school and college cost \(LifeText.short(kids.amount)) in all", decision: kids.decision))
+        }
         return found
     }
 
-    private var marketBets: [Bet] {
-        setback("growth") == nil ? [] : [Bet(kind: .market, text: "Investments grow \(LifeText.percent(value("growth") ?? 0)) a year", decision: "")]
+    private var healthBets: [Bet] {
+        setback("health") == nil ? [] : [Bet(kind: .health, text: "You have no major health problem", decision: "")]
+    }
+
+    private var moneyBets: [Bet] {
+        var found: [Bet] = []
+        if setback("growth") != nil {
+            found.append(Bet(kind: .money, text: "Investments grow \(LifeText.percent(value("growth") ?? 0)) a year", decision: ""))
+        }
+        if let crash = setback("crash") {
+            found.append(Bet(kind: .money, text: "No crash when you stop working at \(crash.age)", decision: crash.decision))
+        }
+        if setback("inflation") != nil {
+            found.append(Bet(kind: .money, text: "Inflation is \(LifeText.percent(inflation))", decision: ""))
+        }
+        if let benefits = setback("benefits") {
+            found.append(Bet(kind: .money, text: "Social Security still pays at \(benefits.age)", decision: benefits.decision))
+        }
+        return found
     }
 
     func bet(on decision: Decision) -> BetKind? { bets.first { $0.decision == decision.name }?.kind }
@@ -98,14 +129,44 @@ struct TodaysMoneyBanner: View {
     }
 }
 
+struct Wrapped: Layout {
+    private let gap: CGFloat = 8
+
+    private func arrange(_ subviews: Subviews, within width: CGFloat) -> (places: [CGPoint], size: CGSize) {
+        var places: [CGPoint] = []
+        var next = CGPoint.zero
+        var size = CGSize.zero
+        for subview in subviews {
+            let item = subview.sizeThatFits(.unspecified)
+            if next.x > 0, next.x + item.width > width {
+                next = CGPoint(x: 0, y: size.height + gap)
+            }
+            places.append(next)
+            size = CGSize(width: max(size.width, next.x + item.width), height: max(size.height, next.y + item.height))
+            next.x += item.width + gap
+        }
+        return (places, size)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, within: proposal.width ?? .infinity).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for (subview, place) in zip(subviews, arrange(subviews, within: bounds.width).places) {
+            subview.place(at: CGPoint(x: bounds.minX + place.x, y: bounds.minY + place.y), proposal: .unspecified)
+        }
+    }
+}
+
 struct BetsBanner: View {
     let life: Life
     @Binding var opened: String
 
     private var risk: String {
-        guard life.retiring?.earliest != nil, let worst = life.worstBet else { return "Nobody controls these. Try them out under “What could go wrong”." }
+        guard life.retiring?.earliest != nil, let worst = life.worstBet else { return "Nobody controls these. Try them out under “How your bets could turn out”." }
         return "If just one goes wrong, " + (worst.alone.earliest.map { "you might not retire until \($0)." } ?? "you might never retire.")
-            + " Try them out under “What could go wrong”."
+            + " Try them out under “How your bets could turn out”."
     }
 
     private func chip(_ bet: Bet) -> some View {
@@ -135,12 +196,12 @@ struct BetsBanner: View {
             }
             .lineLimit(1)
             ForEach(BetKind.allCases.filter { kind in bets.contains { $0.kind == kind } }, id: \.self) { kind in
-                HStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
                     Label(kind.rawValue, systemImage: kind.icon)
                         .fontWeight(.semibold)
                         .foregroundStyle(kind.color)
-                        .frame(width: 96, alignment: .leading)
-                    ForEach(bets.filter { $0.kind == kind }) { chip($0) }
+                        .frame(width: 96, height: 28, alignment: .leading)
+                    Wrapped { ForEach(bets.filter { $0.kind == kind }) { chip($0) } }
                 }
             }
         }

@@ -368,14 +368,37 @@ struct BetOutcome: Decodable, Equatable {
     let earliest: Int?
 }
 
+struct PayFrom: Decodable {
+    let age: Int
+    let total: Int
+}
+
+struct Story: Decodable {
+    let pay: [PayFrom]
+    let married: Int?
+    let partnerPay: Int
+    let partnerUntil: Int?
+    let firstKid: Int?
+    let growth: Int
+    let raise: Int
+}
+
+struct Fix: Decodable {
+    let item: String
+    let alone: BetOutcome
+}
+
 struct Setback: Decodable, Identifiable {
     let bet: String
     let decision: String
     let next: String
     let age: Int
     let isTicked: Bool
+    let isGood: Bool
+    let amount: Int
     let alone: BetOutcome
     var id: String { bet }
+    var item: String { (isGood ? "right_" : "wrong_") + bet }
 }
 
 struct LifeStep: Decodable {
@@ -402,11 +425,14 @@ struct Life: Decodable {
     let decisions: [Decision]
     let steps: [LifeStep]
     let without: [LifeStep]
-    let crashed: [LifeStep]
     let stages: [Stage]
     let setbacks: [Setback]
+    let fixes: [Fix]
     let together: BetOutcome
     let withPlanB: BetOutcome
+    let room: Int?
+    let story: Story
+    let asTicked: [Life]
     let shortfall: Shortfall?
     let mistake: Int?
 

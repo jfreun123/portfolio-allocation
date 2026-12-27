@@ -39,7 +39,7 @@ final class Folder {
 @Test func milestonesNameTheKid() throws {
     let folder = try Folder()
     try folder.add("Have kids", at: 32)
-    let events = try folder.life().events(crash: nil)
+    let events = try folder.life().events
     #expect(events[32] == "Have kids")
     #expect(events[50] == "First kid starts college")
     #expect(events[52] == "Second kid starts college")
@@ -67,7 +67,7 @@ final class Folder {
     try folder.add("Get married", at: 31)
     let life = try folder.life()
     #expect(life.inOrder.map(\.name) == ["Get married", "Become a teacher", "Pay more rent"])
-    #expect(life.events(crash: nil)[31] == "Get married, Become a teacher")
+    #expect(life.events[31] == "Get married, Become a teacher")
 }
 
 @Test func budgetComparesWithTheYearBefore() throws {
@@ -157,7 +157,7 @@ final class Folder {
     try folder.add("Get married", at: 33)
     try folder.set("decision", "Get married", "partner_comp", "150000")
     let life = try folder.life()
-    #expect(life.bets.dropFirst().map(\.text) == ["You land a $700K job at 32", "It lasts for good", "You get married at 33", "Your partner earns $150K a year", "Investments grow 8% a year"])
+    #expect(life.bets.dropFirst().map(\.text) == ["You land a $700K job at 32", "It lasts for good", "You get married at 33", "Your partner earns $150K a year", "You have no major health problem", "Investments grow 8% a year", "Inflation is 3%"])
     #expect(life.bets.first?.text.hasSuffix("job until 32") == true)
     #expect(life.decisions.map(life.bet) == [.work, .family])
 }
@@ -176,6 +176,25 @@ final class Folder {
     #expect(!life.isOn("plan_b_skip_home"))
     try folder.set("base", "", "plan_b_skip_home", "1")
     #expect(try folder.life().isOn("plan_b_skip_home"))
+}
+
+@Test func tickedBetsAreToldAsOneStory() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "comp", "300000")
+    try folder.add("Change jobs", at: 34)
+    try folder.set("decision", "Change jobs", "comp", "700000")
+    try folder.set("base", "", "bad_lost_age", "32")
+    try folder.set("base", "", "wrong_job_lost", "1")
+    #expect(try folder.life().workStory == "You earn $300K until 32, then $150K until 34, then $700K for good")
+    try folder.set("base", "", "wrong_job_never", "1")
+    let life = try folder.life()
+    #expect(life.workStory == "You earn $300K until 32, then $150K for good")
+    #expect(life.familyStory == "You don't marry")
+    #expect(life.tickedLabels == ["The $700K job never comes", "You lose your job at 32"])
+    let ticked = try #require(life.asTicked.first)
+    #expect(ticked.events[32] == "You lose your job")
+    #expect(ticked.events[34] == nil)
+    #expect(life.events[34] == "Change jobs")
 }
 
 @Test func typedCostAlwaysShowsWhatItWas() throws {

@@ -31,16 +31,35 @@
  *                     with pay, from now or from the decision that sets them
  *   bad_growth, bad_job_years, bad_partner
  *                     how bad each bet could get: growth, how long the best job
- *                     lasts, and the percent of their pay a partner makes
+ *                     lasts, and the percent of their pay and savings a partner
+ *                     brings
  *   bad_job_late      years later than planned the best job comes
  *   bad_kids_early    years sooner than planned the kids come
- *   wrong_BET         1 when that bet is ticked as going wrong. See bets.hpp
- *   plan_b_spend_less, plan_b_leave_less, plan_b_skip_home
- *                     1 for each thing to do about the ticked bets: spend less,
- *                     leave less behind, not buy a home that is still ahead
- *   plan_b_spending, plan_b_leave
- *                     percent less to spend, housing aside, and what to leave
- *                     behind instead
+ *   bad_lost_age, bad_lost_pay
+ *                     when the job is lost, and the yearly pay before tax until
+ *                     the next job on the path
+ *   bad_ai_age, bad_ai_pay
+ *                     when AI takes the job for good, and the yearly pay before
+ *                     tax from then on
+ *   bad_kids_cost     percent more that daycare, school and college cost
+ *   bad_health_age, bad_health_cost
+ *                     when a health problem comes and what it costs, once
+ *   bad_inflation     what raise turns out to be
+ *   good_job_pay, good_partner, good_growth, good_inflation
+ *                     how well bets could go: percent more the best job pays,
+ *                     percent more a partner brings, growth and raise
+ *   good_windfall_age, good_windfall
+ *                     when unplanned money comes, and how much
+ *   wrong_BET, right_BET
+ *                     1 when that bet is ticked. See bets.hpp
+ *   plan_b_spend_less, plan_b_spend_more, plan_b_leave_less, plan_b_skip_home
+ *                     1 for each thing to do about the ticked bets: spend less
+ *                     or more, leave less behind, not buy a home that is still ahead
+ *   plan_b_spending, plan_b_spending_more, plan_b_leave
+ *                     percent less or more to spend, housing aside, and what
+ *                     to leave behind instead
+ *   plan_b_rent       yearly rent for good when the home is skipped. Empty
+ *                     keeps the rents already in the plan
  *   withdraw_tax      percent lost to tax on money taken from retirement
  *                     accounts; early_penalty more is lost before penalty_age
  *   crash             percent lost in the year used to test earliest; empty
@@ -139,6 +158,9 @@
  * mistake is the first age where recheck.hpp, which works the path out a second
  * way, disagrees with steps or crashed. It is empty when they agree.
  *
+ * risks.as_ticked is the same plan worked out with every ticked bet and every
+ * ticked part of Plan B in it, and empty when nothing is ticked.
+ *
  * without holds the whole path with one decision left out, for each that is on.
  * crashed is the whole path with the crash in the year work stops for good,
  * its decision being the one that stops it, and empty when work never stops.
@@ -208,6 +230,7 @@
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -221,6 +244,7 @@ inline constexpr double early_penalty = 0.10;
 inline constexpr int long_life = 95;
 inline constexpr double stock_growth = 0.075;
 inline constexpr double other_growth = 0.04;
+inline constexpr int most_spending_rise = 300;
 inline constexpr double stock_crash = 0.37;
 inline constexpr int kids_apart = 2;
 inline constexpr int school_from = 4;
@@ -334,13 +358,41 @@ struct Setback {
     std::string next;
     int age = 0;
     bool is_ticked = false;
+    bool is_good = false;
+    Money amount;
     Outcome alone;
 };
 
+struct Fix {
+    std::string item;
+    Outcome alone;
+};
+
+struct PayFrom {
+    int age = 0;
+    Money total;
+};
+
+struct Story {
+    std::vector<PayFrom> pay;
+    std::optional<int> married;
+    Money partner_pay;
+    std::optional<int> partner_until;
+    std::optional<int> first_kid;
+    std::int64_t growth = 0;
+    std::int64_t raise = 0;
+};
+
+struct Life;
+
 struct Risks {
     std::vector<Setback> setbacks;
+    std::vector<Fix> fixes;
     Outcome together;
     Outcome with_plan_b;
+    std::optional<int> room;
+    Story story;
+    std::shared_ptr<Life> as_ticked;
 };
 
 struct Life {

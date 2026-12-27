@@ -108,8 +108,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   lose tax and, before 60, a penalty; every budget cost rises with prices and creeps up while working; and the earliest age has to survive a market fall.
 - The screen leads with the earliest age to retire. A decision shows its own numbers, then a budget with every cost at that age: type one to change it, or leave it to carry on.
 - Growth and the size of that fall follow the share held in stocks unless typed in.
-- Pay, growth and a partner's pay are bets. `src/app/life/bets.hpp` works the plan out again with each one gone wrong, and with
-  all the ticked ones at once, with and without a Plan B. A job or a home can also start once enough is saved (`src/app/life/timing.hpp`), so it moves by itself.
+- Work, family, health and what money does are bets. `src/app/life/bets.hpp` works the plan out again with each one gone worse or
+  better, and with all the ticked ones at once. The budget and the years below follow what is ticked. A job or a home can also start once enough is saved (`src/app/life/timing.hpp`), so it moves by itself.
 - Pay is typed as a yearly total before tax. `src/app/tax.hpp` works out what is left in New York City by the 2026 rules,
   on this machine, and works a total back from take-home pay when only that is known.
 - Budget at each stage opens to every cost. Year by year, closed at first, splits each year into take-home pay, housing, other costs and what is saved. An amount to
@@ -122,7 +122,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - **Your budget at each stage** splits the path wherever pay or a cost moves. Open a stage to see money in by
   source, every cost, what changed, and which decision set it. The second working-out checks that both lists add up.
 - Kids' costs follow their ages: daycare, then school with after-school and camps, then college, for two kids two years apart.
-- **Show a crash** puts a market crash in the year you stop working, in both the chart and the table.
+- **How your bets could turn out** lets you tick what goes wrong or right, a crash included, and what you would do about it. The
+  answer, the budget at each stage and the chart follow what is ticked. The plan itself does not change.
 - `src/app/life.cpp` is the list of steps that work a plan out. Each step is a small file in `src/app/life` with its own
   tests.
 - `src/app/recheck.hpp` works every plan out a second way, sharing only the tax code, and the screen says if the two

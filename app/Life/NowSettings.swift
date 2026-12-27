@@ -58,7 +58,7 @@ struct NowSettings: View {
                         detail: "How much your investments grow in a typical year, before tax, with inflation included. Yours is \(LifeText.percent((life.value("growth") ?? 0) - life.inflation)) after inflation.\n\n"
                             + "Your mix suggests \(LifeText.percent(life.mixGrowth)): \(life.stocksPercent)% in stocks at 7.5% a year, which is about what big banks forecast, and the other \(100 - life.stocksPercent)% at 4%. US stocks have done better than that in the past, closer to 10%, but no one can promise it again.\n\n"
                             + "This matters more than any other number here. One point less over 40 years can cut the result by a third.")
-                    BetMark(kind: .market)
+                    BetMark(kind: .money)
                 }
                 AmountField(entry: life.entry("growth"), unit: .percent) { store.setLife("base", "", "growth", $0) }
             }

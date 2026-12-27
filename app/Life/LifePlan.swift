@@ -102,21 +102,21 @@ extension Life {
         return last.map { Ending(text: String($0), help: "Ends when you turn \($0), so its last full year is \($0 - 1)") } ?? never
     }
 
-    func events(crash: LifeStep?) -> [Int: String] {
+    var events: [Int: String] {
         let onPath = inOrder.compactMap { decision in steps.dropFirst().first { $0.decision == decision.name } }
         let starts = onPath.map { (start($0), $0.decision) }
         let ends = onPath.compactMap { step -> (Int, String)? in
             guard let decision = decisions.first(where: { $0.name == step.decision }), let age = end(decision) else { return nil }
             let isExplained = decision.milestones.contains { $0.age == age }
-            return age > start(step) && !isExplained ? (age, "\(decision.name) ends") : nil
+            let isEvent = ["You lose your job", "AI takes your job"].contains(step.decision)
+            return age > start(step) && !isExplained && !isEvent ? (age, "\(decision.name) ends") : nil
         }
         let milestones = path.flatMap(\.milestones).map { ($0.age, $0.text) }
         let stops = path.compactMap { job -> (Int, String)? in
             guard (job.partnerPay ?? 0) > 0, let until = job.value("partner_until"), until > start(job) else { return nil }
             return until < nextPartnerJob(job) ?? .max ? (until, "Partner stops working") : nil
         }
-        let fallen = crash.map { [(start($0), "Crash, down \(fall)")] } ?? []
-        return Dictionary(starts + ends + milestones + stops + fallen, uniquingKeysWith: { "\($0), \($1)" })
+        return Dictionary(starts + ends + milestones + stops, uniquingKeysWith: { "\($0), \($1)" })
     }
 
     func stage(at age: Int) -> Stage? { stages.first { $0.firstAge <= age && age <= $0.lastAge } }

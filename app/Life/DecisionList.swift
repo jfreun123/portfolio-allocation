@@ -31,7 +31,6 @@ struct DecisionList: View {
     let life: Life
     let store: Store
     let color: Color
-    let hasCrash: Bool
     @Binding var opened: String
 
     private var headings: some View {
@@ -39,7 +38,7 @@ struct DecisionList: View {
             Color.clear.frame(width: 214, height: 1)
             Text("Starts").frame(width: 48, alignment: .trailing)
             Text("Ends").frame(width: 58, alignment: .leading)
-            Text("At \(life.lastAge)" + (hasCrash ? ", no crash" : "") + ",\ntoday's money")
+            Text("At \(life.lastAge),\ntoday's money")
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }

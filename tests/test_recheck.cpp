@@ -71,7 +71,7 @@ struct Plans {
         return lines;
     }
 
-    void write() {
+    void write(int ticks = 0) {
         const std::vector<std::string> kinds = {"Something else", "Change jobs", "Become a teacher", "Retire / FI", "Have kids", "Social Security", "Get married"};
         std::ofstream file(path / "life.csv");
         file << "kind,name,item,value\n";
@@ -93,6 +93,13 @@ struct Plans {
         maybe(50, chance(50) ? "comp" : "pay", 0, 500'000);
         maybe(80, "expense:Rent / owning", 0, 60'000);
         maybe(80, "expense:Food", 0, 20'000);
+        for (const char* bet : {"wrong_job_never", "wrong_job_late", "wrong_job_short", "wrong_job_lost", "wrong_job_replaced", "wrong_marry_never",
+                                "wrong_partner", "wrong_kids_early", "wrong_kids_cost", "wrong_health", "wrong_growth", "wrong_crash",
+                                "wrong_inflation", "wrong_benefits", "right_job_more", "right_partner_more", "right_windfall", "right_growth_more",
+                                "right_inflation_less", "plan_b_spend_less", "plan_b_spend_more", "plan_b_leave_less", "plan_b_skip_home"}) {
+            maybe(ticks, bet, 1, 1);
+        }
+        maybe(ticks, "plan_b_rent", 0, 60'000);
         for (int i = 0, count = pick(0, 7); i < count; ++i) {
             const std::string name = std::format("D{}", i);
             file << "decision," << name << ",," << kinds[static_cast<std::size_t>(pick(0, 6))] << '\n';
@@ -127,6 +134,22 @@ TEST_CASE("a second working-out agrees with the first on random plans, every yea
         REQUIRE(life);
         INFO("first differs at " << life->mistake.value_or(0));
         CHECK_FALSE(life->mistake);
+    }
+}
+
+TEST_CASE("a second working-out agrees with the first on random plans with random bets ticked") {
+    for (unsigned seed = 1; seed <= 400; ++seed) {
+        Plans plans(seed);
+        plans.write(20);
+        const app::Holdings today{Money{plans.pick(0, 50'000'000)}, Money{plans.pick(0, 20'000'000)}, 0.8, Money{plans.pick(0, 3'000'000)}};
+        const auto life = app::life(plans.path, today, std::nullopt);
+        INFO("seed " << seed << (life ? "" : ": " + life.error()));
+        REQUIRE(life);
+        INFO("first differs at " << life->mistake.value_or(0));
+        CHECK_FALSE(life->mistake);
+        if (life->risks.as_ticked != nullptr) {
+            CHECK(life->risks.as_ticked->steps.back().runs_out == life->risks.with_plan_b.runs_out);
+        }
     }
 }
 

@@ -5,7 +5,6 @@ struct LifeScreen: View {
     let scrolls: Bool
     @EnvironmentObject private var store: Store
     @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("lifeShowsCrash") private var showsCrash = false
     @AppStorage("lifeDollars") private var dollars = Dollars.today
     @State private var opened: String
     @State private var showsBudget: Bool
@@ -23,8 +22,7 @@ struct LifeScreen: View {
         _showsBudget = State(initialValue: showsBudget)
     }
 
-    private var crash: LifeStep? { showsCrash ? life.crashed.first : nil }
-    private var plan: LifeStep? { crash ?? life.steps.last }
+    private var plan: LifeStep? { life.steps.last }
     private var color: Color { Palette.categorical(0, colorScheme) }
     private var panelHeight: CGFloat { CGFloat(life.expenses.count * 28 + 292) }
 
@@ -64,7 +62,7 @@ struct LifeScreen: View {
     }
 
     private var list: some View {
-        DecisionList(life: life, store: store, color: color, hasCrash: crash != nil, opened: $opened)
+        DecisionList(life: life, store: store, color: color, opened: $opened)
     }
 
     private var decisions: some View {
@@ -91,49 +89,53 @@ struct LifeScreen: View {
         }
     }
 
-    private var notices: some View {
-        HStack(alignment: .firstTextBaseline) {
-            if let gap = life.shortfall {
-                WarningLine(
-                    text: "You'd spend more than you take home "
-                        + (gap.firstAge == gap.lastAge ? "at \(gap.firstAge)" : "between \(gap.firstAge) and \(gap.lastAge)")
-                        + ", by up to \(Format.dollars(gap.worst / 12)) a month in today's money. It comes out of your savings.")
-            }
-            Spacer()
-            if let struck = life.crashed.first {
-                Toggle("Show a \(life.fall) crash at \(life.start(struck))", isOn: $showsCrash)
-                    .toggleStyle(.checkbox)
-                    .help("Adds a crash the year you stop working to the chart and the table. It assumes you never win the loss back. The size follows your mix, with stocks falling 37% as they did in 2008")
-            }
+    @ViewBuilder private var notices: some View {
+        if let gap = life.shortfall {
+            WarningLine(
+                text: "You'd spend more than you take home "
+                    + (gap.firstAge == gap.lastAge ? "at \(gap.firstAge)" : "between \(gap.firstAge) and \(gap.lastAge)")
+                    + ", by up to \(Format.dollars(gap.worst / 12)) a month in today's money. It comes out of your savings.")
         }
     }
 
-    private func stages(_ events: [Int: String]) -> some View {
-        StageTable(stages: life.stages(in: dollars), events: events, inflation: life.inflation, dollars: $dollars) { index in
-            let budget = Budget.at(life.stages[index], after: index == 0 ? nil : life.stages[index - 1], in: life, dollars: dollars)
-            return AnyView(BudgetTable(budget: budget, creep: life.value("creep") ?? 0, inflation: dollars == .actual ? life.inflation : nil, save: store.saveCost, open: { opened = $0 }))
-        }
+    private var shown: Life { life.asTicked.first ?? life }
+    private var isTicked: Bool { !life.asTicked.isEmpty }
+
+    private func budget(_ index: Int) -> AnyView {
+        let budget = Budget.at(shown.stages[index], after: index == 0 ? nil : shown.stages[index - 1], in: shown, dollars: dollars)
+        return AnyView(
+            BudgetTable(
+                budget: isTicked ? budget.readOnly : budget, creep: shown.value("creep") ?? 0,
+                inflation: dollars == .actual ? shown.inflation : nil, save: store.saveCost,
+                open: { name in if life.decisions.contains(where: { $0.name == name }) { opened = name } }))
     }
 
-    @ViewBuilder private func years(_ events: [Int: String]) -> some View {
+    private var stages: some View {
+        StageTable(
+            stages: shown.stages(in: dollars), events: shown.events, inflation: shown.inflation, ticked: isTicked ? life.tickedLabels : [],
+            dollars: $dollars, detail: budget)
+    }
+
+    @ViewBuilder private var years: some View {
+        let events = shown.events
         DisclosureTitle(isShown: $showsYears) {
             Text("Year by year").font(.title2).fontWeight(.semibold)
+            PlanTag(isTicked: isTicked)
             Text(dollars == .today ? "in today's money, so pay that keeps up with inflation looks flat" : dollars.phrase).foregroundStyle(.secondary)
         }
-        .help("Every year of your plan, with what you have saved by then, and a chart of it")
-        if showsYears, let plan {
+        .help("Every year, with what you have saved by then, and a chart of it")
+        if showsYears, let plan = shown.steps.last {
             Sealed { SavingsTable(years: plan.years, starts: events, dollars: dollars).equatable() }
-            ChartLegend(life: life, plan: plan, hasCrash: crash != nil, color: color, dollars: dollars)
-            Sealed { LifeChart(life: life, plan: plan, events: events, color: color, dollars: dollars, opened: $opened) }
+            ChartLegend(life: shown, plan: plan, color: color, dollars: dollars, isTicked: isTicked)
+            Sealed { LifeChart(life: shown, plan: plan, events: events, color: color, dollars: dollars, opened: $opened) }
         }
     }
 
     @ViewBuilder private var results: some View {
-        let events = life.events(crash: crash)
         notices
         if !life.setbacks.isEmpty { Sealed { BetsTable(life: life, store: store) } }
-        if !life.stages.isEmpty { stages(events) }
-        years(events)
+        if !shown.stages.isEmpty { stages }
+        years
     }
 
     var body: some View {
@@ -142,7 +144,7 @@ struct LifeScreen: View {
                 if life.steps.isEmpty {
                     Text("Add your date of birth under “What I do now” to see where you end up.").font(.title3)
                 } else {
-                    LifeAnswer(life: life, plan: plan, hasCrash: crash != nil, opened: $opened)
+                    LifeAnswer(life: life, plan: plan, opened: $opened)
                 }
                 Sealed { decisions }
                 if !life.steps.isEmpty { results }

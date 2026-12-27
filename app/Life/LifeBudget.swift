@@ -64,6 +64,15 @@ extension Budget {
         return dollars == .today ? budget : budget.priced(in: dollars, life)
     }
 
+    var readOnly: Budget {
+        let locked = { (row: BudgetRow) in
+            var row = row
+            row.owner = nil
+            return row
+        }
+        return Budget(stage: stage, old: old, income: income.map(locked), costs: costs.map(locked), isShared: isShared)
+    }
+
     private func priced(in dollars: Dollars, _ life: Life) -> Budget {
         let level = life.priceLevel(at: stage.firstAge)
         let oldLevel = old.map { life.priceLevel(at: $0.firstAge) } ?? level

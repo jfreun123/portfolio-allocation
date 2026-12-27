@@ -4,6 +4,7 @@ struct StageTable: View {
     let stages: [Stage]
     let events: [Int: String]
     let inflation: Int
+    let ticked: [String]
     @Binding var dollars: Dollars
     let detail: (Int) -> AnyView
     @State private var shown: Int?
@@ -67,10 +68,12 @@ struct StageTable: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Your budget at each stage").font(.title2).fontWeight(.semibold)
+                PlanTag(isTicked: !ticked.isEmpty)
                 Text("a year, \(dollars == .today ? "in today's money" : "in actual dollars"), as each stage begins").foregroundStyle(.secondary)
                 Spacer()
                 DollarsPicker(inflation: inflation, dollars: $dollars)
             }
+            TickedLine(ticked: ticked).padding(.top, 8)
             HStack(spacing: 12) {
                 Text("").frame(width: 12)
                 Text("Age").frame(width: 70, alignment: .leading)

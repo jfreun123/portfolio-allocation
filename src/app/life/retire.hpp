@@ -13,6 +13,7 @@
 namespace portfolio::app {
 
 std::int64_t wanted_at_end(const Path& path);
+bool lasts(const Path& path, Savings start);
 std::optional<int> earliest_age(Path path, std::size_t index, Savings start, std::int64_t crash);
 
 }

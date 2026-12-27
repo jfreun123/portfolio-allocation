@@ -105,8 +105,37 @@ void write_setback(Json& json, const app::Setback& setback) {
     json.member("next", setback.next);
     json.member_number("age", setback.age);
     json.member_boolean("is_ticked", setback.is_ticked);
+    json.member_boolean("is_good", setback.is_good);
+    json.member_number("amount", setback.amount.cents);
     json.key("alone");
     write_outcome(json, setback.alone);
+    json.end_object();
+}
+
+void write_pay_from(Json& json, const app::PayFrom& pay) {
+    json.begin_object();
+    json.member_number("age", pay.age);
+    json.member_number("total", pay.total.cents);
+    json.end_object();
+}
+
+void write_story(Json& json, const app::Story& story) {
+    json.begin_object();
+    write_list(json, "pay", story.pay, write_pay_from);
+    write_age(json, "married", story.married);
+    json.member_number("partner_pay", story.partner_pay.cents);
+    write_age(json, "partner_until", story.partner_until);
+    write_age(json, "first_kid", story.first_kid);
+    json.member_number("growth", story.growth);
+    json.member_number("raise", story.raise);
+    json.end_object();
+}
+
+void write_fix(Json& json, const app::Fix& fix) {
+    json.begin_object();
+    json.member("item", fix.item);
+    json.key("alone");
+    write_outcome(json, fix.alone);
     json.end_object();
 }
 
@@ -191,10 +220,7 @@ void write_ending(Json& json, const app::LifeStep& step) {
     write_step(json, step, years.empty() ? years : years.last(1));
 }
 
-}
-
-std::string life_json(const app::Life& life, const app::Today& today) {
-    Json json;
+void write_life(Json& json, const app::Life& life, const app::Today& today) {
     json.begin_object();
     json.member_boolean("ok", true);
     json.member_number("today", today.holdings.net_worth.cents);
@@ -212,10 +238,14 @@ std::string life_json(const app::Life& life, const app::Today& today) {
     write_age(json, "mistake", life.mistake);
     write_list(json, "stages", life.stages, write_stage);
     write_list(json, "setbacks", life.risks.setbacks, write_setback);
+    write_list(json, "fixes", life.risks.fixes, write_fix);
     json.key("together");
     write_outcome(json, life.risks.together);
     json.key("with_plan_b");
     write_outcome(json, life.risks.with_plan_b);
+    write_age(json, "room", life.risks.room);
+    json.key("story");
+    write_story(json, life.risks.story);
     if (life.left_behind) {
         json.member_number("left_behind", life.left_behind->cents);
         json.member_number("left_in_home", life.left_in_home.cents);
@@ -228,13 +258,20 @@ std::string life_json(const app::Life& life, const app::Today& today) {
     write_list(json, "decisions", life.decisions, write_decision);
     write_list(json, "steps", life.steps, write_whole_step);
     write_list(json, "without", life.without, write_ending);
-    json.key("crashed");
+    json.key("as_ticked");
     json.begin_array();
-    if (life.crashed) {
-        write_whole_step(json, *life.crashed);
+    if (life.risks.as_ticked != nullptr) {
+        write_life(json, *life.risks.as_ticked, today);
     }
     json.end_array();
     json.end_object();
+}
+
+}
+
+std::string life_json(const app::Life& life, const app::Today& today) {
+    Json json;
+    write_life(json, life, today);
     return json.text();
 }
 

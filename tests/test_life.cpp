@@ -1,4 +1,5 @@
 #include "app/life.hpp"
+#include "app/life/path.hpp"
 #include "app/profile.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -950,7 +951,7 @@ void add_half_pay(const Folder& folder) {
 TEST_CASE("each bet gone wrong is the same as changing the plan by hand") {
     const Folder folder = working_life();
     const app::Life life = folder.read();
-    CHECK(life.risks.setbacks.size() == 5);
+    CHECK(life.risks.setbacks.size() == 13);
     CHECK(setback(life, "job_short").age == 35);
     CHECK(setback(life, "job_short").next == "Teach");
     CHECK(setback(life, "job_lost").age == 31);
@@ -971,21 +972,126 @@ TEST_CASE("each bet gone wrong is the same as changing the plan by hand") {
     is_same(folder.read(), setback(life, "job_lost").alone);
 }
 
+TEST_CASE("losing a job lasts until the next one, and does nothing once that has started") {
+    const Folder folder = working_life();
+    CHECK(folder.decision("Big job", "from_age", "36"));
+    CHECK(folder.base("bad_lost_age", "33"));
+    CHECK(folder.base("bad_lost_pay", "30000"));
+    const app::Life life = folder.read();
+    CHECK(folder.base("bad_lost_age", "36"));
+    const app::Life too_late = folder.read();
+    is_same(too_late, setback(too_late, "job_lost").alone);
+    REQUIRE(app::add_decision(folder.path, "Change jobs", "Lean years"));
+    CHECK(folder.decision("Lean years", "from_age", "33"));
+    CHECK(folder.decision("Lean years", "comp", "30000"));
+    is_same(folder.read(), setback(life, "job_lost").alone);
+}
+
 TEST_CASE("family bets gone wrong are the same as changing the plan by hand") {
     const Folder folder = working_life();
     REQUIRE(app::add_decision(folder.path, "Get married", "Marry"));
     CHECK(folder.decision("Marry", "from_age", "34"));
     CHECK(folder.decision("Marry", "partner_comp", "100000"));
+    CHECK(folder.decision("Marry", "partner_savings", "20000"));
     REQUIRE(app::add_decision(folder.path, "Have kids", "Kids"));
     CHECK(folder.decision("Kids", "from_age", "34"));
+    CHECK(folder.decision("Kids", "kids_daycare", "30000"));
+    CHECK(folder.decision("Kids", "kids_school", "0"));
+    CHECK(folder.decision("Kids", "kids_tuition", "0"));
+    CHECK(folder.decision("Kids", "kids_college", "40000"));
     const app::Life life = folder.read();
     CHECK(folder.decision("Kids", "from_age", "32"));
     is_same(folder.read(), setback(life, "kids_early").alone);
     CHECK(folder.decision("Kids", "from_age", "34"));
     CHECK(folder.decision("Marry", "partner_comp", "50000"));
+    CHECK(folder.decision("Marry", "partner_savings", "10000"));
     is_same(folder.read(), setback(life, "partner").alone);
     CHECK(folder.decision("Marry", "on", "0"));
     is_same(folder.read(), setback(life, "marry_never").alone);
+}
+
+TEST_CASE("health and money bets gone wrong are the same as changing the plan by hand") {
+    const Folder folder = working_life();
+    CHECK(folder.base("growth", "5"));
+    CHECK(folder.base("raise", "3"));
+    CHECK(folder.base("crash", "30"));
+    REQUIRE(app::add_decision(folder.path, "Social Security", "Benefits"));
+    CHECK(folder.base("bad_health_age", "50"));
+    const app::Life life = folder.read();
+    CHECK(setback(life, "crash").alone.earliest == named(life, "Retire").earliest_safe);
+    CHECK(setback(life, "crash").alone.runs_out == life.crashed->runs_out);
+    CHECK(folder.base("raise", "5"));
+    is_same(folder.read(), setback(life, "inflation").alone);
+    CHECK(folder.base("raise", "3"));
+    CHECK(folder.decision("Benefits", "on", "0"));
+    is_same(folder.read(), setback(life, "benefits").alone);
+    CHECK(folder.decision("Benefits", "on", "1"));
+    REQUIRE(app::add_decision(folder.path, "One-time money", "Illness"));
+    CHECK(folder.decision("Illness", "from_age", "50"));
+    CHECK(folder.decision("Illness", "one_off", "-200000"));
+    is_same(folder.read(), setback(life, "health").alone);
+}
+
+TEST_CASE("the kids bet counts what daycare, school and college cost") {
+    const Folder folder = working_life();
+    REQUIRE(app::add_decision(folder.path, "Have kids", "Kids"));
+    CHECK(folder.decision("Kids", "from_age", "34"));
+    CHECK(folder.decision("Kids", "kids_daycare", "0"));
+    CHECK(folder.decision("Kids", "kids_school", "0"));
+    CHECK(folder.decision("Kids", "kids_tuition", "0"));
+    CHECK(folder.decision("Kids", "kids_college", "40000"));
+    const app::Life life = folder.read();
+    CHECK(setback(life, "kids_cost").amount == Money{32'000'000});
+    CHECK(folder.decision("Kids", "kids_college", "60000"));
+    is_same(folder.read(), setback(life, "kids_cost").alone);
+}
+
+TEST_CASE("bets that go right are the same as changing the plan by hand") {
+    const Folder folder = working_life();
+    CHECK(folder.base("growth", "5"));
+    CHECK(folder.base("raise", "3"));
+    REQUIRE(app::add_decision(folder.path, "Get married", "Marry"));
+    CHECK(folder.decision("Marry", "from_age", "34"));
+    CHECK(folder.decision("Marry", "partner_comp", "100000"));
+    CHECK(folder.decision("Marry", "partner_savings", "20000"));
+    const app::Life life = folder.read();
+    CHECK(setback(life, "windfall").is_good);
+    CHECK(folder.decision("Big job", "comp", "750000"));
+    is_same(folder.read(), setback(life, "job_more").alone);
+    CHECK(folder.decision("Big job", "comp", "500000"));
+    CHECK(folder.decision("Marry", "partner_comp", "150000"));
+    CHECK(folder.decision("Marry", "partner_savings", "30000"));
+    is_same(folder.read(), setback(life, "partner_more").alone);
+    CHECK(folder.decision("Marry", "partner_comp", "100000"));
+    CHECK(folder.decision("Marry", "partner_savings", "20000"));
+    CHECK(folder.base("growth", "7"));
+    is_same(folder.read(), setback(life, "growth_more").alone);
+    CHECK(folder.base("growth", "5"));
+    CHECK(folder.base("raise", "2"));
+    is_same(folder.read(), setback(life, "inflation_less").alone);
+    CHECK(folder.base("raise", "3"));
+    REQUIRE(app::add_decision(folder.path, "One-time money", "Windfall"));
+    CHECK(folder.decision("Windfall", "from_age", "40"));
+    CHECK(folder.decision("Windfall", "one_off", "500000"));
+    is_same(folder.read(), setback(life, "windfall").alone);
+}
+
+TEST_CASE("the room to spend is the most that still lets work stop as planned") {
+    const Folder folder = working_life();
+    for (const std::string& ticked : {std::string{"right_windfall"}, std::string{"wrong_job_never"}}) {
+        CHECK(folder.base(ticked, "1"));
+        const int room = folder.read().risks.room.value();
+        const std::string item = room < 0 ? "plan_b_spend_less" : "plan_b_spend_more";
+        const std::string amount = room < 0 ? "plan_b_spending" : "plan_b_spending_more";
+        const int worse = room < 0 ? -1 : 1;
+        CHECK(folder.base(item, "1"));
+        CHECK(folder.base(amount, std::to_string(std::abs(room))));
+        CHECK(folder.read().risks.with_plan_b.earliest.value() <= 65);
+        CHECK(folder.base(amount, std::to_string(std::abs(room) + worse)));
+        CHECK(folder.read().risks.with_plan_b.earliest.value_or(200) > 65);
+        CHECK(folder.base(ticked, "0"));
+        CHECK(folder.base(item, "0"));
+    }
 }
 
 TEST_CASE("ticked bets go wrong together") {
@@ -1008,6 +1114,55 @@ TEST_CASE("ticked bets go wrong together") {
     CHECK(folder.decision("Teach", "from_age", "40"));
     CHECK(folder.decision("Big job", "on", "0"));
     is_same(folder.read(), never.risks.together);
+}
+
+TEST_CASE("AI taking the job for good leaves one lower-paid job until retiring") {
+    const Folder folder = working_life();
+    CHECK(folder.base("bad_ai_age", "36"));
+    CHECK(folder.base("bad_ai_pay", "70000"));
+    CHECK(folder.base("wrong_job_late", "1"));
+    CHECK(folder.base("wrong_job_replaced", "1"));
+    const app::Life life = folder.read();
+    CHECK(folder.base("bad_job_late", "5"));
+    const app::Life never = folder.read();
+    CHECK(folder.base("bad_ai_age", "70"));
+    const app::Life after_retiring = folder.read();
+    is_same(after_retiring, setback(after_retiring, "job_replaced").alone);
+
+    CHECK(folder.decision("Teach", "on", "0"));
+    REQUIRE(app::add_decision(folder.path, "Change jobs", "Left with"));
+    CHECK(folder.decision("Left with", "from_age", "36"));
+    CHECK(folder.decision("Left with", "comp", "70000"));
+    is_same(folder.read(), setback(life, "job_replaced").alone);
+    CHECK(folder.decision("Big job", "from_age", "35"));
+    is_same(folder.read(), life.risks.together);
+    CHECK(folder.decision("Big job", "on", "0"));
+    is_same(folder.read(), never.risks.together);
+}
+
+TEST_CASE("the plan as ticked is worked out in full and leaves the plan alone") {
+    const Folder folder = working_life();
+    const app::Life plan = folder.read();
+    CHECK(plan.risks.as_ticked == nullptr);
+    CHECK(folder.base("wrong_job_never", "1"));
+    CHECK(folder.base("plan_b_spend_less", "1"));
+    const app::Life ticked = folder.read();
+    REQUIRE(ticked.risks.as_ticked != nullptr);
+    const app::Life& changed = *ticked.risks.as_ticked;
+    CHECK(changed.steps.back().runs_out == ticked.risks.with_plan_b.runs_out);
+    CHECK_FALSE(changed.mistake);
+    CHECK(ticked.steps.back().years.back().net_worth == plan.steps.back().years.back().net_worth);
+    CHECK_FALSE(changed.steps.back().years.back().net_worth == plan.steps.back().years.back().net_worth);
+}
+
+TEST_CASE("AI taking the job later than you could retire makes no difference") {
+    const Folder folder = working_life();
+    CHECK(folder.decision("Teach", "on", "0"));
+    const app::Life life = folder.read();
+    const int earliest = named(life, "Retire").earliest.value();
+    REQUIRE(earliest < 60);
+    CHECK(folder.base("bad_ai_age", "60"));
+    CHECK(setback(folder.read(), "job_replaced").alone.earliest == earliest);
 }
 
 TEST_CASE("each part of plan B counts only when it is ticked") {
@@ -1034,6 +1189,32 @@ TEST_CASE("each part of plan B counts only when it is ticked") {
     CHECK(folder.base("plan_b_spending", "90"));
     const app::Risks frugal = folder.read().risks;
     CHECK(frugal.with_plan_b.runs_out.value_or(200) > frugal.together.runs_out.value_or(200));
+}
+
+TEST_CASE("skipping a home keeps the rent in the plan unless another is typed") {
+    const Folder folder = working_life();
+    CHECK(folder.base("expense:Rent / owning", "60000"));
+    REQUIRE(app::add_decision(folder.path, "Something else", "Home"));
+    CHECK(folder.decision("Home", "from_age", "36"));
+    CHECK(folder.decision("Home", "asset_price", "300000"));
+    CHECK(folder.decision("Home", "set:expense:Rent / owning", "6000"));
+    CHECK(folder.decision("Retire", "set:expense:Rent / owning", "84000"));
+    CHECK(folder.base("creep", "0"));
+    CHECK(folder.base("plan_b_skip_home", "1"));
+    const app::Life usual = folder.read();
+    CHECK(app::find_value(usual.base, "plan_b_rent")->value == 6'000'000);
+    CHECK(usual.risks.fixes.back().alone.earliest == usual.risks.with_plan_b.earliest);
+    CHECK(folder.base("plan_b_rent", "24000"));
+    const app::Life cheap = folder.read();
+
+    CHECK(folder.decision("Home", "on", "0"));
+    is_same(folder.read(), usual.risks.with_plan_b);
+    CHECK(folder.decision("Home", "on", "1"));
+    CHECK(folder.decision("Home", "asset_price", "0"));
+    CHECK(folder.decision("Home", "set:expense:Rent / owning", "24000"));
+    CHECK(folder.decision("Retire", "set:expense:Rent / owning", "24000"));
+    is_same(folder.read(), cheap.risks.with_plan_b);
+    CHECK_FALSE(cheap.risks.with_plan_b.earliest == usual.risks.with_plan_b.earliest);
 }
 
 TEST_CASE("money to leave behind delays retiring, and a home counts toward it") {

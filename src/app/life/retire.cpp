@@ -40,17 +40,20 @@ std::int64_t wanted_at_end(const Path& path) {
     return most;
 }
 
+bool lasts(const Path& path, Savings start) {
+    const LifeStep step = walk_with_benefits(path, start);
+    const LifeYear& last = step.years.back();
+    return !step.runs_out && (last.net_worth_today + last.assets_today).cents >= wanted_at_end(path);
+}
+
 std::optional<int> earliest_age(Path path, std::size_t index, Savings start, std::int64_t crash) {
     const Ages ages = possible_ages(path, index);
-    const std::int64_t wanted = wanted_at_end(path);
     Decision moved = *path.decisions[index];
     moved.effects.push_back({.item = "market_drop", .value = crash});
     path.decisions[index] = &moved;
     for (int age = ages.first; age <= ages.last; ++age) {
         moved.from_age = age;
-        const LifeStep step = walk_with_benefits(path, start);
-        const LifeYear& last = step.years.back();
-        if (!step.runs_out && (last.net_worth_today + last.assets_today).cents >= wanted) {
+        if (lasts(path, start)) {
             return age;
         }
     }

@@ -279,7 +279,18 @@ void fill_base(Life& life, const Holdings& today) {
         {"bad_partner", 5'000},
         {"bad_job_late", 3},
         {"bad_kids_early", 2},
+        {"bad_lost_age", life.current_age.value_or(0) + 1},
+        {"bad_ai_age", life.current_age.value_or(0) + 5},
+        {"bad_ai_pay", 10'000'000},
+        {"bad_kids_cost", 5'000},
+        {"bad_health_age", life.current_age.value_or(0) + 15},
+        {"bad_health_cost", 20'000'000},
+        {"good_job_pay", 5'000},
+        {"good_partner", 5'000},
+        {"good_windfall_age", life.current_age.value_or(0) + 10},
+        {"good_windfall", 50'000'000},
         {"plan_b_spending", 2'000},
+        {"plan_b_spending_more", 2'000},
         {"plan_b_leave", 0},
     };
     for (const auto& [item, value] : usual) {
@@ -289,11 +300,15 @@ void fill_base(Life& life, const Holdings& today) {
         }
     }
     put_fallback(life.base, "bad_growth", find_value(life.base, "growth")->value - 200);
+    put_fallback(life.base, "good_growth", find_value(life.base, "growth")->value + 200);
+    put_fallback(life.base, "good_inflation", find_value(life.base, "raise")->value - 100);
+    put_fallback(life.base, "bad_inflation", find_value(life.base, "raise")->value + 200);
     const PayRules rules = pay_rules(amounts_from(life.base));
     const PayItems items{"comp", "pay", "retirement"};
     const LifeValue* total = find_value(life.base, items.comp);
     const bool has_total = total != nullptr && total->is_typed && total->value > 0;
     life.pay = has_total ? pay_from_total(life.base, items, rules, true) : pay_from_take_home(life.base, items, rules);
+    put_fallback(life.base, "bad_lost_pay", life.pay.check.total.cents / 2);
 }
 
 void fill_decisions(Life& life, int current_age) {
