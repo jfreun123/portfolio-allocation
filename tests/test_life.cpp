@@ -590,6 +590,25 @@ TEST_CASE("every stage lists where the money comes from") {
     CHECK_FALSE(life.mistake);
 }
 
+TEST_CASE("a partner's savings join yours once, the year you marry, in today's dollars") {
+    const Folder folder;
+    for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{
+             {"current_age", "30"}, {"end_age", "40"}, {"growth", "0"}, {"raise", "3"}, {"creep", "0"}, {"start", "100000"}, {"comp", "100000"}}) {
+        CHECK(folder.base(item, value));
+    }
+    REQUIRE(app::add_decision(folder.path, "Get married", "Marry"));
+    CHECK(folder.decision("Marry", "from_age", "33"));
+    const auto worth = [&](int age) { return folder.read().steps.back().years[static_cast<std::size_t>(age - 30)].net_worth_today.cents; };
+    const std::int64_t before = worth(32);
+    const std::int64_t alone = worth(33);
+    CHECK(folder.decision("Marry", "partner_savings", "300000"));
+    CHECK(worth(32) == before);
+    CHECK(std::abs(worth(33) - alone - 30'000'000) <= 2);
+    CHECK_FALSE(folder.read().mistake);
+    CHECK(folder.decision("Marry", "partner_savings", ""));
+    CHECK(worth(33) == alone);
+}
+
 TEST_CASE("marrying starts a budget for two, which later budgets build on, and every stage lists its costs") {
     const Folder folder;
     for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{

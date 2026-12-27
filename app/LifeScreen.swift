@@ -74,7 +74,7 @@ struct LifeScreen: View {
     private var outlook: String {
         let home = plan?.years.last?.assetsToday ?? 0
         let result = plan?.runsOut.map { "you'd run out of money at \($0)" }
-            ?? "you'd have about \(short(ending(plan))) at \(lastAge)" + (home > 0 ? ", plus a home worth \(short(home))" : "")
+            ?? "you'd have about \(short(ending(plan))) at \(lastAge)" + (home > 0 ? ", plus a home worth \(short(home))" : "") + ", in today's dollars"
         let when = retiring.map { "Retiring at \(start($0))" } ?? (isChanged ? "With these decisions" : "If nothing changes")
         return when + (crash != nil ? " into a \(fall) crash, " : ", ") + result + "."
     }
@@ -88,12 +88,12 @@ struct LifeScreen: View {
                 .foregroundStyle(retiring.map { $0.earliest == nil } ?? isShort ? Palette.critical : .primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .help(
-                    "The first age your money lasts to \(life.lastsTo)" + (wanted > 0 ? " with \(short(wanted)) left" : "")
+                    "The first age your money lasts to \(life.lastsTo)" + (wanted > 0 ? " with \(short(wanted)) left in today's dollars" : "")
                         + ", keeping the rest of your plan where it is. A crash means losing \(fall) the year you stop working")
             HStack(spacing: 14) {
                 if retiring != nil { Text(outlook).foregroundStyle(isShort ? Palette.critical : .primary) }
                 InfoLabel(
-                    title: "In today's dollars",
+                    title: "What that means",
                     detail: "Type what things cost now. The plan raises pay and prices together, by \(plain(inflation)) a year, and shows every result as what it would buy today.\n\nEvery change is worked out twice, two different ways. You'll see a warning if they ever disagree.")
                     .foregroundStyle(.secondary)
             }
@@ -188,6 +188,7 @@ struct LifeScreen: View {
             if isChanged {
                 key("If nothing changed", life.steps.first, Color.secondary.opacity(0.45), help: "What you do now, with no decisions, all the way to \(lastAge)")
             }
+            Text("Savings at each age, in today's dollars").foregroundStyle(.secondary)
         }
         .font(.callout)
         .monospacedDigit()
@@ -208,7 +209,7 @@ struct LifeScreen: View {
         let notes = Dictionary(
             (plan?.years ?? []).map { year in
                 (year.age, ChartNote(
-                    title: "\(short(worth(year))) at \(year.age)",
+                    title: "\(short(worth(year))) at \(year.age), in today's dollars",
                     detail: [isChanged ? before[year.age].map { "\(short($0)) if nothing changed" } : nil, changes[year.age]]
                         .compactMap { $0 }.joined(separator: "\n")))
             }, uniquingKeysWith: { $1 })
@@ -394,7 +395,7 @@ struct LifeScreen: View {
                 Color.clear.frame(width: 196, height: 1)
                 Text("Starts").frame(width: 48, alignment: .trailing)
                 Text("Ends").frame(width: 58, alignment: .leading)
-                Text("At \(lastAge)" + (crash == nil ? "" : ",\nno crash"))
+                Text("At \(lastAge)" + (crash == nil ? "" : ", no crash") + ",\nin today's dollars")
                     .multilineTextAlignment(.trailing)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -645,7 +646,7 @@ struct LifeScreen: View {
                     .help("A year, before tax. Changing it resets take-home pay and the 401(k) to match")
                 }
                 GridRow {
-                    Text("")
+                    Text("In today's dollars")
                     Text("A month").padding(.trailing, 6)
                     Text("A year").padding(.trailing, 6)
                 }
@@ -876,8 +877,8 @@ struct LifeScreen: View {
             }
             Text(
                 "At \(start(decision)) the price tag would say \(short(Int(tag))), which is \(short(Int(then))) in today's dollars.\n" + (hasMortgage
-                    ? "\(short(Int(upFront))) up front, then about \(Format.dollars(Int(each))) a month. Both are already counted."
-                    : "\(short(Int(upFront))) comes out of your savings.")
+                    ? "\(short(Int(upFront))) up front, then about \(Format.dollars(Int(each))) a month, both in today's dollars and already counted."
+                    : "\(short(Int(upFront))) in today's dollars comes out of your savings.")
             )
             .foregroundStyle(.secondary)
         }
@@ -908,6 +909,7 @@ struct LifeScreen: View {
                 set(decision, "one_off", plain.isEmpty ? "" : (isWindfall ? "" : "-") + plain)
             }
             Text("once")
+            Text("in today's dollars").foregroundStyle(.secondary)
             remove("the one-time amount") { drop(decision, ["one_off"]) }
         }
     }
@@ -944,14 +946,14 @@ struct LifeScreen: View {
                 store.setLife("decision", decision.name, [("comp", total), ("set:pay", ""), ("set:retirement", "")])
             }
             .help("A year, before tax, bonus included. Changing it resets take-home pay and the 401(k) to match")
-            Text("before tax. It was \(written(comp?.before ?? life.value("comp"), .dollars))").foregroundStyle(.secondary).gridColumnAlignment(.leading)
+            Text("before tax, in today's dollars. It was \(written(comp?.before ?? life.value("comp"), .dollars))").foregroundStyle(.secondary).gridColumnAlignment(.leading)
             Text("")
         }
     }
 
     private var lineHeadings: some View {
         GridRow {
-            Text("")
+            Text("In today's dollars")
             Text("Before").help("What it is the year before this starts, with everything earlier in your plan")
             Text("")
             Text("A month").padding(.trailing, 6)
@@ -1102,7 +1104,7 @@ struct LifeScreen: View {
                 Button { showsBudget.toggle() } label: {
                     HStack(spacing: 6) {
                         Image(systemName: showsBudget ? "chevron.down" : "chevron.right").foregroundStyle(.secondary).frame(width: 12)
-                        Text("Budget at \(age)").fontWeight(.semibold)
+                        Text("Budget at \(age), in today's dollars").fontWeight(.semibold)
                         if decision.isOn {
                             Text("Spend \(perMonth(stage.spent)) a month,").foregroundStyle(.secondary)
                             Text(stage.saved < 0 ? "take \(perYear(-stage.saved)) a year from savings" : "save \(perYear(stage.saved)) a year")
@@ -1149,7 +1151,7 @@ struct LifeScreen: View {
         HStack(spacing: 8) {
             Text("Health insurance")
             monthly(effect(decision, "health_until_65")) { set(decision, "health_until_65", $0) }
-            Text("a month until 65, when Medicare starts")
+            Text("a month in today's dollars until 65, when Medicare starts")
             remove("health insurance") { drop(decision, ["health_until_65"]) }
         }
     }
@@ -1158,7 +1160,7 @@ struct LifeScreen: View {
         let from = start(decision)
         return VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                Text("Cost per kid").fontWeight(.semibold)
+                Text("Cost per kid, in today's dollars").fontWeight(.semibold)
                 Text("(two kids, born two years apart)").foregroundStyle(.secondary)
             }
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
@@ -1237,19 +1239,19 @@ struct LifeScreen: View {
                     GridRow {
                         Text("You get")
                         monthly(own) { set(decision, "add:pay", $0) }
-                        Text(own.isTyped ? "a month, your own amount" : "a month, after the cut").foregroundStyle(.secondary)
+                        Text(own.isTyped ? "a month in today's dollars, your own amount" : "a month in today's dollars, after the cut").foregroundStyle(.secondary)
                     }
                 }
                 if isMarried, let theirs = effect(decision, "partner_benefit") {
                     GridRow {
                         Text("Your partner gets")
                         monthly(theirs) { set(decision, "partner_benefit", $0) }
-                        Text(theirs.isTyped ? "a month, your own amount" : "a month, after the cut").foregroundStyle(.secondary)
+                        Text(theirs.isTyped ? "a month in today's dollars, your own amount" : "a month in today's dollars, after the cut").foregroundStyle(.secondary)
                     }
                 }
             }
             if cut > 0, cut < 1, parts.allSatisfy({ !$0.isTyped }) {
-                Text("Without a cut, that \(Format.dollars(total / 12)) a month would be \(Format.dollars(Int(Double(total) / (1 - cut)) / 12)).")
+                Text("Without a cut, that \(Format.dollars(total / 12)) a month would be \(Format.dollars(Int(Double(total) / (1 - cut)) / 12)), both in today's dollars.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -1261,7 +1263,7 @@ struct LifeScreen: View {
                 GridRow {
                     Text("Partner's total pay")
                     change(decision, value(decision, "partner_comp") != nil ? "partner_comp" : "partner_pay", .dollars, width: 100)
-                    Text("a year, before tax").foregroundStyle(.secondary)
+                    Text("a year before tax, in today's dollars").foregroundStyle(.secondary)
                 }
                 if value(decision, "partner_until") != nil {
                     GridRow {
@@ -1270,11 +1272,23 @@ struct LifeScreen: View {
                         Text("whatever you're doing then").foregroundStyle(.secondary)
                     }
                 }
+                if value(decision, "partner_comp") != nil {
+                    GridRow {
+                        InfoLabel(
+                            title: "They bring",
+                            detail: "What they'll have saved and invested by the wedding, less anything they owe. It joins your savings that year and grows with them.\n\nThis treats it all as regular investments. If a lot of it is in a 401(k) or IRA, you'd get a bit less of it, since taking it out is taxed.")
+                        EditCell(
+                            text: typed(effect(decision, "partner_savings"), .dollars),
+                            prompt: written(effect(decision, "partner_savings")?.fallback ?? 0, .dollars), width: 100
+                        ) { set(decision, "partner_savings", $0) }
+                        Text("once, at \(start(decision)), in today's dollars").foregroundStyle(.secondary)
+                    }
+                }
                 if let costs = effect(decision, "partner_costs"), costs.value != 0 {
                     GridRow {
                         Text("Adds to our spending")
                         monthly(costs) { set(decision, "partner_costs", $0) }
-                        Text("a month for life").foregroundStyle(.secondary)
+                        Text("a month for life, in today's dollars").foregroundStyle(.secondary)
                         remove("this") { drop(decision, ["partner_costs"]) }
                     }
                 }
@@ -1290,7 +1304,7 @@ struct LifeScreen: View {
             + "\n\nYou have two incomes" + (until.map { " until \($0)" } ?? "") + " and one budget. Each income starts and stops on its own."
         let tax = adds.taxSaved == 0 ? "" : adds.taxSaved > 0
             ? ", plus \(perYear(adds.taxSaved)) saved by filing together" : ", less \(perYear(-adds.taxSaved)) of extra tax from filing together"
-        return InfoLabel(title: "Takes home \(perYear(adds.takeHome - adds.taxSaved)) a year" + tax, detail: detail)
+        return InfoLabel(title: "Takes home \(perYear(adds.takeHome - adds.taxSaved)) a year" + tax + ", in today's dollars", detail: detail)
             .fontWeight(.semibold)
     }
 
@@ -1302,7 +1316,7 @@ struct LifeScreen: View {
                     detail: "What you want left at \(life.lastsTo). The ages at the top are the first that leave at least this much, counting any home you own. It doesn't change the chart.\n\n"
                         + "To give money while you're alive, use Add a decision, then One-time money.")
                 change(decision, "leave", .dollars, width: 104)
-                Text("at \(life.lastsTo)")
+                Text("at \(life.lastsTo), in today's dollars")
                 remove("this") { drop(decision, ["leave"]) }
             }
             if decision.isOn { legacy(value(decision, "leave") ?? 0) }
@@ -1313,7 +1327,7 @@ struct LifeScreen: View {
         let left = life.leftBehind
         let home = life.leftInHome ?? 0
         let isEnough = left.map { $0 >= wanted } ?? false
-        let parts = left.map { short($0 - home) + (home > 0 ? " plus a home worth \(short(home))" : "") } ?? ""
+        let parts = left.map { short($0 - home) + (home > 0 ? " plus a home worth \(short(home))" : "") + " in today's dollars" } ?? ""
         let text: String
         if let left {
             text = isEnough
@@ -1548,7 +1562,7 @@ struct LifeScreen: View {
                             alert(
                                 "You'd spend more than you take home "
                                     + (gap.firstAge == gap.lastAge ? "at \(gap.firstAge)" : "between \(gap.firstAge) and \(gap.lastAge)")
-                                    + ", by up to \(Format.dollars(gap.worst / 12)) a month. It comes out of your savings.")
+                                    + ", by up to \(Format.dollars(gap.worst / 12)) a month in today's dollars. It comes out of your savings.")
                         }
                         Spacer()
                         if let struck = life.crashed.first {
@@ -1568,6 +1582,7 @@ struct LifeScreen: View {
                         HStack(spacing: 8) {
                             Image(systemName: showsYears ? "chevron.down" : "chevron.right").foregroundStyle(.secondary).frame(width: 12)
                             Text("Year by year").font(.title2).fontWeight(.semibold)
+                            Text("in today's dollars").foregroundStyle(.secondary)
                         }
                         .contentShape(Rectangle())
                     }

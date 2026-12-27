@@ -239,7 +239,7 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
                 }
             }
             if (age == period.from) {
-                once += number(effects, "one_off") * prices;
+                once += (number(effects, "one_off") + number(effects, "partner_savings")) * prices;
                 kept *= 1.0 - std::clamp(percent(effects, "market_drop"), 0.0, 1.0);
                 if (has_crash && period.decision->name == step.decision) {
                     kept *= 1.0 - std::clamp(percent(base, "crash"), 0.0, 1.0);

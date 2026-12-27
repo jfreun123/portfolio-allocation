@@ -48,6 +48,7 @@ struct Plans {
             lines.push_back(std::format("partner_comp,{}", pick(0, 300'000)));
             maybe(70, "partner_until", 30, 80);
             maybe(70, "partner_costs", 0, 40'000);
+            maybe(50, "partner_savings", -50'000, 900'000);
         }
         if (chance(25)) {
             lines.push_back(std::format("partner_pay,{}", pick(0, 300'000)));

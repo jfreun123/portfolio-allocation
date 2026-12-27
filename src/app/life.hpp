@@ -68,6 +68,9 @@
  *                     filed together, whether or not they work. Their 401(k)
  *                     follows own_401k and match_401k
  *   partner_until     your age when they stop working, apart from when you do
+ *   partner_savings   what a partner adds to your savings at from_age, or below
+ *                     zero what they owe. It goes in with investments that are
+ *                     not in retirement accounts
  *   partner_pay       a partner's new yearly pay before tax, while married. It lasts
  *                     until their next change or this decision's partner_until,
  *                     so they can also stop and start again

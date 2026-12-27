@@ -71,8 +71,8 @@ const std::vector<Template>& templates() {
          "percentages as yours, under Fine details. The budget is for the two of you: half again what you "
          "spend now on everything but housing, which is how the OECD counts a second adult. Groceries "
          "are at least what the USDA's moderate plan costs two adults, about $730 a month. If you already spend for two, "
-         "type your own amounts.",
-         {{"from_age", "32"}, {"partner_comp", ""}, {"partner_until", ""}}},
+         "type your own amounts. What they bring starts at $0, since only you would know.",
+         {{"from_age", "32"}, {"partner_comp", ""}, {"partner_until", ""}, {"partner_savings", ""}}},
         {"Partner changes jobs",
          "Starts from what they earned just before. Use it for a raise, a new job, or going back to work after a break. It lasts "
          "until their next change, or the age they stop.",
@@ -168,7 +168,7 @@ std::optional<Unit> unit_of(std::string_view kind, std::string_view item) {
             return Unit::Age;
         }
         if (item == "comp" || item == "one_off" || item == "asset_price" || item == "asset_help" || item == "health_until_65" || item == "leave" ||
-            item == "partner_comp" || item == "partner_pay" || item == "partner_costs" || item == "partner_benefit" || item.starts_with("kids_")) {
+            item == "partner_comp" || item == "partner_pay" || item == "partner_savings" || item == "partner_costs" || item == "partner_benefit" || item.starts_with("kids_")) {
             return Unit::Dollars;
         }
         if (item == "benefit_cut" || item == "market_drop" || item == "spending" || item == "asset_growth" || item == "asset_down" || item == "asset_rate") {
@@ -226,7 +226,7 @@ std::expected<void, std::string> allowed(std::string_view item, Unit unit, std::
         }
     }
     if (unit == Unit::Dollars) {
-        const bool may_be_negative = item == "one_off" || item == "start" || item.starts_with(add_prefix);
+        const bool may_be_negative = item == "one_off" || item == "partner_savings" || item == "start" || item.starts_with(add_prefix);
         if (value < 0 && !may_be_negative) {
             return std::unexpected("that can't be below $0");
         }
@@ -292,7 +292,7 @@ std::int64_t effect(const Decision& decision, std::string_view item, std::int64_
 std::int64_t usual_value(const Decision& decision, const Template* kind, const Amounts& base, const std::string& item, int years) {
     static const std::map<std::string_view, std::int64_t> known = {
         {"asset_price", 120'000'000}, {"asset_help", 10'000'000}, {"asset_down", 2'000}, {"asset_rate", 720},
-        {"health_until_65", 1'400'000}, {"kids_daycare", 2'760'000}, {"partner_comp", 7'800'000}, {"partner_pay", 7'800'000}, {"partner_until", 65}, {"partner_benefit", 0}, {"benefit_cut", 3'300}, {"kids_tuition", 0}, {"kids_school", 800'000}, {"kids_college", 3'100'000}, {"market_drop", 3'000}, {"spending", 9'000}};
+        {"health_until_65", 1'400'000}, {"kids_daycare", 2'760'000}, {"partner_comp", 7'800'000}, {"partner_pay", 7'800'000}, {"partner_until", 65}, {"partner_benefit", 0}, {"partner_savings", 0}, {"benefit_cut", 3'300}, {"kids_tuition", 0}, {"kids_school", 800'000}, {"kids_college", 3'100'000}, {"market_drop", 3'000}, {"spending", 9'000}};
     const bool is_set = item.starts_with(set_prefix);
     const std::int64_t now = is_set ? std::llround(amount_of(base, item.substr(set_prefix.size()))) : 0;
     if (kind != nullptr) {
@@ -653,7 +653,7 @@ LifeStep walk_as_given(const Amounts& base, const std::vector<const Decision*>& 
             repaid += since < mortgage_years ? mortgage.payment() * 12.0 : 0.0;
             note("mortgage", since < mortgage_years ? mortgage.payment() * 12.0 / prices : 0.0, decision->name);
             if (since == 0) {
-                at_once += effect(*decision, "one_off") * prices - upfront;
+                at_once += (effect(*decision, "one_off") + effect(*decision, "partner_savings")) * prices - upfront;
                 fallen *= 1.0 - std::clamp(effect(*decision, "market_drop") / 10'000.0, 0.0, 1.0);
             }
         }

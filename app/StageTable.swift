@@ -74,7 +74,7 @@ struct StageTable: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Your budget at each stage").font(.title2).fontWeight(.semibold)
-                Text("a year").foregroundStyle(.secondary)
+                Text("a year, in today's dollars").foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
                 Text("").frame(width: 12)
