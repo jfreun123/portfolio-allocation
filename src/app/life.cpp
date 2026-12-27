@@ -25,11 +25,11 @@ std::vector<LifeStep> add_one_by_one(const Path& path, Savings start) {
     Path so_far = path;
     so_far.decisions.clear();
     std::vector<LifeStep> steps;
-    steps.push_back(walk_with_benefits(so_far, start, path.decisions.empty()));
+    steps.push_back(walk_with_benefits(so_far, start, path.decisions.empty() ? Keep::Budget : Keep::Years));
     for (const Decision* decision : path.decisions) {
         so_far.decisions.push_back(decision);
         const bool is_last = so_far.decisions.size() == path.decisions.size();
-        steps.push_back(walk_with_benefits(so_far, start, is_last));
+        steps.push_back(walk_with_benefits(so_far, start, is_last ? Keep::Budget : Keep::Years));
         steps.back().decision = decision->name;
     }
     return steps;

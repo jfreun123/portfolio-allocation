@@ -113,6 +113,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - Growth, and the size of the fall in the crash bet, follow the share held in stocks unless typed in.
 - Work, family, health and what money does are bets. `src/app/life/bets.hpp` works the plan out again with each one gone worse or
   better, and with all the ticked ones at once. The budget and the years below follow what is ticked. A job or a home can also start once enough is saved (`src/app/life/timing.hpp`), so it moves by itself.
+  Each bet edits a plan in `changes.hpp`, `outcome.hpp` says how a plan turns out, and `standing.hpp` finds which ticks cancel
+  each other by working the plan out both ways, so a new bet needs no rules of its own.
 - Pay is typed as a yearly total before tax. `src/app/tax.hpp` works out what is left in New York City by the 2026 rules,
   on this machine, and works a total back from take-home pay when only that is known.
 - Budget at each stage opens to every cost. Year by year, closed at first, splits each year into take-home pay, housing, other costs and what is saved. An amount to

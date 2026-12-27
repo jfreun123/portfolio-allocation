@@ -9,14 +9,17 @@
  * Every cost in the budget creeps up while there is pay, counted from the age it
  * was set: now for what life costs now, the start of a decision for its costs.
  *
- * keeps_budget also lists every line of the budget and which decision it came
- * from. It is off where only the ending matters, because it is slower.
+ * Keep is how much of it the caller needs. Budget also lists every line of the
+ * budget and which decision it came from. UntilBroke stops at the first year the
+ * money has run out, for a caller that only asks whether it lasts.
  */
 #pragma once
 
 #include "app/life/path.hpp"
 
 namespace portfolio::app {
+
+enum class Keep { Years, Budget, UntilBroke };
 
 struct Savings {
     double open = 0.0;
@@ -28,7 +31,7 @@ struct Savings {
     void grow(double growth, double tax_drag);
 };
 
-LifeStep walk(const Path& path, Savings savings, bool keeps_budget = false);
-LifeStep walk_with_benefits(Path path, Savings savings, bool keeps_budget = false);
+LifeStep walk(const Path& path, Savings savings, Keep keep = Keep::Years);
+LifeStep walk_with_benefits(Path path, Savings savings, Keep keep = Keep::Years);
 
 }

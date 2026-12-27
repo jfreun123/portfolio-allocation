@@ -60,7 +60,17 @@ struct Year {
     }
 };
 
-Year begin_year(const Path& path, int age, const std::vector<double>& lifestyles, bool keeps_budget) {
+Amounts lived_on(const Amounts& base) {
+    Amounts found;
+    for (const auto& [item, amount] : base) {
+        if (is_expense(item) || item == "pay" || item == "retirement" || item == "growth") {
+            found.emplace(item, amount);
+        }
+    }
+    return found;
+}
+
+Year begin_year(const Path& path, const Amounts& amounts, int age, const std::vector<double>& lifestyles, bool keeps_budget) {
     Year year;
     year.age = age;
     year.since_now = age - path.current_age;
@@ -70,7 +80,7 @@ Year begin_year(const Path& path, int age, const std::vector<double>& lifestyles
     for (const Decision* decision : year.active) {
         year.crept[decision] = lifestyles.back() / lifestyles[static_cast<std::size_t>(path.start(*decision) - path.current_age)];
     }
-    year.amounts = path.base;
+    year.amounts = amounts;
     for (auto& [item, amount] : year.amounts) {
         amount *= is_expense(item) ? lifestyles.back() : 1.0;
     }
@@ -152,8 +162,11 @@ void scale_spending(Year& year) {
             continue;
         }
         for (auto& [item, amount] : year.amounts) {
+            if (!is_expense(item)) {
+                continue;
+            }
             const bool is_own = has_item(*decision, std::string{set_prefix} + item) || has_item(*decision, std::string{add_prefix} + item);
-            if (is_expense(item) && !is_own) {
+            if (!is_own) {
                 amount *= std::max(kept / whole_percent, 0.0);
                 year.credit(item, decision->name);
             }
@@ -280,14 +293,15 @@ void Savings::grow(double growth, double tax_drag) {
     retirement *= 1.0 + growth;
 }
 
-LifeStep walk(const Path& path, Savings savings, bool keeps_budget) {
+LifeStep walk(const Path& path, Savings savings, Keep keep) {
     LifeStep step;
+    const Amounts amounts = lived_on(path.base);
     const double creep = rate_of(path.base, "creep");
     const double tax_drag = rate_of(path.base, "tax_drag");
     const double withdraw_tax = std::clamp(rate_of(path.base, "withdraw_tax"), 0.0, most_withdraw_tax);
     std::vector<double> lifestyles = {1.0};
     for (int age = path.current_age; age <= path.last_age(); ++age) {
-        Year year = begin_year(path, age, lifestyles, keeps_budget);
+        Year year = begin_year(path, amounts, age, lifestyles, keep == Keep::Budget);
         apply_sets(year);
         const double earned = amount_of(year.amounts, "pay");
         year.receive("pay", earned, year.sources["pay"]);
@@ -305,6 +319,9 @@ LifeStep walk(const Path& path, Savings savings, bool keeps_budget) {
         if (money(net_worth) < Money{} && !step.runs_out) {
             step.runs_out = age;
         }
+        if (step.runs_out && keep == Keep::UntilBroke) {
+            return step;
+        }
 
         const double saved = contributed(year);
         savings.grow(amount_of(year.amounts, "growth") / whole_percent, tax_drag);
@@ -316,16 +333,16 @@ LifeStep walk(const Path& path, Savings savings, bool keeps_budget) {
     return step;
 }
 
-LifeStep walk_with_benefits(Path path, Savings savings, bool keeps_budget) {
+LifeStep walk_with_benefits(Path path, Savings savings, Keep keep) {
     const auto place = std::find_if(path.decisions.begin(), path.decisions.end(),
                                     [](const Decision* decision) { return is_social_security(*decision); });
     if (place == path.decisions.end()) {
-        return walk(path, savings, keeps_budget);
+        return walk(path, savings, keep);
     }
     Decision benefits = **place;
     fill_benefits(benefits, path);
     *place = &benefits;
-    return walk(path, savings, keeps_budget);
+    return walk(path, savings, keep);
 }
 
 }

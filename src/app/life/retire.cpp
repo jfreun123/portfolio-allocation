@@ -43,9 +43,12 @@ std::int64_t wanted_at_end(const Path& path) {
 }
 
 bool lasts(const Path& path, Savings start) {
-    const LifeStep step = walk_with_benefits(path, start);
+    const LifeStep step = walk_with_benefits(path, start, Keep::UntilBroke);
+    if (step.runs_out) {
+        return false;
+    }
     const LifeYear& last = step.years.back();
-    return !step.runs_out && (last.net_worth_today + last.assets_today).cents >= wanted_at_end(path);
+    return (last.net_worth_today + last.assets_today).cents >= wanted_at_end(path);
 }
 
 namespace {

@@ -25,6 +25,9 @@ add_library(portfolio_core
     src/app/life.cpp
     src/app/life/actions.cpp
     src/app/life/bets.cpp
+    src/app/life/changes.cpp
+    src/app/life/outcome.cpp
+    src/app/life/standing.cpp
     src/app/life/defaults.cpp
     src/app/life/edit.cpp
     src/app/life/file.cpp

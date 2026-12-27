@@ -1,0 +1,90 @@
+import SwiftUI
+
+struct FixList: View {
+    let life: Life
+    let store: Store
+
+    private func field(_ item: String, _ unit: LifeUnit, width: CGFloat = 66) -> some View {
+        AmountField(entry: life.entry(item), unit: unit, width: width) { store.setLife("base", "", item, $0) }
+    }
+
+    private func age(_ age: Int) -> some View { Text("at \(age)").foregroundStyle(.secondary) }
+
+    private var partnerStops: Int? { life.path.compactMap { $0.value("partner_until") }.max() }
+    private var leaves: Bool { life.path.contains { ($0.value("leave") ?? 0) > 0 } }
+    private func cheaperFees(_ home: Decision) -> Int? {
+        guard let fees = home.value(LifeItem.rent), let price = home.value("asset_price"), let cheaper = life.value("plan_b_home_price"), price > 0, cheaper != price else { return nil }
+        return Int((Double(fees) * Double(cheaper) / Double(price)).rounded())
+    }
+
+    @ViewBuilder private func fix(_ item: String, @ViewBuilder _ label: () -> some View) -> some View {
+        if let fix = life.fixes.first(where: { $0.item == item }) {
+            TickRow(
+                isTicked: life.isOn(item), color: .accentColor, effect: life.change(from: life.together, to: fix.alone),
+                effectColor: life.color(of: fix.alone, against: life.together), whyMoot: life.whyMoot(fix)
+            ) {
+                store.setLife("base", "", life.ticking(fix))
+            } label: {
+                label()
+            }
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            TickHeading(title: "What you'd do about it", trailing: life.retiring == nil ? "On top of that" : "On top of that, you'd retire")
+            fix("plan_b_spend_less") {
+                Text("Spend")
+                field("plan_b_spending", .percent)
+                Text("less, except on housing and kids")
+            }
+            fix("plan_b_spend_more") {
+                Text("Spend")
+                field("plan_b_spending_more", .percent)
+                Text("more, except on housing and kids")
+            }
+            if leaves {
+                fix("plan_b_leave_less") {
+                    Text("Leave only")
+                    field("plan_b_leave", .dollars, width: 100)
+                    Text("behind")
+                }
+            }
+            if let partnerStops {
+                fix("plan_b_partner_works") {
+                    Text("Your partner works until you're")
+                    field("plan_b_partner_until", .age, width: 40)
+                    Text("not \(partnerStops)")
+                }
+            }
+            if let home = life.homeAhead {
+                fix("plan_b_early_home") {
+                    Text("“\(home.name)”")
+                    field("plan_b_home_early", .age, width: 40)
+                    Text("years earlier")
+                    age(max(life.start(home) - (life.value("plan_b_home_early") ?? 0), life.firstAge))
+                }
+                .help("You stop renting then, and pay what's due up front from what you've saved by that age")
+                fix("plan_b_wait_home") {
+                    Text("“\(home.name)”")
+                    field("plan_b_home_wait", .age, width: 40)
+                    Text("years later")
+                    age(life.start(home) + (life.value("plan_b_home_wait") ?? 0))
+                }
+                .help("You keep renting until then, for the rent in your plan")
+                fix("plan_b_cheaper_home") {
+                    Text("“\(home.name)” for")
+                    field("plan_b_home_price", .dollars, width: 100)
+                    Text("not \(LifeText.short(home.value("asset_price") ?? 0))")
+                    if let fees = cheaperFees(home) { Text("taxes and fees \(LifeText.short(fees))").foregroundStyle(.secondary) }
+                }
+                fix("plan_b_skip_home") {
+                    Text("Skip “\(home.name)” and rent for")
+                    MonthlyField(entry: life.entry("plan_b_rent"), width: 76) { store.setLife("base", "", "plan_b_rent", $0) }
+                    Text("a month")
+                }
+                .help("Only counts if you haven't bought it by then. Starts from the rent you'd be paying just before you buy")
+            }
+        }
+    }
+}

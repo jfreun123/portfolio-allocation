@@ -5,6 +5,7 @@
 #include "app/life/kids.hpp"
 #include "app/life/retire.hpp"
 #include "app/life/stages.hpp"
+#include "app/life/standing.hpp"
 #include "app/life/walk.hpp"
 
 #include <catch2/catch_approx.hpp>
@@ -221,7 +222,7 @@ TEST_CASE("savings below zero draw on retirement and pay the tax") {
 TEST_CASE("a walk invests what is left each year") {
     const Decision cheaper = decision("Cheaper", 31, {{.item = "set:expense:Food", .value = 100}});
     const Path path = path_of({{"end_age", 32}, {"pay", 1'000}, {"expense:Food", 400}}, {&cheaper});
-    const LifeStep step = walk(path, Savings{.open = 5'000.0}, true);
+    const LifeStep step = walk(path, Savings{.open = 5'000.0}, Keep::Budget);
     REQUIRE(step.years.size() == 3);
     CHECK(step.years[0].invested == Money{600});
     CHECK(step.years[1].invested == Money{900});
@@ -282,4 +283,37 @@ TEST_CASE("a cost added later is shared once married") {
     CHECK(shared() == -1);
     REQUIRE(set_life(folder, "default", "", "expense:Subscriptions", "2400"));
     CHECK(shared() == -1);
+}
+
+TEST_CASE("standings follow from what each set of ticks comes to") {
+    const std::vector<std::string> items = {"no job", "raise", "wrong_growth", "right_growth_more", "nothing"};
+    const auto trace_of = [](const Ticks& ticks) {
+        const int job = ticks[0] ? 0 : ticks[1] ? 200 : 100;
+        const int growth = ticks[3] ? 10 : ticks[2] ? 3 : 5;
+        return Trace{.years = {{portfolio::Money{job}, portfolio::Money{growth}}}};
+    };
+    const auto none = find_standings(items, {false, false, false, false, false}, trace_of);
+    CHECK_FALSE(none[0].is_moot);
+    CHECK_FALSE(none[1].is_moot);
+    CHECK(none[4].is_moot);
+    CHECK(none[4].blocked_by.empty());
+
+    const auto jobless = find_standings(items, {true, true, false, true, false}, trace_of);
+    CHECK_FALSE(jobless[0].is_moot);
+    CHECK(jobless[1].is_moot);
+    CHECK(jobless[1].blocked_by == "no job");
+    CHECK_FALSE(jobless[2].is_moot);
+    CHECK(jobless[2].opposite == "right_growth_more");
+    CHECK(jobless[3].opposite == "wrong_growth");
+}
+
+TEST_CASE("the reason a tick is moot is one that still counts") {
+    const auto trace_of = [](const Ticks& ticks) {
+        const int age = ticks[2] ? 0 : ticks[1] ? 39 : ticks[0] ? 34 : 36;
+        return Trace{.years = {{portfolio::Money{age}, portfolio::Money{}}}};
+    };
+    const auto found = find_standings({"earlier", "later", "skip"}, {true, true, true}, trace_of);
+    CHECK(found[0].blocked_by == "skip");
+    CHECK(found[1].blocked_by == "skip");
+    CHECK_FALSE(found[2].is_moot);
 }
