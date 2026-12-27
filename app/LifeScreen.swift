@@ -793,6 +793,9 @@ struct LifeScreen: View {
         let years = Double(start(decision) - (life.currentAge ?? 0))
         let growth = 1 + Double(value(decision, "asset_growth") ?? 0) / 10_000
         let then = Double(price) * pow(growth, years) / pow(1 + Double(life.value("raise") ?? 0) / 10_000, years)
+        let prices = Double(life.value("raise") ?? 0) / 10_000
+        let atEnd = Double(price) * pow(growth / (1 + prices), Double(life.lastsTo - (life.currentAge ?? 0)))
+        let pace = abs(growth - 1 - prices) < 0.00005 ? "the same as" : growth - 1 < prices ? "slower than" : "faster than"
         let help = Double(max(value(decision, "asset_help") ?? 0, 0))
         let due = then * Double(down) / 10_000
         let upFront = max(due - help, 0)
@@ -808,6 +811,8 @@ struct LifeScreen: View {
                     drop(decision, ["asset_price", "asset_growth", "asset_down", "asset_rate", "asset_help"])
                 }
             }
+            Text("That's \(pace) prices overall, at \(written(Int((prices * 10_000).rounded()), .percent)), so it's worth \(short(Int(atEnd))) at \(life.lastsTo) in today's dollars.")
+                .foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 Text("Pay")
                 Picker(
@@ -1103,7 +1108,7 @@ struct LifeScreen: View {
                 }
                 if value(decision, "partner_until") != nil {
                     GridRow {
-                        Text("They work until you're")
+                        Text("They stop working when you're")
                         change(decision, "partner_until", .age, width: 100)
                         Text("even if you retire first").foregroundStyle(.secondary)
                     }
@@ -1112,15 +1117,15 @@ struct LifeScreen: View {
                     GridRow {
                         Text("Their own spending")
                         monthly(costs) { set(decision, "partner_costs", $0) }
-                        Text("a month, besides housing").foregroundStyle(.secondary)
+                        Text("a month for life, besides housing").foregroundStyle(.secondary)
                     }
                 }
             }
-            if let adds = decision.partner { partnerAdds(adds, costs: value(decision, "partner_costs") ?? 0) }
+            if let adds = decision.partner { partnerAdds(adds, costs: value(decision, "partner_costs") ?? 0, until: value(decision, "partner_until")) }
         }
     }
 
-    private func partnerAdds(_ adds: Partner, costs: Int) -> some View {
+    private func partnerAdds(_ adds: Partner, costs: Int, until: Int?) -> some View {
         let left = adds.takeHome - costs
         let tax = perMonth(abs(adds.taxSaved))
         let detail = "Added take-home, after tax: \(perMonth(adds.takeHome)) a month\n"
@@ -1136,6 +1141,9 @@ struct LifeScreen: View {
                 .fontWeight(.semibold)
             if adds.saved > 0 {
                 Text("Plus \(perMonth(adds.saved)) a month into their 401(k)").foregroundStyle(.secondary)
+            }
+            if let until, costs > 0 {
+                Text("From \(until), their pay stops but the \(perMonth(costs)) a month they spend doesn't").foregroundStyle(.secondary)
             }
         }
     }
@@ -1288,6 +1296,7 @@ struct LifeScreen: View {
 
     private func timing(_ decision: Decision) -> some View {
         let isOnce = isOnce(decision)
+        let isMarriage = value(decision, "partner_comp") != nil
         return HStack(spacing: 8) {
             Text(isOnce ? "Happens at" : "Starts at")
             EditCell(text: typedAge(decision), prompt: defaultAge(decision), width: 48, isWholeNumber: true) {
@@ -1300,8 +1309,8 @@ struct LifeScreen: View {
                     next.map { $0.kind == "Retire / FI" ? "and lasts until you retire at \(start($0))" : "and lasts until “\($0.name)” at \(start($0))" }
                         ?? "and lasts until your next job or retiring")
                     .help("You have one job at a time, so this ends when the next one starts")
-            } else if !isOnce {
-                Text("and lasts")
+            } else if !isOnce, !isMarriage || ending(decision) != .good {
+                Text(isMarriage ? "and the marriage lasts" : "and lasts")
                 Picker(
                     "Lasts",
                     selection: Binding(
