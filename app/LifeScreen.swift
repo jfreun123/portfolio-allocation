@@ -1284,17 +1284,13 @@ struct LifeScreen: View {
     }
 
     private func partnerAdds(_ adds: Partner, costs: Int, until: Int?) -> some View {
-        let left = adds.takeHome - costs
-        let tax = perMonth(abs(adds.taxSaved))
-        let detail = "What they'd keep on their own is \(perMonth(adds.takeHome - adds.taxSaved)) a month, "
-            + (adds.taxSaved < 0 ? "less \(tax) of extra tax" : "plus \(tax) of tax saved")
-            + " from the two of you filing together."
-            + (costs > 0 ? " Then \(perMonth(costs)) a month of added spending comes off." : "")
+        let detail = "Filing taxes together usually costs less than filing apart, most of all when one of you earns much more. The budget below lists it on its own line."
+            + (costs > 0 ? "\n\nTheir \(perMonth(costs)) a month of added spending is in the budget too." : "")
             + (adds.saved > 0 ? "\n\nAnother \(perYear(adds.saved)) a year goes into their 401(k)." : "")
             + "\n\nYou have two incomes" + (until.map { " until \($0)" } ?? "") + " and one budget. Each income starts and stops on its own."
-        return InfoLabel(
-            title: left < 0 ? "Costs you \(perYear(-left)) a year, after tax" : "Adds \(perYear(left)) a year, after tax",
-            detail: detail)
+        let tax = adds.taxSaved == 0 ? "" : adds.taxSaved > 0
+            ? ", plus \(perYear(adds.taxSaved)) saved by filing together" : ", less \(perYear(-adds.taxSaved)) of extra tax from filing together"
+        return InfoLabel(title: "Takes home \(perYear(adds.takeHome - adds.taxSaved)) a year" + tax, detail: detail)
             .fontWeight(.semibold)
     }
 
