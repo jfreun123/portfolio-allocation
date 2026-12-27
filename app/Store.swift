@@ -210,8 +210,9 @@ final class Store: ObservableObject {
             if let pay { values.append(("pay", pay)) }
             for (item, cents) in values {
                 try Engine.setLife(
-                    dataDirectory: dataDirectory, kind: "base", name: "", item: item,
+                    dataDirectory: dataDirectory, kind: "default", name: "", item: item,
                     value: String(format: "%d.%02d", cents / 100, cents % 100))
+                try Engine.setLife(dataDirectory: dataDirectory, kind: "base", name: "", item: item, value: "")
             }
         }
     }

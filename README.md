@@ -102,7 +102,11 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - "Fill in from YNAB" replaces the expenses with the average of the last 12 full months. It needs a YNAB personal access
   token, which is kept in the Keychain, and only makes GET requests. Card payments are left out, and you confirm which
   categories are saving rather than spending. `--render-screens DIR --ynab-fixture DIR` tries it with saved replies.
-- It uses the same growth every year, and is in today's dollars unless switched.
+- It uses the same growth every year, and is in today's dollars unless switched. Retirement accounts are spent last and
+  lose tax and, before 60, a penalty; spending creeps up while working; and the earliest age has to survive a market fall.
+- Growth and the size of that fall follow the share held in stocks unless typed in.
+- Every box has a default, shown in grey: YNAB for the budget, the last year of contributions for the 401(k). Typing
+  overrides it, and clearing the box brings it back.
 
 ## Data folder
 

@@ -1195,7 +1195,47 @@ char* pf_life(const char* data_dir_text) {
     if (*birth && dates && !dates->empty()) {
         age = app::age_on(**birth, dates->back());
     }
-    const auto life = app::life(data_dir, today, age);
+    app::Holdings held;
+    held.net_worth = today;
+    if (dates && !dates->empty()) {
+        const auto scheme = oop::read_categories(data_dir);
+        if (!scheme) {
+            return failure(scheme.error());
+        }
+        const auto latest = oop::read_snapshot(data_dir, *scheme, dates->back());
+        if (!latest) {
+            return failure(latest.error());
+        }
+        for (const oop::Account& account : latest->accounts()) {
+            if (account.tax_type() == TaxType::Roth || account.tax_type() == TaxType::Traditional) {
+                held.retirement += account.value();
+            }
+        }
+        for (const oop::Slice& slice : oop::by_asset_class(*latest, *scheme)) {
+            if (slice.label == "Equities" && latest->value().cents > 0) {
+                held.stocks = static_cast<double>(slice.value.cents) / latest->value().cents;
+            }
+        }
+        if (app::has_history(data_dir)) {
+            const auto money = app::money_history(data_dir);
+            if (!money) {
+                return failure(money.error());
+            }
+            const auto last = std::chrono::sys_days{dates->back()};
+            const auto covered = money->first ? last - std::chrono::sys_days{*money->first} : std::chrono::days{0};
+            for (const app::MoneyMove& move : money->moves) {
+                const oop::Account* account = latest->find_account(move.account);
+                const auto age_in_days = last - std::chrono::sys_days{move.date};
+                if (covered >= std::chrono::days{330} && account != nullptr && move.kind == app::MoveKind::Deposit &&
+                    (account->tax_type() == TaxType::Roth || account->tax_type() == TaxType::Traditional) &&
+                    age_in_days >= std::chrono::days{0} && age_in_days < std::chrono::days{365}) {
+                    held.contributed += move.amount;
+                }
+            }
+            held.contributed = std::max(held.contributed, Money{});
+        }
+    }
+    const auto life = app::life(data_dir, held, age);
     if (!life) {
         return failure(life.error());
     }
@@ -1215,6 +1255,8 @@ char* pf_life(const char* data_dir_text) {
             json.begin_object();
             json.member("item", value.item);
             json.member_number("value", value.value);
+            json.member_number("fallback", value.fallback);
+            json.member_boolean("is_typed", value.is_typed);
             json.end_object();
         }
         json.end_array();
@@ -1222,6 +1264,11 @@ char* pf_life(const char* data_dir_text) {
     json.begin_object();
     json.member_boolean("ok", true);
     json.member_number("today", today.cents);
+    json.member_number("retirement_today", held.retirement.cents);
+    json.member_number("stocks_percent", static_cast<std::int64_t>(held.stocks * 100.0 + 0.5));
+    json.member_number("mix_growth", life->mix_growth);
+    json.member_number("mix_crash", life->mix_crash);
+    json.member_number("lasts_to", life->lasts_to);
     json.member("birth_date", *birth ? format_date(**birth) : "");
     optional_age("current_age", life->current_age);
     optional_age("age_from_birth", age);
@@ -1239,8 +1286,11 @@ char* pf_life(const char* data_dir_text) {
         json.member("name", decision.name);
         json.member_boolean("is_on", decision.is_on);
         optional_age("from_age", decision.from_age);
+        optional_age("from_age_fallback", decision.from_age_fallback);
+        json.member_boolean("is_from_age_typed", decision.is_from_age_typed);
         optional_age("until_age", decision.until_age);
         optional_age("earliest", decision.earliest);
+        optional_age("earliest_safe", decision.earliest_safe);
         write_values("effects", decision.effects);
         json.end_object();
     }

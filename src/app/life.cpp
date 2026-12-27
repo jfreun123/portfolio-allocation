@@ -6,6 +6,7 @@
 #include <cmath>
 #include <format>
 #include <map>
+#include <set>
 #include <string_view>
 #include <system_error>
 #include <utility>
@@ -15,7 +16,10 @@ namespace portfolio::app {
 namespace {
 
 constexpr int oldest_age = 120;
-constexpr int default_end_age = 65;
+constexpr std::int64_t default_raise = 300;
+constexpr std::int64_t default_tax_drag = 2'000;
+constexpr std::int64_t default_creep = 100;
+constexpr std::int64_t default_withdraw_tax = 1'000;
 constexpr std::string_view expense_prefix = "expense:";
 constexpr std::string_view set_prefix = "set:";
 constexpr std::string_view add_prefix = "add:";
@@ -25,22 +29,22 @@ enum class Unit { Age, Dollars, Percent, Switch };
 struct Template {
     std::string_view name;
     std::vector<std::pair<std::string_view, std::string_view>> effects;
-    bool starts_at_zero = false;
 };
 
 const std::vector<Template>& templates() {
     static const std::vector<Template> all = {
-        {"Change jobs", {{"set:pay", "0"}, {"set:retirement", "0"}}},
+        {"Change jobs", {{"set:pay", ""}, {"set:retirement", ""}}},
         {"Have kids", {{"add:expense:Education / daycare", "0"}, {"add:expense:Groceries", "0"}, {"add:expense:Health", "0"}}},
         {"Buy a home",
          {{"asset_price", "0"},
           {"asset_growth", "3.00"},
           {"asset_down", "20.00"},
           {"asset_rate", "7.20"},
-          {"set:expense:Rent / owning", "0"}}},
-        {"Move", {{"set:expense:Rent / owning", "0"}}},
-        {"Retire / FI", {{"from_age", "60"}, {"set:pay", "0"}, {"set:retirement", "0"}}, true},
+          {"set:expense:Rent / owning", ""}}},
+        {"Move", {{"set:expense:Rent / owning", ""}}},
+        {"Retire / FI", {{"from_age", "60"}, {"set:pay", "0"}, {"set:retirement", "0"}, {"spending", "90.00"}, {"health_until_65", "14000"}}},
         {"Social Security", {{"from_age", "67"}, {"add:pay", "24000"}}},
+        {"Market crash", {{"market_drop", "30.00"}}},
         {"One-off cost or windfall", {{"one_off", "0"}}},
         {"Something else", {}},
     };
@@ -63,7 +67,7 @@ std::optional<Unit> unit_of(std::string_view kind, std::string_view item) {
         if (item == "current_age" || item == "end_age") {
             return Unit::Age;
         }
-        if (item == "tax_drag" || item == "raise") {
+        if (item == "tax_drag" || item == "raise" || item == "creep" || item == "withdraw_tax" || item == "crash") {
             return Unit::Percent;
         }
         return item == "start" ? Unit::Dollars : target_unit(item);
@@ -75,10 +79,10 @@ std::optional<Unit> unit_of(std::string_view kind, std::string_view item) {
         if (item == "from_age" || item == "until_age") {
             return Unit::Age;
         }
-        if (item == "one_off" || item == "asset_price") {
+        if (item == "one_off" || item == "asset_price" || item == "health_until_65") {
             return Unit::Dollars;
         }
-        if (item == "asset_growth" || item == "asset_down" || item == "asset_rate") {
+        if (item == "market_drop" || item == "spending" || item == "asset_growth" || item == "asset_down" || item == "asset_rate") {
             return Unit::Percent;
         }
         if (item.starts_with(set_prefix) || item.starts_with(add_prefix)) {
@@ -86,6 +90,18 @@ std::optional<Unit> unit_of(std::string_view kind, std::string_view item) {
         }
     }
     return std::nullopt;
+}
+
+bool is_when(std::string_view item) {
+    return item == "on" || item == "from_age" || item == "until_age";
+}
+
+std::string first_default(std::string_view item) {
+    static const std::map<std::string_view, std::string_view> known = {
+        {"asset_growth", "3.00"},       {"asset_down", "20.00"},     {"asset_rate", "7.20"},
+        {"health_until_65", "14000.00"}, {"market_drop", "30.00"},     {"spending", "90.00"}};
+    const auto found = known.find(item);
+    return found != known.end() ? std::string{found->second} : item.starts_with(set_prefix) ? "" : "0";
 }
 
 std::expected<std::int64_t, std::string> parse_value(Unit unit, std::string text) {
@@ -100,8 +116,8 @@ std::expected<std::int64_t, std::string> parse_value(Unit unit, std::string text
         }
         return amount->cents / 100;
     }
-    if (unit == Unit::Percent && std::abs(amount->cents) > 10'000) {
-        return std::unexpected("a percentage has to be between -100 and 100");
+    if (unit == Unit::Percent && std::abs(amount->cents) > 20'000) {
+        return std::unexpected("a percentage has to be between -200 and 200");
     }
     return amount->cents;
 }
@@ -110,10 +126,7 @@ std::expected<CsvTable, std::string> read_life(const std::filesystem::path& data
     const std::vector<std::string> header = {"kind", "name", "item", "value"};
     const std::filesystem::path path = data_dir / "life.csv";
     if (!std::filesystem::exists(path)) {
-        return CsvTable{header,
-                        {{"base", "", "end_age", std::to_string(default_end_age)},
-                         {"base", "", "growth", "7.00"},
-                         {"base", "", "raise", "3.00"}}};
+        return CsvTable{header, {}};
     }
     auto table = read_csv(path);
     if (table && table->header != header) {
@@ -177,20 +190,39 @@ struct Mortgage {
     }
 };
 
-LifeStep walk(const Amounts& base, const std::vector<const Decision*>& chosen, int current, double start) {
+struct Savings {
+    double open = 0.0;
+    double retirement = 0.0;
+
+    double total() const { return open + retirement; }
+    void cover(double lost) {
+        if (open < 0.0 && retirement > 0.0) {
+            const double taken = std::min(retirement, -open / (1.0 - lost));
+            retirement -= taken;
+            open += taken * (1.0 - lost);
+        }
+    }
+};
+
+LifeStep walk(const Amounts& base, const std::vector<const Decision*>& chosen, int current, Savings savings) {
     const auto rate = [&](const char* item) { return amount_of(base, item) / 10'000.0; };
     const auto money = [](double cents) { return Money{std::llround(cents)}; };
     const auto start_of = [&](const Decision& decision) { return std::max(decision.from_age.value_or(current), current); };
 
     LifeStep step;
-    double net_worth = start;
+    double lifestyle = 1.0;
     const int last = static_cast<int>(amount_of(base, "end_age"));
     for (int age = current; age <= last; ++age) {
         const int years = age - current;
         const double prices = grown(rate("raise"), years);
         Amounts now = base;
+        for (auto& [item, value] : now) {
+            value *= item.starts_with(expense_prefix) ? lifestyle : 1.0;
+        }
+        bool is_paid = false;
         double assets = 0.0;
         for (const std::string_view prefix : {set_prefix, add_prefix}) {
+            is_paid = is_paid || (prefix == add_prefix && amount_of(now, "pay") > 0.0);
             for (const Decision* decision : chosen) {
                 if (age < start_of(*decision) || (decision->until_age && age >= *decision->until_age)) {
                     continue;
@@ -203,11 +235,31 @@ LifeStep walk(const Amounts& base, const std::vector<const Decision*>& chosen, i
                 }
             }
         }
+        for (const Decision* decision : chosen) {
+            const std::int64_t kept = effect(*decision, "spending", 10'000);
+            if (kept == 10'000 || age < start_of(*decision) || (decision->until_age && age >= *decision->until_age)) {
+                continue;
+            }
+            for (auto& [item, value] : now) {
+                const bool is_own = std::any_of(decision->effects.begin(), decision->effects.end(), [&](const LifeValue& change) {
+                    return change.item == std::string{set_prefix} + item || change.item == std::string{add_prefix} + item;
+                });
+                if (item.starts_with(expense_prefix) && !is_own) {
+                    value *= std::max(kept / 10'000.0, 0.0);
+                }
+            }
+        }
         double repaid = 0.0;
+        double health = 0.0;
+        double fallen = 1.0;
+        double at_once = 0.0;
         for (const Decision* decision : chosen) {
             const int since = age - start_of(*decision);
             if (since < 0) {
                 continue;
+            }
+            if (age < medicare_age && (!decision->until_age || age < *decision->until_age)) {
+                health += static_cast<double>(effect(*decision, "health_until_65"));
             }
             const double price = static_cast<double>(effect(*decision, "asset_price"));
             const double rise = effect(*decision, "asset_growth") / 10'000.0;
@@ -217,22 +269,31 @@ LifeStep walk(const Amounts& base, const std::vector<const Decision*>& chosen, i
             assets += price * grown(rise, years) - mortgage.owed(since);
             repaid += since < mortgage_years ? mortgage.payment() * 12.0 : 0.0;
             if (since == 0) {
-                net_worth += effect(*decision, "one_off") * prices - paid * down;
+                at_once += effect(*decision, "one_off") * prices - paid * down;
+                fallen *= 1.0 - std::clamp(effect(*decision, "market_drop") / 10'000.0, 0.0, 1.0);
             }
         }
+        savings.open = (savings.open > 0.0 ? savings.open * fallen : savings.open) + at_once;
+        savings.retirement *= fallen;
+        savings.cover(std::clamp(rate("withdraw_tax"), 0.0, 0.8) + (age < penalty_age ? early_penalty : 0.0));
+        const double net_worth = savings.total();
 
-        double invested = amount_of(now, "pay") + amount_of(now, "retirement");
+        const double contributed = amount_of(now, "retirement");
+        double invested = amount_of(now, "pay") + contributed - health;
         for (const auto& [item, value] : now) {
             invested -= item.starts_with(expense_prefix) ? value : 0.0;
         }
         invested -= repaid / prices;
         step.years.push_back(LifeYear{age, money(invested * prices), money(net_worth), money(assets), money(invested),
                                       money(net_worth / prices), money(assets / prices)});
-        if (net_worth < 0.0 && !step.runs_out) {
+        if (money(net_worth) < Money{} && !step.runs_out) {
             step.runs_out = age;
         }
-        const double growth = amount_of(now, "growth") / 10'000.0 * (1.0 - rate("tax_drag"));
-        net_worth = (net_worth > 0.0 ? net_worth * (1.0 + growth) : net_worth) + invested * prices;
+        const double growth = amount_of(now, "growth") / 10'000.0;
+        savings.open = (savings.open > 0.0 ? savings.open * (1.0 + growth * (1.0 - rate("tax_drag"))) : savings.open) +
+                       (invested - contributed) * prices;
+        savings.retirement = savings.retirement * (1.0 + growth) + contributed * prices;
+        lifestyle *= is_paid ? 1.0 + rate("creep") : 1.0;
     }
     return step;
 }
@@ -243,8 +304,9 @@ bool sets_pay(const Decision& decision) {
 }
 
 std::optional<int> earliest_age(const Amounts& base, std::vector<const Decision*> path, std::size_t index, int current,
-                                double start) {
+                                Savings start, double crash) {
     Decision moved = *path[index];
+    moved.effects.push_back({.item = "market_drop", .value = std::llround(crash)});
     int first = current;
     int last = static_cast<int>(amount_of(base, "end_age"));
     for (std::size_t i = 0; i < path.size(); ++i) {
@@ -270,7 +332,25 @@ std::optional<int> earliest_age(const Amounts& base, std::vector<const Decision*
 
 }
 
-std::expected<Life, std::string> life(const std::filesystem::path& data_dir, Money todays_net_worth,
+namespace {
+
+void put(std::vector<LifeValue>& values, const std::string& item, std::int64_t value, bool is_typed) {
+    auto known = std::find_if(values.begin(), values.end(), [&](const LifeValue& entry) { return entry.item == item; });
+    if (known == values.end()) {
+        known = values.insert(known, {.item = item, .is_typed = false});
+    }
+    if (is_typed) {
+        known->value = value;
+        known->is_typed = true;
+        return;
+    }
+    known->fallback = value;
+    known->value = known->is_typed ? known->value : value;
+}
+
+}
+
+std::expected<Life, std::string> life(const std::filesystem::path& data_dir, const Holdings& today,
                                       std::optional<int> age_from_birth) {
     const auto table = read_life(data_dir);
     if (!table) {
@@ -278,14 +358,17 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, Mon
     }
     Life result;
     Amounts base;
+    std::set<std::pair<std::string, std::string>> defaults;
+    std::set<std::pair<std::string, std::string>> unchanged;
     for (const std::vector<std::string>& cells : table->rows) {
-        const std::string& kind = cells[0];
         const std::string& name = cells[1];
         const std::string& item = cells[2];
+        const bool is_typed = cells[0] != "default";
+        const std::string kind = is_typed ? cells[0] : name.empty() ? "base" : "decision";
         auto decision = std::find_if(result.decisions.begin(), result.decisions.end(),
                                      [&](const Decision& known) { return known.name == name; });
         if (kind == "decision" && decision == result.decisions.end()) {
-            decision = result.decisions.insert(decision, Decision{name, false, {}, {}, {}, {}});
+            decision = result.decisions.insert(decision, Decision{.name = name});
         }
         if (kind == "decision" && item.empty()) {
             continue;
@@ -294,24 +377,68 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, Mon
         if (!unit) {
             return std::unexpected(std::format("life.csv: '{}' is not something a {} can have", item, kind));
         }
-        const auto value = parse_value(*unit, cells[3]);
+        const bool is_unchanged = !is_typed && cells[3].empty();
+        const auto value = is_unchanged ? std::expected<std::int64_t, std::string>{0} : parse_value(*unit, cells[3]);
         if (!value) {
             return std::unexpected(std::format("life.csv, {} {}: {}", name, item, value.error()));
         }
+        if (!is_typed) {
+            defaults.emplace(name, item);
+        }
+        if (is_unchanged) {
+            unchanged.emplace(name, item);
+        }
         if (kind == "base") {
-            result.base.push_back(LifeValue{item, *value});
-            base[item] = static_cast<double>(*value);
+            put(result.base, item, *value, is_typed);
         } else if (item == "on") {
             decision->is_on = *value != 0;
         } else if (item == "from_age") {
-            decision->from_age = static_cast<int>(*value);
+            const int age = static_cast<int>(*value);
+            (is_typed ? decision->from_age : decision->from_age_fallback) = age;
+            decision->is_from_age_typed = decision->is_from_age_typed || is_typed;
         } else if (item == "until_age") {
             decision->until_age = static_cast<int>(*value);
         } else {
-            decision->effects.push_back(LifeValue{item, *value});
+            put(decision->effects, item, *value, is_typed);
         }
     }
-    base.try_emplace("end_age", default_end_age);
+    const double stocks = std::clamp(today.stocks, 0.0, 1.0);
+    result.mix_growth = std::llround((stocks * stock_growth + (1.0 - stocks) * other_growth) * 1'000.0) * 10;
+    result.mix_crash = std::llround(stocks * stock_crash * 100.0) * 100;
+    for (const auto& [item, value] : std::vector<std::pair<std::string, std::int64_t>>{
+             {"end_age", long_life},
+             {"growth", result.mix_growth},
+             {"tax_drag", default_tax_drag},
+             {"raise", default_raise},
+             {"creep", default_creep},
+             {"withdraw_tax", default_withdraw_tax},
+             {"crash", result.mix_crash},
+             {"pay", 0},
+             {"retirement", today.contributed.cents}}) {
+        const auto known = std::find_if(result.base.begin(), result.base.end(),
+                                        [&](const LifeValue& entry) { return entry.item == item; });
+        if (known == result.base.end() || known->is_typed) {
+            put(result.base, item, known == result.base.end() || known->fallback == 0 ? value : known->fallback, false);
+        }
+    }
+    for (const LifeValue& entry : result.base) {
+        base[entry.item] = static_cast<double>(entry.value);
+    }
+    for (Decision& decision : result.decisions) {
+        if (!decision.is_from_age_typed) {
+            decision.from_age = decision.from_age_fallback;
+        }
+        for (LifeValue& change : decision.effects) {
+            const bool has_default = defaults.contains({decision.name, change.item});
+            if (!has_default || unchanged.contains({decision.name, change.item})) {
+                const std::string first = first_default(change.item);
+                const auto value = first.empty()
+                                       ? std::llround(amount_of(base, change.item.substr(set_prefix.size())))
+                                       : parse_value(Unit::Dollars, first).value_or(0);
+                put(decision.effects, change.item, value, false);
+            }
+        }
+    }
     result.current_age = age_from_birth;
     if (base.contains("current_age")) {
         result.current_age = static_cast<int>(base["current_age"]);
@@ -319,9 +446,13 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, Mon
     if (!result.current_age) {
         return result;
     }
-    const double start = base.contains("start") ? base["start"] : static_cast<double>(todays_net_worth.cents);
-    std::vector<Decision*> ordered;
-    for (Decision& decision : result.decisions) {
+    const double total = base.contains("start") ? base["start"] : static_cast<double>(today.net_worth.cents);
+    const double part = today.net_worth.cents <= 0
+                            ? 0.0
+                            : std::clamp(static_cast<double>(today.retirement.cents) / today.net_worth.cents, 0.0, 1.0);
+    const Savings start{total * (1.0 - part), total * part};
+    std::vector<const Decision*> ordered;
+    for (const Decision& decision : result.decisions) {
         if (decision.is_on) {
             ordered.push_back(&decision);
         }
@@ -336,10 +467,24 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, Mon
         result.steps.push_back(walk(base, chosen, *result.current_age, start));
         result.steps.back().decision = decision->name;
     }
-    for (std::size_t i = 0; i < ordered.size(); ++i) {
-        if (sets_pay(*ordered[i])) {
-            ordered[i]->earliest = earliest_age(base, chosen, i, *result.current_age, start);
+    Amounts whole_life = base;
+    result.lasts_to = std::max(static_cast<int>(base["end_age"]), long_life);
+    whole_life["end_age"] = result.lasts_to;
+    for (Decision& decision : result.decisions) {
+        if (!sets_pay(decision)) {
+            continue;
         }
+        std::vector<const Decision*> path = chosen;
+        auto place = std::find(path.begin(), path.end(), &decision);
+        if (place == path.end()) {
+            place = std::find_if(path.begin(), path.end(), [&](const Decision* other) {
+                return other->from_age.value_or(0) > decision.from_age.value_or(0);
+            });
+            place = path.insert(place, &decision);
+        }
+        const auto index = static_cast<std::size_t>(place - path.begin());
+        decision.earliest = earliest_age(whole_life, path, index, *result.current_age, start, 0.0);
+        decision.earliest_safe = earliest_age(whole_life, path, index, *result.current_age, start, base["crash"]);
     }
     return result;
 }
@@ -350,22 +495,39 @@ std::expected<void, std::string> set_life(const std::filesystem::path& data_dir,
     if (!table) {
         return std::unexpected(table.error());
     }
-    const auto unit = unit_of(kind, item);
-    if (!unit || (kind == "base") != name.empty()) {
+    const bool is_default = kind == "default";
+    const std::string owner = is_default ? (name.empty() ? "base" : "decision") : kind;
+    const auto unit = unit_of(owner, item);
+    if (!unit || (owner == "base") != name.empty()) {
         return std::unexpected(std::format("'{}' is not something that can be set", item));
     }
-    if (kind == "decision" && !has_decision(*table, name)) {
+    if (owner == "decision" && !has_decision(*table, name)) {
         return std::unexpected(std::format("there is no decision called '{}'", name));
     }
-    const auto row = std::find_if(table->rows.begin(), table->rows.end(), [&](const std::vector<std::string>& cells) {
-        return cells[0] == kind && cells[1] == name && cells[2] == item;
-    });
+    const auto find = [&](const std::string& wanted) {
+        return std::find_if(table->rows.begin(), table->rows.end(), [&](const std::vector<std::string>& cells) {
+            return cells[0] == wanted && cells[1] == name && cells[2] == item;
+        });
+    };
     if (value.empty()) {
-        if (row != table->rows.end()) {
-            table->rows.erase(row);
+        const bool has_line = owner == "base" ? item.starts_with(expense_prefix) : !is_when(item);
+        const auto typed = find(owner);
+        if (!is_default && has_line && find("default") == table->rows.end()) {
+            const std::vector<std::string> fallback = {"default", name, item, first_default(item)};
+            if (typed != table->rows.end()) {
+                *typed = fallback;
+            } else {
+                table->rows.push_back(fallback);
+            }
+        } else if (typed != table->rows.end()) {
+            table->rows.erase(typed);
+        }
+        if (const auto fallback = find("default"); is_default && fallback != table->rows.end()) {
+            table->rows.erase(fallback);
         }
         return save_life(data_dir, *table);
     }
+    const auto row = find(kind);
     const auto parsed = parse_value(*unit, value);
     if (!parsed) {
         return std::unexpected(parsed.error());
@@ -403,18 +565,10 @@ std::expected<void, std::string> add_decision(const std::filesystem::path& data_
     if (name.empty() || has_decision(*table, name)) {
         return std::unexpected("that needs a name that is not already used");
     }
-    std::map<std::string, std::string> now;
-    for (const std::vector<std::string>& cells : table->rows) {
-        if (cells[0] == "base") {
-            now[std::string{set_prefix} + cells[2]] = cells[3];
-        }
-    }
     table->rows.push_back({"decision", name, "", ""});
     table->rows.push_back({"decision", name, "on", "1"});
     for (const auto& [item, value] : found->effects) {
-        const auto current = now.find(std::string{item});
-        const bool is_kept = found->starts_at_zero || current == now.end();
-        table->rows.push_back({"decision", name, std::string{item}, is_kept ? std::string{value} : current->second});
+        table->rows.push_back({"default", name, std::string{item}, std::string{value}});
     }
     return save_life(data_dir, *table);
 }
@@ -425,11 +579,11 @@ std::expected<void, std::string> rename_decision(const std::filesystem::path& da
     if (!table) {
         return std::unexpected(table.error());
     }
-    if (to.empty() || has_decision(*table, to)) {
+    if (from.empty() || to.empty() || has_decision(*table, to)) {
         return std::unexpected("that needs a name that is not already used");
     }
     for (std::vector<std::string>& cells : table->rows) {
-        if (cells[0] == "decision" && cells[1] == from) {
+        if (cells[1] == from) {
             cells[1] = to;
         }
     }
@@ -437,12 +591,15 @@ std::expected<void, std::string> rename_decision(const std::filesystem::path& da
 }
 
 std::expected<void, std::string> delete_decision(const std::filesystem::path& data_dir, const std::string& name) {
+    if (name.empty()) {
+        return std::unexpected("there is no decision without a name");
+    }
     auto table = read_life(data_dir);
     if (!table) {
         return std::unexpected(table.error());
     }
     std::erase_if(table->rows, [&](const std::vector<std::string>& cells) {
-        return cells[0] == "decision" && cells[1] == name;
+        return cells[1] == name;
     });
     return save_life(data_dir, *table);
 }

@@ -246,6 +246,8 @@ struct YearReview: Decodable {
 struct LifeValue: Decodable, Identifiable {
     let item: String
     let value: Int
+    let fallback: Int
+    let isTyped: Bool
     var id: String { item }
 }
 
@@ -253,8 +255,11 @@ struct Decision: Decodable, Identifiable {
     let name: String
     let isOn: Bool
     let fromAge: Int?
+    let fromAgeFallback: Int?
+    let isFromAgeTyped: Bool
     let untilAge: Int?
     let earliest: Int?
+    let earliestSafe: Int?
     let effects: [LifeValue]
     var id: String { name }
 }
@@ -278,6 +283,11 @@ struct LifeStep: Decodable {
 
 struct Life: Decodable {
     let today: Int
+    let retirementToday: Int
+    let stocksPercent: Int
+    let mixGrowth: Int
+    let mixCrash: Int
+    let lastsTo: Int
     let birthDate: String
     let currentAge: Int?
     let ageFromBirth: Int?
@@ -286,8 +296,12 @@ struct Life: Decodable {
     let decisions: [Decision]
     let steps: [LifeStep]
 
+    func entry(_ item: String) -> LifeValue? {
+        base.first { $0.item == item }
+    }
+
     func value(_ item: String) -> Int? {
-        base.first { $0.item == item }?.value
+        entry(item)?.value
     }
 }
 

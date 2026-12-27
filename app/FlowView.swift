@@ -5,6 +5,7 @@ struct FlowStop: Identifiable {
     let when: String
     let title: String
     var age: String?
+    var ageDefault = "now"
     var ageSuffix = ""
     var isEnd = false
     var isBad = false
@@ -96,7 +97,7 @@ struct FlowView: View {
                 if isSelected, let age = stop.age {
                     HStack(spacing: 5) {
                         Text("At")
-                        EditCell(text: age, prompt: "now", width: 44, isWholeNumber: true) { setAge(stop.id, $0) }
+                        EditCell(text: age, prompt: stop.ageDefault, width: 44, isWholeNumber: true) { setAge(stop.id, $0) }
                             .foregroundStyle(.primary)
                             .background(RoundedRectangle(cornerRadius: 5).fill(.background))
                         Text(stop.ageSuffix)
