@@ -241,6 +241,9 @@ private:
         if (best_) {
             add("job_short", best_, next_, begins(*best_) + years("bad_job_years"), &Bets::ends_early);
         }
+        if (best_) {
+            add("job_less", best_, std::nullopt, begins(*best_), &Bets::job_pays_less);
+        }
         find_job_loss();
         if (life_.pay.check.total > Money{} || best_) {
             add("job_replaced", std::nullopt, std::nullopt, std::max(years("bad_ai_age"), now_), &Bets::is_replaced);
@@ -463,13 +466,17 @@ private:
         plan.decisions.push_back(std::move(illness));
     }
 
-    void job_pays_more(Life& plan) const {
+    void job_pays_less(Life& plan) const { scale_job(plan, 1.0 - rate_of(base_, "bad_job_pay")); }
+
+    void job_pays_more(Life& plan) const { scale_job(plan, 1.0 + rate_of(base_, "good_job_pay")); }
+
+    void scale_job(Life& plan, double times) const {
         std::vector<LifeValue>& effects = plan.decisions[*best_].effects;
         for (LifeValue& value : effects) {
             value.is_typed = value.is_typed && value.item != "set:pay";
         }
         const auto pay = static_cast<double>(total(life_.decisions[*best_]).cents);
-        put_typed(effects, "comp", std::llround(pay * (1.0 + rate_of(base_, "good_job_pay"))));
+        put_typed(effects, "comp", std::llround(pay * times));
     }
 
     void get_windfall(Life& plan) const {

@@ -278,6 +278,7 @@ void fill_base(Life& life, const Holdings& today) {
         {"bad_job_years", 3},
         {"bad_partner", 5'000},
         {"bad_job_late", 3},
+        {"bad_job_pay", 3'000},
         {"bad_kids_early", 2},
         {"bad_lost_age", life.current_age.value_or(0) + 1},
         {"bad_ai_age", life.current_age.value_or(0) + 5},

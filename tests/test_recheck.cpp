@@ -93,7 +93,7 @@ struct Plans {
         maybe(50, chance(50) ? "comp" : "pay", 0, 500'000);
         maybe(80, "expense:Rent / owning", 0, 60'000);
         maybe(80, "expense:Food", 0, 20'000);
-        for (const char* bet : {"wrong_job_never", "wrong_job_late", "wrong_job_short", "wrong_job_lost", "wrong_job_replaced", "wrong_marry_never",
+        for (const char* bet : {"wrong_job_never", "wrong_job_late", "wrong_job_short", "wrong_job_less", "wrong_job_lost", "wrong_job_replaced", "wrong_marry_never",
                                 "wrong_partner", "wrong_kids_early", "wrong_kids_cost", "wrong_health", "wrong_growth", "wrong_crash",
                                 "wrong_inflation", "wrong_benefits", "right_job_more", "right_partner_more", "right_windfall", "right_growth_more",
                                 "right_inflation_less", "plan_b_spend_less", "plan_b_spend_more", "plan_b_leave_less", "plan_b_skip_home"}) {

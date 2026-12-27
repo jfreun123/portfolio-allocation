@@ -18,6 +18,7 @@ extension Life {
         case "job_never": return job + " never comes"
         case "job_late": return job + " comes \(value("bad_job_late") ?? 0) years late"
         case "job_short": return job + " ends after \(value("bad_job_years") ?? 0) years"
+        case "job_less": return job + " pays \(percent("bad_job_pay")) less"
         case "job_lost": return "You lose your job at \(setback.age)"
         case "job_replaced": return "AI takes your job at \(setback.age)"
         case "job_more": return job + " pays \(percent("good_job_pay")) more"

@@ -30,7 +30,10 @@ struct LifeScreen: View {
         let edit = life.decisions.first { $0.name == opened }.map { DecisionEdit(store: store, decision: $0) }
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 14) {
-                Text(edit?.decision.name ?? "What I do now").font(.headline).lineLimit(1)
+                HStack(spacing: 8) {
+                    Text(edit?.decision.name ?? "What I do now").font(.headline).lineLimit(1)
+                    if let kind = life.bet(on: edit?.decision) { BetMark(kind: kind) }
+                }
                 Spacer()
                 if let edit {
                     DecisionControls(edit: edit, opened: $opened)

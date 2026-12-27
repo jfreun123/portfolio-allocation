@@ -951,7 +951,7 @@ void add_half_pay(const Folder& folder) {
 TEST_CASE("each bet gone wrong is the same as changing the plan by hand") {
     const Folder folder = working_life();
     const app::Life life = folder.read();
-    CHECK(life.risks.setbacks.size() == 13);
+    CHECK(life.risks.setbacks.size() == 14);
     CHECK(setback(life, "job_short").age == 35);
     CHECK(setback(life, "job_short").next == "Teach");
     CHECK(setback(life, "job_lost").age == 31);
@@ -1058,6 +1058,8 @@ TEST_CASE("bets that go right are the same as changing the plan by hand") {
     CHECK(setback(life, "windfall").is_good);
     CHECK(folder.decision("Big job", "comp", "750000"));
     is_same(folder.read(), setback(life, "job_more").alone);
+    CHECK(folder.decision("Big job", "comp", "350000"));
+    is_same(folder.read(), setback(life, "job_less").alone);
     CHECK(folder.decision("Big job", "comp", "500000"));
     CHECK(folder.decision("Marry", "partner_comp", "150000"));
     CHECK(folder.decision("Marry", "partner_savings", "30000"));

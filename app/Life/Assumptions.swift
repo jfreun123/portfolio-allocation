@@ -100,7 +100,7 @@ extension Life {
         return found
     }
 
-    func bet(on decision: Decision) -> BetKind? { bets.first { $0.decision == decision.name }?.kind }
+    func bet(on decision: Decision?) -> BetKind? { bets.first { $0.decision == decision?.name ?? "" }?.kind }
 }
 
 struct TodaysMoneyBanner: View {

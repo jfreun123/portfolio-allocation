@@ -123,7 +123,7 @@ private struct DecisionRow: View {
             Button { opened = name } label: {
                 HStack(spacing: 6) {
                     Text(decision?.name ?? "What I do now").fontWeight(.medium)
-                    if let kind = decision.flatMap(life.bet) { BetMark(kind: kind) }
+                    if let kind = life.bet(on: decision) { BetMark(kind: kind) }
                 }
                 .frame(width: 176, alignment: .leading).contentShape(Rectangle())
             }

@@ -19,7 +19,6 @@ struct BudgetRow: Identifiable {
     var isLater = false
     var isBeforeTax = false
     var isPart = false
-    var isBet = false
     var alwaysCompares = false
     var entry: LifeValue?
     var owner: Owner?
@@ -287,7 +286,7 @@ extension Budget {
         let before = LifeText.written(entry.before ?? life.value("comp"), .dollars)
         return BudgetRow(
             id: "comp", title: "Your total pay", now: entry.value, note: "before tax, was \(before)", detail: "Before tax, bonus included.\n\n" + pay.breakdown,
-            isIncome: true, isTypedYearly: true, isBeforeTax: true, isBet: entry.value > life.pay.total, entry: entry, owner: .decision(decision.name))
+            isIncome: true, isTypedYearly: true, isBeforeTax: true, entry: entry, owner: .decision(decision.name))
     }
 
     private static func partnerTotal(_ decision: Decision) -> BudgetRow? {
@@ -297,7 +296,7 @@ extension Budget {
             + (saved > 0 ? "\n\nAnother \(LifeText.perYear(saved)) a year goes into their 401(k)." : "")
         return BudgetRow(
             id: "partner_total", title: "Partner's total pay", now: entry.value, note: "before tax", detail: detail,
-            isIncome: true, isTypedYearly: true, isBeforeTax: true, isBet: true, entry: entry, owner: .decision(decision.name))
+            isIncome: true, isTypedYearly: true, isBeforeTax: true, entry: entry, owner: .decision(decision.name))
     }
 
     private static func incomeTitle(_ line: BudgetLine) -> String {

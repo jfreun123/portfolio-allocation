@@ -18,7 +18,7 @@ struct BetMark: View {
 
 extension Life {
     private static let clashes: [Set<String>] = [
-        ["job_never", "job_late"], ["job_never", "job_short"], ["job_never", "job_more"], ["marry_never", "partner"],
+        ["job_never", "job_late"], ["job_never", "job_short"], ["job_never", "job_more"], ["job_never", "job_less"], ["job_less", "job_more"], ["marry_never", "partner"],
         ["marry_never", "partner_more"], ["partner", "partner_more"], ["growth", "growth_more"], ["inflation", "inflation_less"],
     ]
 
@@ -96,6 +96,11 @@ struct BetsTable: View {
         return pay.map { "The \(LifeText.short($0)) job" } ?? name
     }
 
+    private func pay(_ setback: Setback, percent: Int) -> some View {
+        let planned = life.path.first { $0.name == setback.decision }?.pay?.total ?? 0
+        return Text("so \(LifeText.short(planned / 10_000 * percent))").foregroundStyle(.secondary)
+    }
+
     private func age(_ age: Int) -> some View { Text("at \(age)").foregroundStyle(.secondary) }
 
     @ViewBuilder private func title(_ setback: Setback) -> some View {
@@ -112,6 +117,11 @@ struct BetsTable: View {
             field("bad_job_years", .age, width: 40)
             Text("years")
             age(setback.age)
+        case "job_less":
+            Text(job(setback.decision) + " pays")
+            field("bad_job_pay", .percent)
+            Text("less")
+            pay(setback, percent: 10_000 - (life.value("bad_job_pay") ?? 0))
         case "job_lost":
             Text("You lose your job at")
             field("bad_lost_age", .age, width: 40)
@@ -158,6 +168,7 @@ struct BetsTable: View {
             Text(job(setback.decision) + " pays")
             field("good_job_pay", .percent)
             Text("more")
+            pay(setback, percent: 10_000 + (life.value("good_job_pay") ?? 0))
         case "partner_more":
             Text("Your partner earns and brings")
             field("good_partner", .percent)

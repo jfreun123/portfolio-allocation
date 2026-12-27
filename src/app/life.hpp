@@ -34,6 +34,7 @@
  *                     lasts, and the percent of their pay and savings a partner
  *                     brings
  *   bad_job_late      years later than planned the best job comes
+ *   bad_job_pay       percent less than planned the best job pays
  *   bad_kids_early    years sooner than planned the kids come
  *   bad_lost_age, bad_lost_pay
  *                     when the job is lost, and the yearly pay before tax until
