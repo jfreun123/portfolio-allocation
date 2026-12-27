@@ -385,6 +385,8 @@ void fill_base(Life& life, const Holdings& today) {
         {"act_more_years", 5},
         {"act_buy", 1'000'000},
         {"act_raise", 2'000'000},
+        {"act_raise_for_years", 2'000'000},
+        {"act_raise_years", 5},
         {"act_401k", 1'000},
         {"act_earn_less", 5'000'000},
         {"act_earn_less_always", 5'000'000},

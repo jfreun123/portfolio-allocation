@@ -25,13 +25,19 @@ struct ActionsScreen: View {
     private static let groups: [(title: String, about: String, items: [String])] = [
         ("Spend less", "on anything: rent, eating out, shopping", ["act_spend_less", "act_less_years", "act_wait_years"]),
         ("Spend more", "on anything: rent, trips, a car", ["act_spend_more", "act_more_years", "act_buy"]),
-        ("Earn or save more", "", ["act_raise", "act_401k"]),
+        ("Earn or save more", "", ["act_raise", "act_raise_years", "act_401k"]),
         ("Earn less", "a job that pays less, but that you like more", ["act_earn_less", "act_earn_less_always"]),
     ]
 
     private var savedBy: Int { min(life.retiring.map(life.start) ?? life.lastAge, life.lastAge) }
 
     private var nextJob: Int? { life.path.filter { $0.isJob && ($0.value("set:pay") ?? 0) > 0 }.map(life.start).min() }
+
+    private var lowerPaid: String? { life.actions.first { $0.item == "act_raise" }.flatMap { $0.until.isEmpty ? nil : $0.until } }
+
+    private func listed(_ items: [String]) -> [Action] {
+        items.filter { $0 != "act_earn_less_always" || nextJob != nil }.compactMap { item in life.actions.first { $0.item == item } }
+    }
 
     private func save(_ item: String, _ value: String) { store.setLife("base", "", item, value) }
 
@@ -76,9 +82,15 @@ struct ActionsScreen: View {
             amount(item, .dollars, width: 100)
             Text("less a year, in every job")
         case "act_raise":
-            Text("Get a")
+            Text("Earn")
             amount(item, .dollars, width: 100)
-            Text("raise in the job you have now")
+            Text("more a year, in every job until " + (lowerPaid.map { "“\($0)”" } ?? "you retire"))
+        case "act_raise_years":
+            Text("Earn")
+            amount("act_raise_for_years", .dollars, width: 100)
+            Text("more a year for the next")
+            amount(item, .age, width: 44)
+            Text("years")
         default:
             Text("Put")
             amount(item, .percent, width: 72)
@@ -96,7 +108,8 @@ struct ActionsScreen: View {
         case "act_buy": "Once, out of your savings"
         case "act_earn_less": "Before tax. Your later jobs still pay what you planned"
         case "act_earn_less_always": "Before tax. This job and every later one, until you retire"
-        case "act_raise": "Before tax, a year. It lasts until your next job"
+        case "act_raise": "Before tax, on top of what each job in your plan pays. It stops at the first job that pays less than the one before"
+        case "act_raise_years": "Before tax, on top of whichever jobs you have in those years. Then back to what you planned"
         default: "At every job, up to the yearly limit of $24,500. It comes out of take-home pay and grows without tax"
         }
     }
@@ -153,7 +166,7 @@ struct ActionsScreen: View {
                             }
                             .padding(.top, 18)
                             .padding(.bottom, 6)
-                            ForEach(life.actions.filter { group.items.contains($0.item) && ($0.item != "act_earn_less_always" || nextJob != nil) }, id: \.item) { action in
+                            ForEach(listed(group.items), id: \.item) { action in
                                 Divider()
                                 row(action)
                             }

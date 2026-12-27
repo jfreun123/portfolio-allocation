@@ -150,6 +150,7 @@ void write_fix(Json& json, const app::Fix& fix) {
 void write_action(Json& json, const app::Action& action) {
     json.begin_object();
     json.member("item", action.item);
+    json.member("until", action.until);
     write_age(json, "months", action.months);
     json.member_number("saved", action.saved.cents);
     json.member_boolean("could_stop", action.could_stop);

@@ -385,6 +385,7 @@ struct Story: Decodable {
 
 struct Action: Decodable {
     let item: String
+    let until: String
     let months: Int?
     let saved: Int
     let couldStop: Bool

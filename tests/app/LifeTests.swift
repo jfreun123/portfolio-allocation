@@ -216,6 +216,26 @@ final class Folder {
     #expect(food.isChanged)
 }
 
+@Test func typingWhatYouSpendAnywayIsNoChange() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "creep", "5")
+    try folder.add("Change jobs", at: 32)
+    try folder.add("Have kids", at: 34)
+    let life = try folder.life()
+    let job = try #require(life.decisions.first { $0.name == "Change jobs" })
+    let kids = try #require(life.decisions.first { $0.name == "Have kids" })
+    let food = try #require(Budget.from(job, in: life)?.costs.first { $0.title == "Food" })
+    let same = LifeText.perMonth(food.now)
+    #expect(job.keepsCost(food, same))
+    let before = LifeText.perMonth(try #require(food.before))
+    #expect(before != same)
+    #expect(job.keepsCost(food, before))
+    #expect(!job.keepsCost(food, "1"))
+    #expect(!job.keepsCost(food, ""))
+    let rent = try #require(Budget.from(kids, in: life)?.costs.first { $0.id == "expense:Rent / owning" })
+    #expect(!kids.keepsCost(rent, LifeText.perMonth(rent.now)))
+}
+
 @Test func someDecisionsHappenOnce() throws {
     let folder = try Folder()
     #expect(try folder.life().canAdd("Partner changes jobs") == false)
@@ -293,7 +313,7 @@ final class Folder {
 }
 
 @Test func actionsAreToldInYearsAndMonths() {
-    let told = { (months: Int?) in Action(item: "", months: months, saved: 0, couldStop: true, canStop: months != nil).effect }
+    let told = { (months: Int?) in Action(item: "", until: "", months: months, saved: 0, couldStop: true, canStop: months != nil).effect }
     #expect(told(9) == "9 months sooner")
     #expect(told(-13) == "1 year 1 month later")
     #expect(told(24) == "2 years sooner")

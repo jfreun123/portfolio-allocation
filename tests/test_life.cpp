@@ -1220,6 +1220,81 @@ TEST_CASE("each action is the same as changing the plan by hand, and more of it 
     CHECK(action(folder.read(), "act_wait_years").months == action(life, "act_spend_less").months);
 }
 
+TEST_CASE("a raise lasts until a lower-paid job, or for as many years as typed") {
+    const Folder folder = working_life();
+    CHECK(folder.base("growth", "5"));
+    CHECK(folder.base("comp", "150000"));
+    CHECK(folder.decision("Big job", "comp", "500000"));
+    CHECK(folder.decision("Teach", "comp", "80000"));
+    const auto action = [&](const std::string& item) {
+        for (const app::Action& known : folder.read().actions) {
+            if (known.item == item) {
+                return known;
+            }
+        }
+        FAIL("no such action: " << item);
+        return app::Action{};
+    };
+    const auto worth = [&] { return folder.read().steps.back().years[35].net_worth_today; };
+    const Money planned = worth();
+
+    CHECK(folder.base("act_raise", "30000"));
+    CHECK(folder.base("act_raise_for_years", "0"));
+    for (const std::string years : {"0", "1", "3", "20", "60"}) {
+        INFO("no raise for " << years);
+        CHECK(folder.base("act_raise_years", years));
+        CHECK(action("act_raise_years").saved == Money{});
+        CHECK(action("act_raise_years").months.value_or(0) == 0);
+    }
+    CHECK(folder.base("act_raise_for_years", "30000"));
+    const app::Action every = action("act_raise");
+    CHECK(every.until == "Teach");
+    Money before;
+    for (const std::string years : {"1", "2", "3", "6", "12", "35"}) {
+        INFO("a raise for " << years);
+        CHECK(folder.base("act_raise_years", years));
+        const app::Action some = action("act_raise_years");
+        CHECK(some.saved > before);
+        before = some.saved;
+    }
+    const auto start_of = [&](const std::string& name) { return app::start_age(named(folder.read(), name), 30); };
+    CHECK(folder.base("act_raise_years", std::to_string(start_of("Teach") - 30)));
+    CHECK(action("act_raise_years").saved == every.saved);
+    CHECK(folder.base("act_raise_years", std::to_string(start_of("Big job") - 30)));
+    const Money first_job_only = action("act_raise_years").saved;
+
+    CHECK(folder.base("comp", "180000"));
+    CHECK(worth() - planned == first_job_only);
+    CHECK(folder.decision("Big job", "comp", "530000"));
+    CHECK(worth() - planned == every.saved);
+}
+
+TEST_CASE("money tied up in a home does not hide how far off retiring is") {
+    const Folder folder = working_life();
+    CHECK(app::delete_decision(folder.path, "Teach"));
+    CHECK(app::delete_decision(folder.path, "Big job"));
+    CHECK(folder.base("growth", "5"));
+    REQUIRE(app::add_decision(folder.path, "Buy a home", "Home"));
+    CHECK(folder.decision("Home", "from_age", "36"));
+    CHECK(folder.decision("Home", "asset_price", "300000"));
+    CHECK(folder.decision("Home", "asset_growth", "8"));
+    const auto months = [&](const std::string& yearly) {
+        CHECK(folder.base("act_spend_less", yearly));
+        for (const app::Action& known : folder.read().actions) {
+            if (known.item == "act_spend_less") {
+                return known.months.value();
+            }
+        }
+        return -1;
+    };
+    int last = 0;
+    for (const std::string yearly : {"1500", "3000", "4500", "6000", "7500"}) {
+        const int now = months(yearly);
+        CHECK(now > last);
+        last = now;
+    }
+}
+
 TEST_CASE("earning less in every job lowers later jobs too") {
     const Folder folder = working_life();
     CHECK(folder.decision("Teach", "comp", "80000"));

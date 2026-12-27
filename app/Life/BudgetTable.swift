@@ -29,10 +29,10 @@ struct BudgetTable: View {
         GridRow {
             Text("Money in").font(.headline).gridColumnAlignment(.leading)
             if compares {
-                Text("Before").gridColumnAlignment(.trailing)
+                Text("Before").gridColumnAlignment(.trailing).help("What it was the year before this starts")
                 Text("")
             }
-            Text("A month").padding(.trailing, 6).gridColumnAlignment(.trailing)
+            Text("A month").padding(.trailing, 6).gridColumnAlignment(.trailing).help("Grey is the default. Blue is what you typed")
             if compares { Text("Change").gridColumnAlignment(.trailing) }
             Text("A year").padding(.trailing, 6).gridColumnAlignment(.trailing)
             Text("").gridColumnAlignment(.leading)
@@ -87,7 +87,7 @@ struct BudgetTable: View {
                 text: isTyped ? LifeText.perMonth(row.price) : "",
                 prompt: LifeText.perMonth(isTyped ? row.entry?.fallback ?? row.price : row.price), width: 88
             ) { save(row, $0) }
-                .help(row.source.isEmpty ? "A month. Type to change it, or clear it to undo" : "A month. This changes “\(row.source)”, wherever it applies")
+                .help(row.source.isEmpty ? (isTyped ? "Clear it to go back to the default, \(LifeText.perMonth(row.entry?.fallback ?? row.price)) a month" : "This is the default, a month. Type to change it") : "A month. This changes “\(row.source)”, wherever it applies")
         } else {
             Text(row.isLater ? "–" : LifeText.perMonth(row.now)).padding(.trailing, 6)
         }

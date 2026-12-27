@@ -81,8 +81,12 @@ public:
 
     double spare_at(int age) {
         const Path path = path_at(age);
-        const LifeYear last = walk_with_benefits(path, start_).years.back();
-        return static_cast<double>((last.net_worth_today + last.assets_today).cents - wanted_at_end(path));
+        const std::vector<LifeYear> years = walk_with_benefits(path, start_).years;
+        std::int64_t least = (years.back().net_worth_today + years.back().assets_today).cents - wanted_at_end(path);
+        for (const LifeYear& year : years) {
+            least = year.age > age ? std::min(least, year.net_worth_today.cents) : least;
+        }
+        return static_cast<double>(least);
     }
 
 private:

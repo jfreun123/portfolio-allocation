@@ -19,7 +19,7 @@ import SwiftUI
 
     func save(_ row: BudgetRow, _ entered: String) {
         if LifeItem.isExpense(row.id) {
-            setCost("set:" + row.id, entered)
+            setCost("set:" + row.id, decision.keepsCost(row, entered) ? "" : entered)
         } else if row.id == "comp" {
             store.setLife("decision", decision.name, [("comp", entered), ("set:pay", ""), ("set:retirement", "")])
         } else {

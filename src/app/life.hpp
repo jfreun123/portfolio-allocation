@@ -86,10 +86,10 @@
  *                     keeps the rents already in the plan
  *   act_spend_less, act_spend_more, act_wait_years, act_buy, act_raise, act_401k
  *   act_less_for_years, act_less_years, act_more_for_years, act_more_years
- *   act_earn_less, act_earn_less_always
+ *   act_raise_for_years, act_raise_years, act_earn_less, act_earn_less_always
  *                     sizes of the actions tried in actions.hpp: a year less or
  *                     more spent for good or for some years, years to wait before spending less, one
- *                     purchase, a raise before tax, what own_401k becomes, and how
+ *                     purchase, a raise before tax for good or for some years, what own_401k becomes, and how
  *                     much less this job, or every job, pays before tax
  *   withdraw_tax      percent lost to tax on money taken from retirement
  *                     accounts; early_penalty more is lost before penalty_age
@@ -416,6 +416,7 @@ struct Fix {
 
 struct Action {
     std::string item;
+    std::string until;
     std::optional<int> months;
     Money saved;
     bool could_stop = false;

@@ -5,9 +5,10 @@
  * plan out again, so an answer is what the plan would show with that age
  * typed: costs and benefits that depend on when work stops move with it.
  *
- * months_to_stop is the same age in months. It takes what is missing at the end
- * when stopping a year sooner, and what is spare at that age, and assumes the
- * way between them is even. When something other than money rules out the year
+ * months_to_stop is the same age in months. It takes what is missing when
+ * stopping a year sooner, and what is spare at that age, and assumes the way
+ * between them is even. What is spare is the least money there is after stopping, as a home
+ * cannot be spent, or what is left at the end beyond what is wanted if that is less. When something other than money rules out the year
  * before, it is the age itself. It is for comparing small changes with each other.
  *
  * last_stop is the decision that ends work for good.

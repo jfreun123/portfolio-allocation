@@ -84,6 +84,8 @@ constexpr Item base_items[] = {
     {"act_more_years", {Unit::Age, 1, 60}},
     {"act_buy", cost},
     {"act_raise", cost},
+    {"act_raise_for_years", cost},
+    {"act_raise_years", age},
     {"act_401k", part},
     {"act_earn_less", cost},
     {"act_earn_less_always", cost},

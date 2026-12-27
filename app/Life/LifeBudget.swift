@@ -322,6 +322,12 @@ extension Budget {
 }
 
 extension Decision {
+    func keepsCost(_ row: BudgetRow, _ entered: String) -> Bool {
+        guard !hasUsualCost("set:" + row.id), let typed = Double(LifeText.yearly(fromMonthly: entered)) else { return false }
+        let carried = [row.entry?.fallback, row.before].compactMap { $0 }.map(LifeText.perMonth)
+        return carried.contains(LifeText.perMonth(Int((typed * 100).rounded())))
+    }
+
     func hasUsualCost(_ item: String) -> Bool {
         if [DecisionKind.marry, DecisionKind.kids, DecisionKind.retire].contains(kind) { return true }
         return item == LifeItem.rent && (kind == DecisionKind.rent || value("asset_price") != nil)
