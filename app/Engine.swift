@@ -269,6 +269,7 @@ struct Decision: Decodable, Identifiable {
     let kind: String
     let untilDecision: String
     let warning: String
+    let isJob: Bool
     let isOn: Bool
     let fromAge: Int?
     let fromAgeFallback: Int?
@@ -346,6 +347,7 @@ struct Life: Decodable {
     let decisions: [Decision]
     let steps: [LifeStep]
     let without: [LifeStep]
+    let crashed: [LifeStep]
     let shortfall: Shortfall?
 
     func entry(_ item: String) -> LifeValue? {

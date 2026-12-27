@@ -153,8 +153,8 @@ final class Store: ObservableObject {
         let defaults = UserDefaults.standard
         let isEnabled = defaults.object(forKey: Store.autoSyncKey) as? Bool ?? true
         let today = Store.today()
-        guard isEnabled, !isSyncing, SnapTradeCredentials.load() != nil, !SnapTrade.mapping.isEmpty,
-            defaults.string(forKey: Store.lastAutoSyncKey) != today
+        guard isEnabled, !isSyncing, !SnapTrade.mapping.isEmpty,
+            defaults.string(forKey: Store.lastAutoSyncKey) != today, SnapTradeCredentials.load() != nil
         else { return }
         defaults.set(today, forKey: Store.lastAutoSyncKey)
         sync(isAutomatic: true)

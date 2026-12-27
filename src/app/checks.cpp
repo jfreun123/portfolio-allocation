@@ -73,8 +73,13 @@ std::string replaced(const std::vector<Placed>& path, std::size_t index, std::st
 std::string problem(const std::vector<Placed>& path, std::size_t index) {
     const Placed& placed = path[index];
     const Decision& decision = *placed.decision;
-    if (placed.end <= placed.start) {
+    if (!decision.is_job && placed.end <= placed.start) {
         return std::format("This ends at {} but starts at {}, so it never happens.", placed.end, placed.start);
+    }
+    const LifeValue* college = find_effect(decision, "kids_college");
+    if (college != nullptr && college->value > 0 && placed.end < placed.start + kids_years) {
+        return std::format("This ends at {}, before both kids finish college at {}. Make it last {} years to count it all.",
+                           placed.end, placed.start + kids_years, kids_years);
     }
     for (const auto& [item, what] : {std::pair{"set:pay", "pay"}, std::pair{"set:growth", "growth"}}) {
         if (const std::string text = replaced(path, index, item, what); !text.empty()) {
@@ -84,7 +89,8 @@ std::string problem(const std::vector<Placed>& path, std::size_t index) {
     const LifeValue* pay = find_effect(decision, "set:pay");
     for (std::size_t earlier = 0; earlier < index; ++earlier) {
         const Placed& other = path[earlier];
-        if (pay != nullptr && pay->value > 0 && stops_pay(*other.decision) && other.end > placed.start) {
+        if (pay != nullptr && pay->value > 0 && stops_pay(*other.decision) &&
+            (other.decision->is_job || other.end > placed.start)) {
             return std::format("This starts after “{}” at {}, so you would be back at work.", other.decision->name, other.start);
         }
         if (has(decision, "asset_price") && has(*other.decision, "asset_price")) {

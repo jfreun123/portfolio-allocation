@@ -1316,6 +1316,7 @@ char* pf_life(const char* data_dir_text) {
         json.member("kind", decision.kind);
         json.member("until_decision", decision.until_decision);
         json.member("warning", decision.warning);
+        json.member_boolean("is_job", decision.is_job);
         json.member_boolean("is_on", decision.is_on);
         optional_age("from_age", decision.from_age);
         optional_age("from_age_fallback", decision.from_age_fallback);
@@ -1362,6 +1363,7 @@ char* pf_life(const char* data_dir_text) {
     };
     write_steps("steps", life->steps, false);
     write_steps("without", life->without, true);
+    write_steps("crashed", life->crashed ? std::vector{*life->crashed} : std::vector<app::LifeStep>{}, false);
     json.end_object();
     return duplicate(json.text());
 }

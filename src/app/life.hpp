@@ -46,14 +46,22 @@
  *   until_decision    in place of until_age: the name of the decision that
  *                     ends this one when it starts. For good while that one
  *                     is not on the path
+ *                     A job has none of these three. It lasts until the next
+ *                     job, or retiring, on the path. A job is a decision that
+ *                     sets pay, other than one added as another kind, such as
+ *                     kids, or as Something else for a break from work
  *   set:TARGET        the target becomes this amount
  *   add:TARGET        the target changes by this amount
  *   one_off           money in, or below zero out, once at from_age
  *   market_drop       percent everything invested falls, once at from_age
  *   spending          percent of every cost that is still spent, other than
  *                     costs this same decision sets, a mortgage and
- *                     health_until_65
+ *                     health_until_65 and the kids_ costs
  *   health_until_65   a yearly cost that ends when Medicare starts
+ *   kids_daycare, kids_school, kids_college
+ *                     yearly costs for each of two kids, born at from_age and
+ *                     kids_apart years later: until school_from, then until
+ *                     college_from, then for college_years
  *   leave             what has to be left at lasts_to, a home included, for
  *                     earliest and earliest_safe. The largest on the path
  *                     counts. It changes nothing else
@@ -78,6 +86,8 @@
  * decisions keeps the order of the file.
  *
  * without holds the whole path with one decision left out, for each that is on.
+ * crashed is the whole path with the crash in the year work stops for good,
+ * its decision being the one that stops it, and empty when work never stops.
  *
  * Every amount is in today's money and is grown to the year it falls in. A
  * year's invested is pay plus retirement less expenses, and may be below
@@ -137,6 +147,11 @@ inline constexpr int long_life = 95;
 inline constexpr double stock_growth = 0.075;
 inline constexpr double other_growth = 0.04;
 inline constexpr double stock_crash = 0.37;
+inline constexpr int kids_apart = 2;
+inline constexpr int school_from = 4;
+inline constexpr int college_from = 18;
+inline constexpr int college_years = 4;
+inline constexpr int kids_years = kids_apart + college_from + college_years;
 
 struct Holdings {
     Money net_worth;
@@ -168,6 +183,7 @@ struct Decision {
     std::optional<int> until_age;
     std::optional<int> for_years;
     std::string until_decision;
+    bool is_job = false;
     std::vector<LifeValue> effects;
     std::optional<Pay> pay;
     std::optional<int> earliest;
@@ -215,6 +231,7 @@ struct Life {
     std::vector<Decision> decisions;
     std::vector<LifeStep> steps;
     std::vector<LifeStep> without;
+    std::optional<LifeStep> crashed;
     std::optional<Shortfall> shortfall;
 };
 

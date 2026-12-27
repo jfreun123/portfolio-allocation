@@ -10,6 +10,7 @@ struct ChartHover: View {
     let proxy: ChartProxy
     let ages: ClosedRange<Int>
     let notes: [Int: ChartNote]
+    let select: (Int) -> Void
     @State private var age: Int?
     @State private var noteWidth: CGFloat = 0
 
@@ -28,6 +29,7 @@ struct ChartHover: View {
                         }
                         if found != age { age = found }
                     }
+                    .onTapGesture { if let age { select(age) } }
                 if let age, let note = notes[age], let x = proxy.position(forX: age) {
                     let line = plot.minX + x
                     Rectangle()
