@@ -60,3 +60,16 @@ TEST_CASE("marrying adds a partner's pay less the change in tax, with payroll ta
                                2 * half.own_401k.cents - 99'000;
     CHECK(adds(180'000, 180'000).take_home.cents == joint - left(180'000, false));
 }
+
+TEST_CASE("mortgage interest saves federal tax once it beats the standard deduction") {
+    const app::PayRules joint{true, 0.06, 0.06};
+    const auto saved = [&](std::int64_t pay, std::int64_t interest, double prices) {
+        return app::tax_saved_by_interest(Money{pay * 100}, Money{interest * 100}, prices, joint);
+    };
+    CHECK(saved(500'000, 40'000, 1.0) == Money{569'600});
+    CHECK(saved(500'000, 40'000, 2.0) == Money{409'600});
+    CHECK(saved(500'000, 5'000, 1.0) == Money{});
+    CHECK(saved(500'000, 0, 1.0) == Money{});
+    CHECK(saved(0, 40'000, 1.0) == Money{});
+    CHECK(saved(1'000'000, 50'000, 1.0) == Money{908'600});
+}

@@ -32,10 +32,16 @@ Home home_after(const Decision& decision, int bought_in, int since, double raise
     const double left_of_help = std::max(help - due, 0.0);
     const Mortgage mortgage{.borrowed = std::max(price * (1.0 - down) - left_of_help, 0.0),
                             .monthly_rate = effect(decision, "asset_rate") / (whole_percent * 12.0)};
+    const double repaid = since < mortgage_years ? mortgage.payment() * 12.0 : 0.0;
+    const double owed = mortgage.owed(since);
+    const double owed_after = mortgage.owed(since + 1);
+    const double limit = deductible_debt * 100.0;
+    const double usual = (owed + owed_after) / 2.0;
     return {.worth = today * grown(rise, bought_in + since),
-            .owed = mortgage.owed(since),
-            .repaid = since < mortgage_years ? mortgage.payment() * 12.0 : 0.0,
-            .upfront = std::max(due - help, 0.0)};
+            .owed = owed,
+            .repaid = repaid,
+            .upfront = std::max(due - help, 0.0) - std::max(help - price, 0.0),
+            .interest = std::max(repaid - (owed - owed_after), 0.0) * (usual > limit ? limit / usual : 1.0)};
 }
 
 }

@@ -248,7 +248,7 @@ extension Budget {
     private static func income(_ stage: Stage, _ old: Stage?) -> [BudgetRow] {
         let all = stage.income + (old?.income ?? [])
         let extras = Set(all.filter { $0.item == "extra" }.map(\.source)).sorted()
-        let known = ["pay", "partner_pay", "tax_saved", "benefit", "partner_benefit"].map { ($0, nil as String?) }
+        let known = ["pay", "partner_pay", "tax_saved", "interest_saved", "benefit", "partner_benefit"].map { ($0, nil as String?) }
         return (known + extras.map { ("extra", $0) }).compactMap { item, source in
             let matches = { (line: BudgetLine) in line.item == item && (source == nil || line.source == source) }
             let now = stage.income.first(where: matches)
@@ -315,6 +315,7 @@ extension Budget {
         case "partner_pay": return "Partner's job"
         case "benefit": return "Your Social Security"
         case "partner_benefit": return "Partner's Social Security"
+        case "interest_saved": return "Mortgage tax break"
         default: return line.amount < 0 ? "Extra tax, filing together" : "Tax saved, filing together"
         }
     }

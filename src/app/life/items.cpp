@@ -78,14 +78,21 @@ constexpr Item base_items[] = {
     {"act_spend_less", cost},
     {"act_spend_more", cost},
     {"act_wait_years", age},
+    {"act_less_for_years", cost},
+    {"act_less_years", {Unit::Age, 1, 60}},
+    {"act_more_for_years", cost},
+    {"act_more_years", {Unit::Age, 1, 60}},
     {"act_buy", cost},
     {"act_raise", cost},
     {"act_401k", part},
+    {"act_earn_less", cost},
+    {"act_earn_less_always", cost},
     {"plan_b_spending", part},
     {"plan_b_spending_more", {Unit::Percent, 0, 1'000}},
     {"plan_b_leave", cost},
     {"plan_b_rent", cost},
     {"plan_b_home_price", cost},
+    {"plan_b_home_early", age},
     {"plan_b_home_wait", age},
     {"plan_b_partner_until", age},
     {"plan_b_spend_less", on_or_off},
@@ -98,6 +105,7 @@ constexpr Item base_items[] = {
     {"plan_b_leave_less", on_or_off},
     {"plan_b_skip_home", on_or_off},
     {"plan_b_cheaper_home", on_or_off},
+    {"plan_b_early_home", on_or_off},
     {"plan_b_wait_home", on_or_off},
     {"plan_b_partner_works", on_or_off},
     {"right_job_early", on_or_off},
@@ -142,6 +150,8 @@ constexpr Item decision_items[] = {
     {"spending", {Unit::Percent, 0, 200}},
     {"market_drop", part},
     {"benefit_cut", part},
+    {"kids_count", {Unit::Age, 1, 8}},
+    {"kids_apart", {Unit::Age, 0, 15}},
     {"partner_comp", cost},
     {"partner_pay", cost},
     {"partner_until", age},
@@ -198,10 +208,10 @@ std::optional<ItemRule> rule_of(std::string_view kind, std::string_view item) {
     if (item.starts_with(add_prefix)) {
         return change_rule(item.substr(add_prefix.size()));
     }
-    if (item.starts_with("kids_")) {
-        return cost;
+    if (const std::optional<ItemRule> rule = find_rule(decision_items, item)) {
+        return rule;
     }
-    return find_rule(decision_items, item);
+    return item.starts_with("kids_") ? std::optional{cost} : std::nullopt;
 }
 
 std::expected<std::int64_t, std::string> parse_value(Unit unit, std::string text) {
@@ -227,6 +237,9 @@ std::expected<void, std::string> check_range(const ItemRule& rule, std::int64_t 
     const std::int64_t high = std::int64_t{rule.high} * 100;
     if (rule.unit == Unit::Percent && (value < low || value > high)) {
         return std::unexpected(std::format("that has to be between {}% and {}%", rule.low, rule.high));
+    }
+    if (rule.unit == Unit::Age && (value < rule.low || value > rule.high)) {
+        return std::unexpected(std::format("that has to be between {} and {}", rule.low, rule.high));
     }
     if (rule.unit == Unit::Dollars && value < 0 && low == 0) {
         return std::unexpected("that can't be below $0");

@@ -2,6 +2,7 @@
 
 #include "app/life/file.hpp"
 #include "app/life/items.hpp"
+#include "app/life/kids.hpp"
 #include "app/life/templates.hpp"
 #include "core/log.hpp"
 
@@ -212,7 +213,7 @@ Result add_decision(const std::filesystem::path& data_dir, const std::string& te
             list_shared_costs(table, name);
         }
         if (template_name == kinds::have_kids) {
-            table.rows.push_back({"decision", name, "for_years", std::to_string(kids_years)});
+            table.rows.push_back({"decision", name, "for_years", std::to_string(kids_years({}))});
         }
         return {};
     });

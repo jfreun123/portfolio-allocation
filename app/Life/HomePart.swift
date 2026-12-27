@@ -69,9 +69,10 @@ struct HomePart: View {
                 HStack(spacing: 8) {
                     InfoLabel(
                         title: "Family gives",
-                        detail: "Money from parents or anyone else toward the home. It pays the down payment first, and anything over that makes the mortgage smaller.\n\nThis treats it as a gift, not a loan, so you don't pay it back.")
+                        detail: "Money from parents or anyone else toward the home. It pays the down payment first, and anything over that makes the mortgage smaller. If it's more than the price, the rest goes into your savings.\n\nThis treats it as a gift, not a loan, so you don't pay it back.")
                     field("asset_help", .dollars, width: 120)
                     Text("toward it")
+                    if sums.leftOver > 0 { Text("and \(LifeText.short(Int(sums.leftOver))) is left for savings").foregroundStyle(.secondary) }
                     RemoveButton("this help") { edit.drop(["asset_help"]) }
                 }
             }

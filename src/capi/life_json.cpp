@@ -98,6 +98,12 @@ void write_outcome(Json& json, const app::Outcome& outcome) {
     json.end_object();
 }
 
+void write_standing(Json& json, const app::Standing& standing) {
+    json.member_boolean("is_moot", standing.is_moot);
+    json.member("blocked_by", standing.blocked_by);
+    json.member("opposite", standing.opposite);
+}
+
 void write_setback(Json& json, const app::Setback& setback) {
     json.begin_object();
     json.member("bet", setback.bet);
@@ -109,6 +115,7 @@ void write_setback(Json& json, const app::Setback& setback) {
     json.member_number("amount", setback.amount.cents);
     json.key("alone");
     write_outcome(json, setback.alone);
+    write_standing(json, setback.standing);
     json.end_object();
 }
 
@@ -136,6 +143,7 @@ void write_fix(Json& json, const app::Fix& fix) {
     json.member("item", fix.item);
     json.key("alone");
     write_outcome(json, fix.alone);
+    write_standing(json, fix.standing);
     json.end_object();
 }
 
@@ -176,7 +184,7 @@ void write_decision(Json& json, const app::Decision& decision) {
         write_partner(json, *decision.partner);
     }
     write_age(json, "earliest", decision.earliest);
-    write_age(json, "earliest_safe", decision.earliest_safe);
+    write_age(json, "earliest_leaving_nothing", decision.earliest_leaving_nothing);
     write_list(json, "milestones", decision.milestones, write_milestone);
     write_list(json, "effects", decision.effects, write_value);
     json.key("pay");

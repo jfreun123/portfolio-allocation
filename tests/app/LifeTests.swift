@@ -171,8 +171,15 @@ final class Folder {
     let life = try folder.life()
     #expect(life.ticked.map(\.bet) == ["job_late", "growth"])
     let never = try #require(life.setbacks.first { $0.bet == "job_never" })
-    #expect(life.ticking(never).map(\.item) == ["wrong_job_never", "wrong_job_late"])
-    #expect(life.ticking(never).map(\.value) == ["1", ""])
+    #expect(life.ticking(never).map(\.item) == ["wrong_job_never"])
+    let early = try #require(life.setbacks.first { $0.bet == "job_early" })
+    #expect(life.ticking(early).map(\.item) == ["right_job_early", "wrong_job_late"])
+    #expect(life.ticking(early).map(\.value) == ["1", ""])
+    try folder.set("base", "", "wrong_job_never", "1")
+    let gone = try folder.life()
+    #expect(gone.counted.map(\.bet) == ["job_never", "growth"])
+    let late = try #require(gone.setbacks.first { $0.bet == "job_late" })
+    #expect(gone.whyMoot(late) == "not if the $700K job never comes")
     #expect(!life.isOn("plan_b_skip_home"))
     try folder.set("base", "", "plan_b_skip_home", "1")
     #expect(try folder.life().isOn("plan_b_skip_home"))
@@ -292,4 +299,46 @@ final class Folder {
     #expect(told(24) == "2 years sooner")
     #expect(told(0) == "under a month")
     #expect(told(nil) == "never")
+}
+
+@Test func kidCostsLastUntilTheYoungestIsDone() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "comp", "300000")
+    try folder.add("Have kids", at: 32)
+    let ages = { (item: String) throws -> ClosedRange<Int> in
+        let life = try folder.life()
+        return life.kidCostAges(item, try #require(life.decisions.first { $0.name == "Have kids" }))
+    }
+    #expect(try ages("kids_daycare") == 32...37)
+    try folder.set("decision", "Have kids", "kids_count", "3")
+    try folder.set("decision", "Have kids", "kids_apart", "3")
+    #expect(try ages("kids_daycare") == 32...41)
+    #expect(try ages("kids_college") == 50...59)
+    try folder.set("decision", "Have kids", "kids_count", "1")
+    #expect(try ages("kids_college") == 50...53)
+    #expect(try folder.life().familyStory.contains("Your kid comes at 32"))
+}
+
+@Test func theHeadlineSaysWhenLeavingMoneyIsWhatHoldsYouBack() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "comp", "200000")
+    try folder.add("Retire / FI", at: 60)
+    #expect(try #require(folder.life().headline).hasPrefix("You can retire at"))
+    try folder.set("decision", "Retire / FI", "leave", "20000000")
+    let life = try folder.life()
+    #expect(try #require(life.headline).contains("leave $20.0M behind"))
+    #expect(life.outlook.contains("short of the $20.0M you want to leave"))
+}
+
+@Test func theSuggestedAgeWorksInThreeOutOfFourSetbacks() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "comp", "300000")
+    try folder.add("Retire / FI", at: 60)
+    let life = try folder.life()
+    let age = try #require(life.suggestedAge)
+    let works = { (age: Int) in life.badBets.filter { ($0.alone.earliest ?? 200) <= age }.count * 4 >= life.badBets.count * 3 }
+    #expect(works(age))
+    #expect(age == life.planned.earliest || !works(age - 1))
+    try folder.set("decision", "Retire / FI", "leave", "90000000")
+    #expect(try folder.life().suggestedAge == nil)
 }

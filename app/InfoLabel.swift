@@ -19,7 +19,9 @@ struct InfoLabel: View {
                 Text(title).font(.headline)
                 Text(detail).fixedSize(horizontal: false, vertical: true)
             }
-            .frame(width: 280, alignment: .leading)
+            .lineLimit(nil)
+            .foregroundStyle(.primary)
+            .frame(width: 320, alignment: .leading)
             .padding(12)
         }
         .accessibilityHint(detail)

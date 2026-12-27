@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension Life {
-    private func isTicked(_ bet: String) -> Bool { ticked.contains { $0.bet == bet } }
+    private func isTicked(_ bet: String) -> Bool { counted.contains { $0.bet == bet } }
 
     var workStory: String {
         var words = ""
@@ -24,7 +24,7 @@ extension Life {
         } else {
             parts.append("You don't marry")
         }
-        if let age = story.firstKid { parts.append("Your first kid comes at \(age)") }
+        if let age = story.firstKid { parts.append("\(firstKid) comes at \(age)") }
         if isTicked("divorce") { parts.append("You divorce at \(value("bad_divorce_age") ?? 0) and lose \(LifeText.percent(value("bad_divorce_share") ?? 0)) of your savings") }
         if isTicked("college_less") { parts.append("College costs \(LifeText.percent(value("good_college") ?? 0)) less") }
         if isTicked("kids_cost") { parts.append("Kids cost \(LifeText.percent(value("bad_kids_cost") ?? 0)) more") }
@@ -59,7 +59,7 @@ struct BetStory: View {
     let life: Life
 
     private func line(_ kind: BetKind, _ text: String) -> some View {
-        let isChanged = life.ticked.contains { BetKind($0) == kind }
+        let isChanged = life.counted.contains { BetKind($0) == kind }
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             Image(systemName: kind.icon).foregroundStyle(kind.color).frame(width: 20)
             Text(text + ".")

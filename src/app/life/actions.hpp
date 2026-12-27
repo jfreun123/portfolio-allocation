@@ -2,8 +2,8 @@
  * What something done now changes later.
  *
  * Each action is put into a copy of the plan on its own: spending less or more
- * every month, the same but starting later, one purchase, a raise in the job
- * held now, and a different share in the 401(k). Nothing ticked under bets is
+ * every month for good or for some years, starting later, one purchase, a raise or a cut in the job
+ * held now, a cut in every job, and a different share in the 401(k). Nothing ticked under bets is
  * counted.
  *
  * months is how much sooner work could stop, or later when negative, and empty

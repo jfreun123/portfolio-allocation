@@ -31,6 +31,8 @@ struct Year {
     double other_costs = 0.0;
     double mortgage = 0.0;
     double home_equity = 0.0;
+    double interest = 0.0;
+    std::string home;
     double at_once = 0.0;
     double kept_in_crash = 1.0;
     std::map<std::string, std::string> sources;
@@ -181,6 +183,10 @@ void add_home(Year& year, const Decision& decision, int since, double raise) {
     const Home home = home_after(decision, year.since_now - since, since, raise);
     year.home_equity += home.worth - home.owed;
     year.mortgage += home.repaid;
+    year.interest += home.interest;
+    if (home.interest > 0.0) {
+        year.home = decision.name;
+    }
     year.list(year.budget, "mortgage", home.repaid / year.prices, decision.name);
     if (since == 0) {
         year.at_once -= home.upfront;
@@ -206,6 +212,18 @@ void add_decision_costs(Year& year, const Path& path) {
             add_one_time_events(year, *decision);
         }
     }
+}
+
+void save_tax_on_interest(Year& year, const Path& path) {
+    PayRules rules = pay_rules(path.base);
+    rules.is_married = rules.is_married || path.marriage(year.age) != nullptr;
+    Money household = path.own_total(year.age);
+    for (const Decision* decision : year.active) {
+        household = household + (has_partner(*decision) ? path.partner_total(*decision, year.age) : Money{});
+    }
+    const auto saved = static_cast<double>(tax_saved_by_interest(household, money(year.interest / year.prices), year.prices, rules).cents);
+    year.amounts["pay"] += saved;
+    year.receive("interest_saved", saved, year.home);
 }
 
 double contributed(const Year& year) {
@@ -278,6 +296,7 @@ LifeStep walk(const Path& path, Savings savings, bool keeps_budget) {
         scale_spending(year);
         list_living_costs(year);
         add_decision_costs(year, path);
+        save_tax_on_interest(year, path);
 
         savings.fall_to(year.kept_in_crash);
         savings.open += year.at_once;

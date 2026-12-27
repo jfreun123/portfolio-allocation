@@ -19,6 +19,6 @@
 
 namespace portfolio::app {
 
-std::optional<int> recheck(const Life& life, const LifeStep& step, const Holdings& today, bool has_crash);
+std::optional<int> recheck(const Life& life, const LifeStep& step, const Holdings& today);
 
 }

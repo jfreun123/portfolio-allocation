@@ -1,3 +1,4 @@
+#include "app/life/timing.hpp"
 #include "app/recheck.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -61,6 +62,8 @@ struct Plans {
             maybe(70, "kids_school", 0, 20'000);
             maybe(50, "kids_tuition", 0, 70'000);
             maybe(70, "kids_college", 0, 80'000);
+            maybe(60, "kids_count", 1, 8);
+            maybe(60, "kids_apart", 0, 15);
         }
         if (chance(20)) {
             lines.push_back(std::format("asset_price,{}", pick(100'000, 3'000'000)));
@@ -98,7 +101,7 @@ struct Plans {
                                 "wrong_partner", "wrong_kids_early", "wrong_kids_cost", "wrong_health", "wrong_growth", "wrong_crash",
                                 "wrong_inflation", "wrong_benefits", "wrong_divorce", "wrong_partner_stops", "wrong_parent", "wrong_old_care", "wrong_flat",
                                 "wrong_home_cost", "wrong_creep", "right_job_early", "right_side", "right_college_less", "right_home_help", "right_creep_less",
-                                "plan_b_partner_works", "plan_b_wait_home", "plan_b_cheaper_home", "right_job_more", "right_partner_more", "right_windfall", "right_growth_more",
+                                "plan_b_partner_works", "plan_b_early_home", "plan_b_wait_home", "plan_b_cheaper_home", "right_job_more", "right_partner_more", "right_windfall", "right_growth_more",
                                 "right_inflation_less", "plan_b_spend_less", "plan_b_spend_more", "plan_b_leave_less", "plan_b_skip_home"}) {
             maybe(ticks, bet, 1, 1);
         }
@@ -156,6 +159,28 @@ TEST_CASE("a second working-out agrees with the first on random plans with rando
     }
 }
 
+TEST_CASE("filling a plan in a second time changes nothing") {
+    for (unsigned seed = 1; seed <= 400; ++seed) {
+        Plans plans(seed);
+        plans.write();
+        const auto life = app::life(plans.path, {Money{20'000'000}, Money{5'000'000}, 0.8, Money{1'000'000}}, std::nullopt);
+        REQUIRE(life);
+        app::Life again = *life;
+        (void)app::lay_out(again);
+        for (std::size_t i = 0; i < life->decisions.size(); ++i) {
+            const app::Decision& before = life->decisions[i];
+            const app::Decision& after = again.decisions[i];
+            INFO("seed " << seed << ", " << before.name);
+            CHECK(before.until_age == after.until_age);
+            CHECK(before.effects.size() == after.effects.size());
+            for (const app::LifeValue& value : before.effects) {
+                INFO(value.item);
+                CHECK(app::effect(after, value.item, -1) == value.value);
+            }
+        }
+    }
+}
+
 TEST_CASE("stopping work at the earliest age it gives is what a plan with that age typed gives too") {
     int tried = 0;
     for (unsigned seed = 1; seed <= 400; ++seed) {
@@ -200,6 +225,6 @@ TEST_CASE("the second working-out notices a wrong year") {
                                        &app::LifeYear::net_worth, &app::LifeYear::assets, &app::LifeYear::contributed_today}) {
         app::LifeStep wrong = life->steps.back();
         wrong.years[2].*part += Money{500};
-        CHECK(app::recheck(*life, wrong, today, false) == wrong.years[2].age);
+        CHECK(app::recheck(*life, wrong, today) == wrong.years[2].age);
     }
 }

@@ -13,10 +13,18 @@
  * plan_b_rent. Each of those is also tried alone. Decisions that start by savings move by
  * themselves.
  *
- * room is how many percent more, or less when negative, could be spent from the
- * first ticked bet on with retiring left where it is planned.
+ * A standing says whether ticking something changes anything, next to whatever
+ * else is ticked. It is moot when every year comes out the same with it and
+ * without it, such as a raise in a job that never comes. blocked_by is the
+ * ticked item that makes it so, and empty when it changes nothing by itself.
+ * opposite is the one it takes the place of, as inflation cannot be both higher
+ * and lower. Of two that cancel each other, the first is the moot one.
  *
- * story is what happens in the plan with the ticked bets, to put in words.
+ * room is how many percent more, or less when negative, could be spent from the
+ * first ticked bet on with retiring left where it is planned, on top of any ticked
+ * part of Plan B.
+ *
+ * story is what happens in the plan with everything ticked, to put in words.
  *
  * as_ticked holds that plan with the ticked parts of Plan B too, not worked out
  * yet.

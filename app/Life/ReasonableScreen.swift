@@ -66,9 +66,6 @@ struct ReasonableScreen: View {
         if let years = life.steps.last?.years, let retiring = life.retiring, let saved = years.first(where: { $0.age == life.start(retiring) }) {
             found.append(("Saved by then", LifeText.short(saved.netWorthToday), "In today's money, home aside. You have \(LifeText.short(life.today)) now"))
         }
-        if let safe = life.retiring?.earliestSafe, let retiring = life.retiring {
-            found.append(("If the market crashes then", safe <= life.start(retiring) ? "still works" : "wait to \(safe)", "Losing \(life.fall) the year you stop, and never winning it back"))
-        }
         return found
     }
 

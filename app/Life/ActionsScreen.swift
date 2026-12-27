@@ -22,7 +22,16 @@ struct ActionsScreen: View {
     var scrolls = true
     @EnvironmentObject private var store: Store
 
+    private static let groups: [(title: String, about: String, items: [String])] = [
+        ("Spend less", "on anything: rent, eating out, shopping", ["act_spend_less", "act_less_years", "act_wait_years"]),
+        ("Spend more", "on anything: rent, trips, a car", ["act_spend_more", "act_more_years", "act_buy"]),
+        ("Earn or save more", "", ["act_raise", "act_401k"]),
+        ("Earn less", "a job that pays less, but that you like more", ["act_earn_less", "act_earn_less_always"]),
+    ]
+
     private var savedBy: Int { min(life.retiring.map(life.start) ?? life.lastAge, life.lastAge) }
+
+    private var nextJob: Int? { life.path.filter { $0.isJob && ($0.value("set:pay") ?? 0) > 0 }.map(life.start).min() }
 
     private func save(_ item: String, _ value: String) { store.setLife("base", "", item, value) }
 
@@ -30,24 +39,42 @@ struct ActionsScreen: View {
         AmountField(entry: life.entry(item), unit: unit, width: width) { save(item, $0) }
     }
 
+    @ViewBuilder private func forYears(_ monthly: String, _ middle: String, _ years: String) -> some View {
+        Text("Spend")
+        MonthlyField(entry: life.entry(monthly), width: 84) { save(monthly, $0) }
+        Text(middle)
+        amount(years, .age, width: 44)
+        Text("years")
+    }
+
     @ViewBuilder private func title(_ item: String) -> some View {
         switch item {
         case "act_spend_less":
             Text("Spend")
             MonthlyField(entry: life.entry(item), width: 84) { save(item, $0) }
-            Text("less a month, starting now")
+            Text("less a month, for good")
+        case "act_less_years": forYears("act_less_for_years", "less a month for", item)
         case "act_wait_years":
-            Text("Do the same, but wait")
+            Text("Spend \(LifeText.perMonth(life.value("act_spend_less") ?? 0)) less, but wait")
             amount(item, .age, width: 44)
             Text("years to start")
         case "act_spend_more":
             Text("Spend")
             MonthlyField(entry: life.entry(item), width: 84) { save(item, $0) }
-            Text("more a month, starting now")
+            Text("more a month, for good")
+        case "act_more_years": forYears("act_more_for_years", "more a month for", item)
         case "act_buy":
             Text("Buy something for")
             amount(item, .dollars, width: 100)
-            Text("today")
+            Text("once, today")
+        case "act_earn_less":
+            Text("Earn")
+            amount(item, .dollars, width: 100)
+            Text("less a year" + (nextJob.map { ", until your next job at \($0)" } ?? ", for good"))
+        case "act_earn_less_always":
+            Text("Earn")
+            amount(item, .dollars, width: 100)
+            Text("less a year, in every job")
         case "act_raise":
             Text("Get a")
             amount(item, .dollars, width: 100)
@@ -62,9 +89,13 @@ struct ActionsScreen: View {
     private func about(_ item: String) -> String {
         switch item {
         case "act_spend_less": "For good, in today's money. What you don't spend is invested"
-        case "act_wait_years": "The same amount less each month, starting later. The gap between this and the row above is what waiting costs"
+        case "act_less_years": "Starting now, then back to your plan. A roommate, say, or a cheaper place"
+        case "act_more_years": "Starting now, then back to your plan. Pricier rent until you buy, say"
+        case "act_wait_years": "The same amount less each month, starting later. The gap between this and starting now is what waiting costs"
         case "act_spend_more": "For good, in today's money"
         case "act_buy": "Once, out of your savings"
+        case "act_earn_less": "Before tax. Your later jobs still pay what you planned"
+        case "act_earn_less_always": "Before tax. This job and every later one, until you retire"
         case "act_raise": "Before tax, a year. It lasts until your next job"
         default: "At every job, up to the yearly limit of $24,500. It comes out of take-home pay and grows without tax"
         }
@@ -111,10 +142,21 @@ struct ActionsScreen: View {
                         }
                         .font(.callout)
                         .foregroundStyle(.secondary)
-                        .padding(.bottom, 6)
-                        ForEach(life.actions, id: \.item) { action in
-                            Divider()
-                            row(action)
+                        ForEach(ActionsScreen.groups, id: \.title) { group in
+                            GridRow {
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text(group.title).fontWeight(.semibold)
+                                    Text(group.about).font(.callout).foregroundStyle(.secondary)
+                                }
+                                .gridCellColumns(3)
+                                .gridCellAnchor(.leading)
+                            }
+                            .padding(.top, 18)
+                            .padding(.bottom, 6)
+                            ForEach(life.actions.filter { group.items.contains($0.item) && ($0.item != "act_earn_less_always" || nextJob != nil) }, id: \.item) { action in
+                                Divider()
+                                row(action)
+                            }
                         }
                     }
                     .font(.title3)

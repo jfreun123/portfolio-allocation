@@ -1,6 +1,7 @@
 #include "app/life/defaults.hpp"
 
 #include "app/life/items.hpp"
+#include "app/life/kids.hpp"
 #include "app/life/templates.hpp"
 
 #include <algorithm>
@@ -30,6 +31,20 @@ constexpr KidExtra kid_extras[] = {
     {"expense:Subscriptions", 24'000},     {"expense:Insurance", 60'000},
 };
 
+constexpr std::pair<std::string_view, std::int64_t> more_for_each_kid[] = {
+    {"expense:Rent / owning", 1'440'000}, {"expense:Utilities", 30'000}, {"expense:Groceries", 400'000},
+    {"expense:Vacation", 240'000},        {"expense:Health", 120'000},
+};
+
+std::int64_t for_family_of(int kids, std::string_view target, std::int64_t with_two) {
+    for (const auto& [item, each] : more_for_each_kid) {
+        if (item == target) {
+            return with_two + (kids - usual_kids) * each;
+        }
+    }
+    return with_two;
+}
+
 const std::map<std::string_view, std::int64_t>& usual_amounts() {
     static const std::map<std::string_view, std::int64_t> amounts = {
         {"asset_price", 120'000'000},
@@ -40,6 +55,8 @@ const std::map<std::string_view, std::int64_t>& usual_amounts() {
         {"kids_daycare", 2'760'000},
         {"kids_school", 800'000},
         {"kids_college", 3'100'000},
+        {"kids_count", usual_kids},
+        {"kids_apart", usual_kids_apart},
         {"partner_comp", average_partner_pay},
         {"partner_until", 65},
         {"benefit_cut", 3'300},
@@ -123,14 +140,17 @@ private:
     void fill(Decision& decision) {
         const Template* kind = find_template(decision.kind);
         decision.about = kind == nullptr ? "" : std::string{kind->about};
-        add_kid_extras(decision);
+        if (decision.is_total_worked_out) {
+            std::erase_if(decision.effects, [](const LifeValue& value) { return value.item == "comp" && !value.is_typed; });
+        }
+        add_kid_items(decision);
         for (LifeValue& change : decision.effects) {
-            if (change.item == "asset_price") {
+            if (is_basis(change.item)) {
                 fill_amount(decision, change);
             }
         }
         for (LifeValue& change : decision.effects) {
-            if (change.item != "asset_price") {
+            if (!is_basis(change.item)) {
                 fill_amount(decision, change);
             }
         }
@@ -140,9 +160,16 @@ private:
         fill_before(decision, earned);
     }
 
-    void add_kid_extras(Decision& decision) const {
+    static bool is_basis(std::string_view item) { return item == "asset_price" || item == "kids_count" || item == "kids_apart"; }
+
+    void add_kid_items(Decision& decision) const {
         if (decision.kind != kinds::have_kids) {
             return;
+        }
+        for (const char* item : {"kids_count", "kids_apart"}) {
+            if (!has_item(decision, item)) {
+                put_fallback(decision.effects, item, 0);
+            }
         }
         for (const KidExtra& extra : kid_extras) {
             const std::string item = std::string{set_prefix} + std::string{extra.item};
@@ -246,20 +273,22 @@ private:
     std::optional<std::int64_t> template_amount(const Decision& decision, const std::string& item, std::int64_t before) const {
         const Template* kind = find_template(decision.kind);
         const std::string_view text = kind == nullptr ? std::string_view{} : kind->value(item);
+        const std::string target = item.starts_with(set_prefix) ? item.substr(set_prefix.size()) : item;
         const bool is_kids_cost = decision.kind == kinds::have_kids && item.starts_with(set_expense_prefix);
         if (text.empty()) {
-            const std::int64_t extra = is_kids_cost ? kid_extra(item.substr(set_prefix.size()), 0) : 0;
+            const std::int64_t extra = is_kids_cost ? kid_extra(target, 0) * kids_count(decision) / usual_kids : 0;
             return extra > 0 ? std::optional{before + extra} : std::nullopt;
         }
         const bool is_on_top = text.starts_with('+');
         const std::int64_t amount = parse_value(Unit::Dollars, std::string{text.substr(is_on_top ? 1 : 0)}).value_or(0);
         if (is_on_top) {
-            return before + (is_kids_cost ? kid_extra(item.substr(set_prefix.size()), amount) : amount);
+            return before + (is_kids_cost ? kid_extra(target, amount) * kids_count(decision) / usual_kids : amount);
         }
         if (item == "set:growth") {
             return std::min(amount, before);
         }
-        return kind->is_at_least_now ? std::max(amount, before) : amount;
+        const std::int64_t fitted = is_kids_cost ? for_family_of(kids_count(decision), target, amount) : amount;
+        return kind->is_at_least_now ? std::max(fitted, before) : fitted;
     }
 
     std::int64_t household_amount(const Decision& decision, const std::string& item, std::int64_t before) const {
@@ -271,6 +300,7 @@ private:
 
     void fill_pay(Decision& decision, const Template* kind, const Pay& earned) const {
         const bool has_total = has_item(decision, "comp");
+        decision.is_total_worked_out = !has_total;
         if (!has_total && effect(decision, "set:pay") <= 0) {
             return;
         }
@@ -349,9 +379,16 @@ void fill_base(Life& life, const Holdings& today) {
         {"act_spend_less", 600'000},
         {"act_spend_more", 600'000},
         {"act_wait_years", 5},
+        {"act_less_for_years", 600'000},
+        {"act_less_years", 5},
+        {"act_more_for_years", 600'000},
+        {"act_more_years", 5},
         {"act_buy", 1'000'000},
         {"act_raise", 2'000'000},
         {"act_401k", 1'000},
+        {"act_earn_less", 5'000'000},
+        {"act_earn_less_always", 5'000'000},
+        {"plan_b_home_early", 2},
         {"plan_b_home_wait", 3},
         {"bad_divorce_share", 5'000},
         {"bad_parent_age", life.current_age.value_or(0) + 25},

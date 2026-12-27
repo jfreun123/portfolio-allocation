@@ -291,7 +291,7 @@ struct Decision: Decodable, Identifiable {
     let untilAge: Int?
     let forYears: Int?
     let earliest: Int?
-    let earliestSafe: Int?
+    let earliestLeavingNothing: Int?
     let milestones: [Milestone]
     let effects: [LifeValue]
     let pay: Pay?
@@ -391,12 +391,22 @@ struct Action: Decodable {
     let canStop: Bool
 }
 
-struct Fix: Decodable {
-    let item: String
-    let alone: BetOutcome
+protocol Tickable {
+    var item: String { get }
+    var isMoot: Bool { get }
+    var blockedBy: String { get }
+    var opposite: String { get }
 }
 
-struct Setback: Decodable, Identifiable {
+struct Fix: Decodable, Tickable {
+    let item: String
+    let alone: BetOutcome
+    let isMoot: Bool
+    let blockedBy: String
+    let opposite: String
+}
+
+struct Setback: Decodable, Identifiable, Tickable {
     let bet: String
     let decision: String
     let next: String
@@ -405,6 +415,9 @@ struct Setback: Decodable, Identifiable {
     let isGood: Bool
     let amount: Int
     let alone: BetOutcome
+    let isMoot: Bool
+    let blockedBy: String
+    let opposite: String
     var id: String { bet }
     var item: String { (isGood ? "right_" : "wrong_") + bet }
 }

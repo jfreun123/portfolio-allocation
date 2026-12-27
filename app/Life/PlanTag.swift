@@ -1,17 +1,22 @@
 import SwiftUI
 
 extension Life {
-    var tickedLabels: [String] {
-        let fixes = [
+    var fixLabels: [(item: String, text: String)] {
+        [
             ("plan_b_spend_less", "You spend \(LifeText.percent(value("plan_b_spending") ?? 0)) less"),
             ("plan_b_spend_more", "You spend \(LifeText.percent(value("plan_b_spending_more") ?? 0)) more"),
             ("plan_b_leave_less", "You leave \(LifeText.short(value("plan_b_leave") ?? 0)) behind"),
             ("plan_b_partner_works", "Your partner works until \(value("plan_b_partner_until") ?? 0)"),
+            ("plan_b_early_home", "You buy \(value("plan_b_home_early") ?? 0) years earlier"),
             ("plan_b_wait_home", "You buy \(value("plan_b_home_wait") ?? 0) years later"),
             ("plan_b_cheaper_home", "You buy for \(LifeText.short(value("plan_b_home_price") ?? 0))"),
             ("plan_b_skip_home", "You rent instead of buying"),
         ]
-        return ticked.map(label) + fixes.filter { isOn($0.0) }.map(\.1)
+    }
+
+    var tickedLabels: [String] {
+        let counts = Set(fixes.filter { !$0.isMoot && isOn($0.item) }.map(\.item))
+        return counted.map(label) + fixLabels.filter { counts.contains($0.item) }.map(\.text)
     }
 
     func label(_ setback: Setback) -> String {

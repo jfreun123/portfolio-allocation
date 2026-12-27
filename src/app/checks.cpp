@@ -1,5 +1,7 @@
 #include "app/checks.hpp"
 
+#include "app/life/kids.hpp"
+
 #include <algorithm>
 #include <format>
 #include <limits>
@@ -88,9 +90,10 @@ std::string problem(const std::vector<Placed>& path, std::size_t index, int now)
                            placed.end);
     }
     const LifeValue* college = find_effect(decision, "kids_college");
-    if (college != nullptr && college->value > 0 && placed.end < placed.start + kids_years) {
-        return std::format("This ends at {}, before both kids finish college at {}. Make it last {} years to count it all.",
-                           placed.end, placed.start + kids_years, kids_years);
+    if (college != nullptr && college->value > 0 && placed.end < placed.start + kids_years(decision)) {
+        return std::format("This ends at {}, before {} college at {}. Make it last {} years to count it all.",
+                           placed.end, kids_count(decision) == 1 ? "your kid finishes" : "all your kids finish",
+                           placed.start + kids_years(decision), kids_years(decision));
     }
     for (const auto& [item, what] : {std::pair{"set:pay", "pay"}, std::pair{"set:growth", "growth"}}) {
         if (const std::string text = replaced(path, index, item, what); !text.empty()) {

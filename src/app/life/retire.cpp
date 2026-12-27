@@ -52,11 +52,10 @@ namespace {
 
 class Stopping {
 public:
-    Stopping(Life life, std::size_t index, Savings start, std::int64_t crash) : life_(std::move(life)), moved_(life_.decisions[index]), start_(start) {
+    Stopping(Life life, std::size_t index, Savings start) : life_(std::move(life)), moved_(life_.decisions[index]), start_(start) {
         moved_.is_on = true;
         moved_.is_from_age_typed = true;
         std::erase_if(moved_.effects, [](const LifeValue& value) { return value.item == from_savings_item; });
-        moved_.effects.push_back({.item = "market_drop", .value = crash});
         has_waits_ = std::any_of(life_.decisions.begin(), life_.decisions.end(), starts_by_savings);
         const Path planned = lay_out(life_);
         ages_ = possible_ages(planned, moved_);
@@ -104,12 +103,12 @@ private:
 
 }
 
-std::optional<int> earliest_age(Life life, std::size_t index, Savings start, std::int64_t crash) {
-    return Stopping{std::move(life), index, start, crash}.earliest();
+std::optional<int> earliest_age(Life life, std::size_t index, Savings start) {
+    return Stopping{std::move(life), index, start}.earliest();
 }
 
 std::optional<double> months_to_stop(Life life, std::size_t index, Savings start) {
-    Stopping stopping{std::move(life), index, start, 0};
+    Stopping stopping{std::move(life), index, start};
     const std::optional<int> age = stopping.earliest();
     if (!age || *age == stopping.first_possible()) {
         return age ? std::optional{*age * 12.0} : std::nullopt;

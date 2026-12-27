@@ -43,7 +43,7 @@ struct DecisionEditor: View {
     @ViewBuilder private var moneyOutParts: some View {
         if decision.value("asset_price") != nil { HomePart(life: life, edit: edit) }
         if decision.effects.contains(where: { LifeItem.kids.contains($0.item) }) {
-            Text("Two kids, born two years apart. Daycare to college is priced per kid.").foregroundStyle(.secondary)
+            Text("Daycare to college is priced per kid.").foregroundStyle(.secondary)
         }
         if decision.value("spending") != nil { SpendingPart(edit: edit) }
         grid(otherChanges.filter(isCost))
@@ -80,6 +80,8 @@ struct DecisionEditor: View {
                 Spacer(minLength: 0)
                 if !decision.about.isEmpty { InfoLabel(title: "Defaults", detail: decision.about).font(.callout).foregroundStyle(.secondary) }
             }
+            if decision.name == life.retiring?.name, decision.savingsGoal == nil, !life.setbacks.isEmpty { SuggestedAge(life: life, edit: edit) }
+            if decision.kind == DecisionKind.kids { KidsPart(edit: edit) }
             if !decision.warning.isEmpty { WarningLine(text: decision.warning) }
             savingsParts
             budget

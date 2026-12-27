@@ -108,15 +108,17 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   token, which is kept in the Keychain, and only makes GET requests. Card payments are left out, and you confirm which
   categories are saving rather than spending. `--render-screens DIR --ynab-fixture DIR` tries it with saved replies.
 - It uses the same growth every year, typed with inflation included, and shows every result in today's money, or in the actual dollars of each year with one switch. Retirement accounts are spent last and
-  lose tax and, before 60, a penalty; every budget cost rises with prices and creeps up while working; and the earliest age has to survive a market fall.
+  lose tax and, before 60, a penalty; every budget cost rises with prices and creeps up while working.
 - The screen leads with the earliest age to retire. A decision shows its own numbers, then a budget with every cost at that age: type one to change it, or leave it to carry on.
-- Growth and the size of that fall follow the share held in stocks unless typed in.
+- Growth, and the size of the fall in the crash bet, follow the share held in stocks unless typed in.
 - Work, family, health and what money does are bets. `src/app/life/bets.hpp` works the plan out again with each one gone worse or
   better, and with all the ticked ones at once. The budget and the years below follow what is ticked. A job or a home can also start once enough is saved (`src/app/life/timing.hpp`), so it moves by itself.
 - Pay is typed as a yearly total before tax. `src/app/tax.hpp` works out what is left in New York City by the 2026 rules,
   on this machine, and works a total back from take-home pay when only that is known.
 - Budget at each stage opens to every cost. Year by year, closed at first, splits each year into take-home pay, housing, other costs and what is saved. An amount to
   leave behind holds back the earliest age to retire until that much is left, a home included.
+- With a mortgage, interest on up to $750,000 of it lowers federal tax when that beats the standard deduction. State and
+  city tax are left as they are. A home that costs more or less moves its taxes and fees with it.
 - You have one job at a time: each lasts until the next one starts, or until you retire.
 - Retiring has its own budget. While kids' costs last, they come first.
 - Social Security is worked out from the pay on the path (`src/app/benefits.hpp`), less a cut you can change.
@@ -124,7 +126,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   Marrying starts a budget for two that later budgets build on, so their pay is extra, in its own column.
 - **Your budget at each stage** splits the path wherever pay or a cost moves. Open a stage to see money in by
   source, every cost, what changed, and which decision set it. The second working-out checks that both lists add up.
-- Kids' costs follow their ages: daycare, then school with after-school and camps, then college, for two kids two years apart.
+- Kids' costs follow their ages: daycare, then school with after-school and camps, then college, for as many kids as you say, as far apart as you say. Costs
+  nobody typed, such as rent and food, follow how many there are.
 - **What could change it** lets you tick what goes wrong or right, a crash included, and what you would do about it. The
   answer, the budget at each stage and the chart follow what is ticked. The plan itself does not change.
 - `src/app/life.cpp` is the list of steps that work a plan out. Each step is a small file in `src/app/life` with its own

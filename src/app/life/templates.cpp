@@ -41,8 +41,8 @@ const std::vector<Template>& templates() {
          "until their next change, or the age they stop.",
          {{"partner_pay", ""}, {"partner_until", ""}}},
         {kinds::have_kids,
-         "For two kids in Brooklyn: a three-bedroom rental, a moderate food budget and a family health plan. "
-         "The kids are two years apart. Daycare is what a Brooklyn center charges, and public pre-K starts at 4. "
+         "Priced for Brooklyn. With two kids: a three-bedroom rental, a moderate food budget and a family health plan. "
+         "Each kid more or fewer moves rent by $1,200 a month and food by $333, and the rest by a rough guess. Daycare is what a Brooklyn center charges, and public pre-K starts at 4. "
          "After-school and camps is a rough guess: half that, or less, with city programs. The School and "
          "College menus fill in a yearly cost for each kid, before any aid. Tutoring is two hours a week at $75. "
          "Religious is the average for Catholic schools in New York. Private is a well-known Brooklyn or Manhattan "

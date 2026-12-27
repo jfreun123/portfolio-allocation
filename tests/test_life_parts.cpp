@@ -10,6 +10,8 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
+
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -136,6 +138,42 @@ TEST_CASE("costs follow each kid as they grow up") {
     CHECK(total(24) == 0);
 }
 
+TEST_CASE("any number of kids can come any years apart") {
+    const auto family = [](int count, int apart) {
+        Decision decision = kids(32);
+        decision.effects.push_back({.item = "kids_count", .value = count});
+        decision.effects.push_back({.item = "kids_apart", .value = apart});
+        return decision;
+    };
+    const KidCost& daycare = kid_costs[0];
+    CHECK(kids_cost(family(1, 2), daycare, 2) == 100);
+    CHECK(kids_cost(family(3, 1), daycare, 2) == 300);
+    CHECK(kids_cost(family(3, 1), daycare, 4) == 200);
+    CHECK(kids_cost(family(2, 0), daycare, 0) == 200);
+    CHECK(kids_cost(family(2, 10), daycare, 5) == 0);
+    CHECK(kids_years(family(1, 2)) == 22);
+    CHECK(kids_years(family(2, 2)) == 24);
+    CHECK(kids_years(family(4, 3)) == 31);
+    CHECK(texts(kids_milestones(family(1, 2), 32, std::nullopt)) ==
+          std::vector<std::string>{"36 Your kid starts school", "50 Your kid starts college", "54 Your kid finishes college"});
+    CHECK(texts(kids_milestones(family(2, 0), 32, 40)) == std::vector<std::string>{"36 Every kid starts school"});
+    CHECK(texts(kids_milestones(family(3, 1), 32, 34)) == std::vector<std::string>{"33 Second kid is born", "34 Third kid is born"});
+}
+
+TEST_CASE("interest counts in full up to the debt limit, and in part over it") {
+    const auto after = [](std::int64_t price, int since) {
+        return home_after(decision("Home", 32, {{.item = "asset_price", .value = price}, {.item = "asset_down", .value = 2'000}, {.item = "asset_rate", .value = 600}}),
+                          0, since, 0.0);
+    };
+    const auto paid = [&](std::int64_t price, int since) { return after(price, since).repaid - after(price, since).owed + after(price, since + 1).owed; };
+    CHECK(std::abs(after(40'000'000, 0).interest - paid(40'000'000, 0)) < 1.0);
+    CHECK(after(40'000'000, 0).interest > 0.058 * 32'000'000);
+    CHECK(after(40'000'000, 0).interest < 0.060 * 32'000'000);
+    CHECK(after(200'000'000, 0).interest < paid(200'000'000, 0) * 0.48);
+    CHECK(after(200'000'000, 0).interest > paid(200'000'000, 0) * 0.46);
+    CHECK(after(40'000'000, 30).interest == 0.0);
+}
+
 TEST_CASE("milestones say which kid it is") {
     CHECK(texts(kids_milestones(kids(32), 32, std::nullopt)) ==
           std::vector<std::string>{"34 Second kid is born", "36 First kid starts school", "38 Second kid starts school", "50 First kid starts college",
@@ -202,11 +240,10 @@ TEST_CASE("work can stop once savings cover the rest") {
     Life life{.base = {{.item = "end_age", .value = 95}, {.item = "pay", .value = 200}, {.item = "expense:Food", .value = 100}},
               .decisions = {decision("Retire / FI", 60, {{.item = "set:pay", .value = 0}})},
               .current_age = 86};
-    CHECK(earliest_age(life, 0, Savings{}, 0) == 91);
-    CHECK(earliest_age(life, 0, Savings{.open = 1'000.0}, 0) == 86);
-    CHECK(earliest_age(life, 0, Savings{.open = 1'000.0}, 5'000) == 89);
+    CHECK(earliest_age(life, 0, Savings{}) == 91);
+    CHECK(earliest_age(life, 0, Savings{.open = 1'000.0}) == 86);
     life.decisions[0].effects.push_back({.item = "leave", .value = 200});
-    CHECK(earliest_age(life, 0, Savings{}, 0) == 92);
+    CHECK(earliest_age(life, 0, Savings{}) == 92);
 }
 
 TEST_CASE("defaults build on the decision before") {

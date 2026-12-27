@@ -79,10 +79,10 @@ extension Life {
             found.append(Bet(kind: .family, text: "You stay married", decision: marriage.decision))
         }
         if let kids = setback("kids_early") {
-            found.append(Bet(kind: .family, text: "Your first kid comes at \(kids.age)", decision: kids.decision))
+            found.append(Bet(kind: .family, text: "\(firstKid) comes at \(kids.age)", decision: kids.decision))
         }
         if let kids = setback("kids_cost") {
-            found.append(Bet(kind: .family, text: "Raising your kids costs \(LifeText.short(kids.amount)) in all, housing aside", decision: kids.decision))
+            found.append(Bet(kind: .family, text: "Raising \(firstKid == "Your kid" ? "your kid" : "your kids") costs \(LifeText.short(kids.amount)) in all, housing aside", decision: kids.decision))
         }
         return found
     }

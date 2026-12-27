@@ -70,10 +70,10 @@ private struct LegacyLine: View {
         if let left {
             text = isEnough
                 ? "You'd leave \(parts)" + (wanted > 0 ? ". That's \(LifeText.short(left - wanted)) more than you want." : ".")
-                : "You'd leave \(parts). That's \(LifeText.short(wanted - left)) too little. The ages at the top show when to retire instead."
+                : "You'd leave \(parts). That's \(LifeText.short(wanted - left)) too little. See the suggested age above."
         } else {
             let age = life.steps.last?.runsOut
-            text = "Your money runs out \(age.map { "at \($0)" } ?? "before \(life.lastsTo)"), so there would be none to leave. The ages at the top show when to retire instead."
+            text = "Your money runs out \(age.map { "at \($0)" } ?? "before \(life.lastsTo)"), so there would be none to leave. See the suggested age above."
         }
         return Text(text)
             .font(.callout)

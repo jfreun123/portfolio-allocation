@@ -90,20 +90,6 @@ void fill_rent_without_home(Life& life) {
     }
 }
 
-std::optional<LifeStep> crash_when_work_stops(const Path& path, Savings start) {
-    const auto last_job = std::find_if(path.decisions.rbegin(), path.decisions.rend(), [](const Decision* decision) { return decision->is_job; });
-    if (last_job == path.decisions.rend() || effect(**last_job, "set:pay") != 0 || path.start(**last_job) > path.last_age()) {
-        return std::nullopt;
-    }
-    Decision struck = **last_job;
-    struck.effects.push_back({.item = "market_drop", .value = std::llround(amount_of(path.base, "crash"))});
-    Path crashed = path;
-    std::replace(crashed.decisions.begin(), crashed.decisions.end(), *last_job, static_cast<const Decision*>(&struck));
-    LifeStep step = walk_with_benefits(crashed, start);
-    step.decision = struck.name;
-    return step;
-}
-
 void fill_left_behind(Life& life, const Path& long_path, Savings start) {
     const LifeStep step = walk_with_benefits(long_path, start);
     if (step.runs_out || step.years.empty()) {
@@ -115,22 +101,17 @@ void fill_left_behind(Life& life, const Path& long_path, Savings start) {
 }
 
 void fill_earliest(Life& life, Savings start) {
-    const std::int64_t crash = std::llround(amount_of(amounts_from(life.base), "crash"));
     for (std::size_t i = 0; i < life.decisions.size(); ++i) {
         Decision& decision = life.decisions[i];
         if (sets_pay(decision) && !decision.is_waiting) {
-            decision.earliest = earliest_age(life, i, start, 0);
-            decision.earliest_safe = earliest_age(life, i, start, crash);
+            decision.earliest = earliest_age(life, i, start);
+            if (effect(decision, "leave") > 0) {
+                Life freed = life;
+                put_typed(freed.decisions[i].effects, "leave", 0);
+                decision.earliest_leaving_nothing = earliest_age(std::move(freed), i, start);
+            }
         }
     }
-}
-
-std::optional<int> find_mistake(const Life& life, const Holdings& today) {
-    const std::optional<int> mistake = recheck(life, life.steps.back(), today, false);
-    if (mistake || !life.crashed) {
-        return mistake;
-    }
-    return recheck(life, *life.crashed, today, true);
 }
 
 Path work_out(Life& life, Savings start) {
@@ -138,7 +119,6 @@ Path work_out(Life& life, Savings start) {
     Path path = lay_out(life);
     life.steps = add_one_by_one(path, start);
     life.without = leave_out_each(path, start);
-    life.crashed = crash_when_work_stops(path, start);
     life.stages = split_stages(life.steps.back().years);
     fill_costs_before(life.decisions, path, life.steps.back().years);
     fill_rent_without_home(life);
@@ -154,7 +134,7 @@ void work_out_ticked(Life& life, const Holdings& today) {
     Life& ticked = *life.risks.as_ticked;
     fill_base(ticked, today);
     work_out(ticked, savings_today(today, ticked));
-    ticked.mistake = find_mistake(ticked, today);
+    ticked.mistake = recheck(ticked, ticked.steps.back(), today);
     life.mistake = life.mistake ? life.mistake : ticked.mistake;
 }
 
@@ -201,7 +181,7 @@ std::expected<Life, std::string> life(const std::filesystem::path& data_dir, con
     life.risks = risks(given, life, today);
     life.actions = actions(given, life, today);
     check(life);
-    life.mistake = find_mistake(life, today);
+    life.mistake = recheck(life, life.steps.back(), today);
     work_out_ticked(life, today);
     log_result(life, watch.milliseconds());
     return plan;

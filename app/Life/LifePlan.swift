@@ -45,7 +45,6 @@ extension Life {
         let all = base.filter { LifeItem.isExpense($0.item) }
         return all.filter { $0.item != LifeItem.everythingElse } + all.filter { $0.item == LifeItem.everythingElse }
     }
-    var fall: String { LifeText.percent(value("crash") ?? mixCrash) }
 
     func start(_ decision: Decision) -> Int { max(decision.fromAge ?? 0, firstAge) }
 
@@ -64,9 +63,12 @@ extension Life {
 
     func kidCostAges(_ item: String, _ decision: Decision) -> ClosedRange<Int> {
         let born = start(decision)
-        let years = ["kids_daycare": 0...5, "kids_college": 18...23][item] ?? 4...19
-        return born + years.lowerBound...born + years.upperBound
+        let years = ["kids_daycare": 0...3, "kids_college": 18...21][item] ?? 4...17
+        let youngest = born + decision.kidsApart * (decision.kidsCount - 1)
+        return born + years.lowerBound...youngest + years.upperBound
     }
+
+    var firstKid: String { path.first { $0.kind == DecisionKind.kids }?.kidsCount == 1 ? "Your kid" : "Your first kid" }
 
     func isMarried(at age: Int) -> Bool {
         path.contains { $0.isMarriage && start($0) <= age && end($0).map { age < $0 } ?? true }

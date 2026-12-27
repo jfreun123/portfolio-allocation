@@ -57,6 +57,7 @@ constexpr Recapture recapture_joint[] = {{27'900, 0, 333, 107'650},
 constexpr Schedule single{federal_single, state_single, city_single, recapture_single, 16'100, 8'000, 200'000};
 constexpr Schedule joint{federal_joint, state_joint, city_joint, recapture_joint, 32'200, 16'050, 250'000};
 
+constexpr double local_tax_limit = 10'000;
 constexpr double own_401k_limit = 24'500;
 constexpr double matched_pay_limit = 360'000;
 constexpr double family_leave_limit = 411.91;
@@ -121,6 +122,21 @@ Partner partner_adds(Money own, Money partner, const PayRules& rules) {
     unmarried.is_married = false;
     const Money added = left - paycheck(own, rules).take_home;
     return {added, theirs.own_401k + theirs.match, added - paycheck(partner, unmarried).take_home};
+}
+
+Money tax_saved_by_interest(Money total, Money interest, double prices, const PayRules& rules) {
+    if (interest <= Money{} || total <= Money{}) {
+        return {};
+    }
+    const Schedule& schedule = rules.is_married ? joint : single;
+    const Paycheck check = paycheck(total, rules);
+    const double pay = total.cents / 100.0;
+    const double local_tax = (check.state + check.city).cents / 100.0;
+    const double listed = interest.cents / 100.0 + std::min(local_tax, local_tax_limit / prices);
+    const double over_top = std::max(pay - schedule.federal.back().over, 0.0);
+    const double deduction = listed - std::min(listed, over_top) * 2.0 / 37.0;
+    const double tax = tax_on(std::max(pay - deduction, 0.0), schedule.federal);
+    return std::max(check.federal - money(tax), Money{});
 }
 
 Money total_for(Money take_home, const PayRules& rules) {

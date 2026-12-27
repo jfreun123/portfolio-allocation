@@ -2,8 +2,13 @@
  * A home bought by a decision, year by year: what it is worth, what is owed and
  * what was paid when it was bought. All in the money of the year it falls in.
  *
+ * interest is what can be deducted of the interest paid that year: all of it up
+ * to deductible_debt owed, and a smaller share of it over that. The limit does
+ * not rise with prices.
+ *
  * upfront is the part of the price paid at once, after any help, in every year
- * and not only the first.
+ * and not only the first. It is below zero when the help is more than the price,
+ * and the rest is yours to keep.
  */
 #pragma once
 
@@ -24,6 +29,7 @@ struct Home {
     double owed = 0.0;
     double repaid = 0.0;
     double upfront = 0.0;
+    double interest = 0.0;
 };
 
 Home home_after(const Decision& decision, int bought_in, int since, double raise);

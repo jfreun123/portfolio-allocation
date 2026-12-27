@@ -34,7 +34,7 @@ std::optional<int> earliest_to_stop(Life life, Savings start) {
         }
     }
     const std::optional<std::size_t> last = last_stop(life);
-    return last ? earliest_age(std::move(life), *last, start, 0) : std::nullopt;
+    return last ? earliest_age(std::move(life), *last, start) : std::nullopt;
 }
 
 Outcome outcome(Life life, const Holdings& today) {
@@ -45,6 +45,31 @@ Outcome outcome(Life life, const Holdings& today) {
     const std::optional<int> runs_out = walk_with_benefits(path, start).runs_out;
     return {.runs_out = runs_out, .earliest = earliest_to_stop(std::move(life), start)};
 }
+
+struct Trace {
+    std::vector<std::pair<Money, Money>> years;
+    std::int64_t wanted = 0;
+
+    bool operator==(const Trace&) const = default;
+};
+
+Trace trace(Life life, const Holdings& today) {
+    fill_base(life, today);
+    const Savings start = savings_today(today, life);
+    settle_starts(life, start);
+    const Path path = lay_out(life);
+    Trace found{.wanted = wanted_at_end(path)};
+    for (const LifeYear& year : walk_with_benefits(path, start).years) {
+        found.years.emplace_back(year.net_worth_today, year.assets_today);
+    }
+    return found;
+}
+
+constexpr std::pair<std::string_view, std::string_view> opposites[] = {
+    {"wrong_creep", "right_creep_less"},      {"wrong_growth", "right_growth_more"}, {"wrong_inflation", "right_inflation_less"},
+    {"wrong_partner", "right_partner_more"},  {"wrong_job_less", "right_job_more"},  {"wrong_job_late", "right_job_early"},
+    {"plan_b_spend_less", "plan_b_spend_more"}, {"plan_b_early_home", "plan_b_wait_home"},
+};
 
 Story tell(Life life, const Holdings& today) {
     fill_base(life, today);
@@ -149,8 +174,6 @@ public:
         }
         std::future<Outcome> together = start(plan);
         age = is_ticked ? age : now_;
-        std::future<Story> story = std::async(std::launch::async, tell, plan, today_);
-        std::future<std::optional<int>> room = std::async(std::launch::async, room_to_spend, plan, age, today_);
         std::vector<std::future<Outcome>> fixed;
         for (const Fix& fix : fixes) {
             Life changed = plan;
@@ -164,16 +187,20 @@ public:
                 is_changed = true;
             }
         }
+        std::future<Story> story = std::async(std::launch::async, tell, plan, today_);
         std::future<Outcome> with_plan_b = start(plan);
+        std::future<std::optional<int>> room = std::async(std::launch::async, room_to_spend, plan, age, today_);
+        const std::vector<Standing> standings = find_standings();
 
         Risks risks;
         risks.as_ticked = is_changed ? std::make_shared<Life>(std::move(plan)) : nullptr;
         for (std::size_t i = 0; i < bets_.size(); ++i) {
             risks.setbacks.push_back(bets_[i].setback);
             risks.setbacks.back().alone = alone[i].get();
+            risks.setbacks.back().standing = standings[i];
         }
         for (std::size_t i = 0; i < fixed.size(); ++i) {
-            risks.fixes.push_back({.item = fixes[i].item, .alone = fixed[i].get()});
+            risks.fixes.push_back({.item = fixes[i].item, .alone = fixed[i].get(), .standing = standings[bets_.size() + i]});
         }
         risks.together = together.get();
         risks.story = story.get();
@@ -193,7 +220,110 @@ private:
         void (Bets::*apply)(Life&, int age) const;
     };
 
-    static const std::array<Fix, 7> fixes;
+    static const std::array<Fix, 8> fixes;
+
+    using Ticks = std::vector<bool>;
+
+    std::string item_at(std::size_t place) const {
+        if (place >= bets_.size()) {
+            return fixes[place - bets_.size()].item;
+        }
+        const Setback& setback = bets_[place].setback;
+        return (setback.is_good ? "right_" : "wrong_") + setback.bet;
+    }
+
+    std::optional<std::size_t> opposite_of(std::size_t place) const {
+        const std::string item = item_at(place);
+        for (const auto& [one, other] : opposites) {
+            if (item != one && item != other) {
+                continue;
+            }
+            for (std::size_t i = 0; i < bets_.size() + fixes.size(); ++i) {
+                if (item_at(i) == (item == one ? other : one)) {
+                    return i;
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
+    Trace trace_of(const Ticks& ticks) const {
+        Life plan = given_;
+        std::optional<int> since;
+        for (std::size_t i = 0; i < bets_.size(); ++i) {
+            if (ticks[i]) {
+                (this->*bets_[i].go_wrong)(plan);
+                since = std::min(since.value_or(oldest_age), bets_[i].setback.age);
+            }
+        }
+        for (std::size_t i = 0; i < fixes.size(); ++i) {
+            if (ticks[bets_.size() + i]) {
+                (this->*fixes[i].apply)(plan, since.value_or(now_));
+            }
+        }
+        return trace(std::move(plan), today_);
+    }
+
+    bool changes_anything(Ticks ticks, std::size_t place) const {
+        ticks[place] = false;
+        const Trace without = trace_of(ticks);
+        ticks[place] = true;
+        return trace_of(ticks) != without;
+    }
+
+    Standing standing_of(std::size_t place, Ticks ticks) const {
+        Standing standing;
+        if (const std::optional<std::size_t> opposite = opposite_of(place)) {
+            standing.opposite = item_at(*opposite);
+            ticks[*opposite] = ticks[*opposite] && ticks[place];
+        }
+        standing.is_moot = !changes_anything(ticks, place);
+        if (!standing.is_moot) {
+            return standing;
+        }
+        const Ticks none(ticks.size(), false);
+        const bool works_alone = changes_anything(none, place);
+        for (std::size_t other = 0; other < ticks.size(); ++other) {
+            if (!ticks[other] || other == place) {
+                continue;
+            }
+            Ticks freed = ticks;
+            freed[other] = false;
+            Ticks only = none;
+            only[other] = true;
+            if (changes_anything(freed, place) || (works_alone && !changes_anything(only, place))) {
+                standing.blocked_by = item_at(other);
+                break;
+            }
+        }
+        return standing;
+    }
+
+    std::vector<Standing> find_standings() const {
+        const std::size_t count = bets_.size() + fixes.size();
+        std::vector<Standing> found(count);
+        Ticks ticks(count, false);
+        for (std::size_t i = 0; i < count; ++i) {
+            ticks[i] = i < bets_.size() ? bets_[i].setback.is_ticked : is_chosen(item_at(i).c_str());
+        }
+        const Ticks chosen = ticks;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (chosen[i]) {
+                found[i] = standing_of(i, ticks);
+                ticks[i] = !found[i].is_moot;
+            }
+        }
+        std::vector<std::pair<std::size_t, std::future<Standing>>> others;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (!chosen[i]) {
+                others.emplace_back(i, std::async(std::launch::async, [this, i, ticks] { return standing_of(i, ticks); }));
+            }
+        }
+        for (auto& [place, standing] : others) {
+            found[place] = standing.get();
+        }
+        return found;
+    }
 
     static bool is_paid_job(const Decision& decision) { return decision.is_on && decision.is_job && effect(decision, "set:pay") > 0; }
     static Money total(const Decision& decision) { return decision.pay ? decision.pay->check.total : Money{}; }
@@ -590,6 +720,14 @@ private:
         return home.is_on && !home.is_waiting && owns_home(home) && begins(index) >= std::max(age, now_ + 1);
     }
 
+    void buy_earlier(Life& plan, int age) const {
+        for (std::size_t i = 0; i < life_.decisions.size(); ++i) {
+            if (buys_later_than(i, age)) {
+                start_at(plan.decisions[i], std::max(begins(i) - years("plan_b_home_early"), now_));
+            }
+        }
+    }
+
     void buy_later(Life& plan, int age) const {
         for (std::size_t i = 0; i < life_.decisions.size(); ++i) {
             if (buys_later_than(i, age)) {
@@ -601,16 +739,26 @@ private:
     void buy_cheaper(Life& plan, int age) const {
         for (std::size_t i = 0; i < life_.decisions.size(); ++i) {
             if (buys_later_than(i, age)) {
-                put_typed(plan.decisions[i].effects, "asset_price", dollars("plan_b_home_price"));
+                reprice(plan, i, dollars("plan_b_home_price"));
             }
         }
+    }
+
+    void reprice(Life& plan, std::size_t home, std::int64_t price) const {
+        std::vector<LifeValue>& effects = plan.decisions[home].effects;
+        const auto before = static_cast<double>(effect(life_.decisions[home], "asset_price"));
+        const LifeValue* fees = find_value(effects, set_rent);
+        if (fees != nullptr && fees->is_typed && before > 0.0) {
+            put_typed(effects, std::string{set_rent}, std::llround(static_cast<double>(fees->value) * static_cast<double>(price) / before));
+        }
+        put_typed(effects, "asset_price", price);
     }
 
     void home_costs_more(Life& plan) const {
         for (std::size_t i = 0; i < life_.decisions.size(); ++i) {
             if (buys_later_than(i, now_)) {
                 const auto price = static_cast<double>(effect(life_.decisions[i], "asset_price"));
-                put_typed(plan.decisions[i].effects, "asset_price", std::llround(price * (1.0 + rate_of(base_, "bad_home_cost"))));
+                reprice(plan, i, std::llround(price * (1.0 + rate_of(base_, "bad_home_cost"))));
             }
         }
     }
@@ -727,10 +875,11 @@ private:
     std::vector<Bet> bets_;
 };
 
-const std::array<Bets::Fix, 7> Bets::fixes{{{"plan_b_spend_less", &Bets::spend_less},
+const std::array<Bets::Fix, 8> Bets::fixes{{{"plan_b_spend_less", &Bets::spend_less},
                                             {"plan_b_spend_more", &Bets::spend_more},
                                             {"plan_b_leave_less", &Bets::leave_less},
                                             {"plan_b_partner_works", &Bets::partner_works_longer},
+                                            {"plan_b_early_home", &Bets::buy_earlier},
                                             {"plan_b_wait_home", &Bets::buy_later},
                                             {"plan_b_cheaper_home", &Bets::buy_cheaper},
                                             {"plan_b_skip_home", &Bets::skip_home}}};

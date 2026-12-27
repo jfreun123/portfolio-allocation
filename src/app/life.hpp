@@ -76,19 +76,24 @@
  *   plan_b_spending, plan_b_spending_more, plan_b_leave
  *                     percent less or more to spend, housing aside, and what
  *                     to leave behind instead
- *   plan_b_partner_works, plan_b_wait_home, plan_b_cheaper_home
+ *   plan_b_partner_works, plan_b_early_home, plan_b_wait_home,
+ *   plan_b_cheaper_home
  *                     1 for a partner who works until plan_b_partner_until, a
- *                     home bought plan_b_home_wait years later, and one that
+ *                     home bought plan_b_home_early years earlier or
+ *                     plan_b_home_wait years later, and one that
  *                     costs plan_b_home_price
  *   plan_b_rent       yearly rent for good when the home is skipped. Empty
  *                     keeps the rents already in the plan
  *   act_spend_less, act_spend_more, act_wait_years, act_buy, act_raise, act_401k
+ *   act_less_for_years, act_less_years, act_more_for_years, act_more_years
+ *   act_earn_less, act_earn_less_always
  *                     sizes of the actions tried in actions.hpp: a year less or
- *                     more spent, years to wait before spending less, one
- *                     purchase, a raise before tax, and what own_401k becomes
+ *                     more spent for good or for some years, years to wait before spending less, one
+ *                     purchase, a raise before tax, what own_401k becomes, and how
+ *                     much less this job, or every job, pays before tax
  *   withdraw_tax      percent lost to tax on money taken from retirement
  *                     accounts; early_penalty more is lost before penalty_age
- *   crash             percent lost in the year used to test earliest; empty
+ *   crash             percent lost the year work stops, in the crash bet; empty
  *                     follows the mix, with stocks falling as in 2008
  * Every one of these has a default when it is missing. retirement falls back
  * to what went into retirement accounts over the last year.
@@ -119,10 +124,13 @@
  *                     from_age. is_waiting when that never happens
  *   health_until_65   a yearly cost that ends when Medicare starts
  *   kids_daycare, kids_school, kids_tuition, kids_college
- *                     yearly costs for each of two kids, born at from_age and
- *                     kids_apart years later: until school_from, then both
+ *                     yearly costs for each kid: until school_from, then both
  *                     school and tuition until college_from, then for
  *                     college_years
+ *   kids_count, kids_apart
+ *                     how many kids there are, and the years between one and
+ *                     the next, the first being born at from_age. 0 is twins.
+ *                     Costs nobody typed follow how many there are
  *   partner_comp      a partner's yearly pay before tax. From then on taxes are
  *                     filed together, whether or not they work. Their 401(k)
  *                     follows own_401k and match_401k
@@ -142,8 +150,7 @@
  *                     now until from_age. A spouse gets at least half of the
  *                     other's. An amount typed is used as it is
  *   leave             what has to be left at lasts_to, a home included, for
- *                     earliest and earliest_safe. The largest on the path
- *                     counts. It changes nothing else
+ *                     earliest. The largest on the path counts. It changes nothing else
  *   asset_price, asset_growth
  *                     something bought outright at from_age, such as a home:
  *                     its price today, and how fast that rises
@@ -154,7 +161,7 @@
  *                     Payments do not rise with prices
  *   asset_help        money someone else puts toward it. It pays the part due at
  *                     once first, then lowers the mortgage. Anything beyond
- *                     the price is not used
+ *                     the price goes to savings
  * where TARGET is pay, retirement, growth or expense:NAME.
  *
  * There is one path. steps[0] is life with no decisions, and each later step
@@ -178,18 +185,19 @@
  * with the rest.
  * decisions keeps the order of the file.
  *
+ * is_total_worked_out says a job's comp came from its take-home pay, so filling
+ * the plan in again works it out again rather than taking it as given.
+ *
  * milestones are the ages a decision's kids are born, start school and finish
  * college, up to the age it ends. They explain why a budget moves.
  *
  * mistake is the first age where recheck.hpp, which works the path out a second
- * way, disagrees with steps or crashed. It is empty when they agree.
+ * way, disagrees with steps. It is empty when they agree.
  *
  * risks.as_ticked is the same plan worked out with every ticked bet and every
  * ticked part of Plan B in it, and empty when nothing is ticked.
  *
  * without holds the whole path with one decision left out, for each that is on.
- * crashed is the whole path with the crash in the year work stops for good,
- * its decision being the one that stops it, and empty when work never stops.
  *
  * Every amount is in today's money and is grown to the year it falls in. A
  * year's invested is pay plus retirement less expenses, and may be below
@@ -209,8 +217,8 @@
  * earliest is worked out for a decision that sets pay, such as retiring, as if
  * it were on: the first age it could happen with money lasting to lasts_to
  * (long_life or end_age, whichever is later) and
- * the rest of the path unchanged. earliest_safe is the same with a crash in
- * that first year, which markets do not win back. It stays between the decisions that set pay
+ * the rest of the path unchanged. earliest_leaving_nothing is the same with
+ * leave at zero, and is only there when leave is not. It stays between the decisions that set pay
  * before and after it, and is empty when no age works.
  * contributed is the part of invested that goes to retirement accounts.
  * costs_today is everything spent in the year and housing_today the part of it
@@ -219,7 +227,8 @@
  * The figures ending in _today have the yearly raise taken back out.
  *
  * income lists where pay_today comes from, after tax: pay, partner_pay,
- * tax_saved by filing together (below zero when it costs more), benefit and
+ * tax_saved by filing together (below zero when it costs more), interest_saved
+ * by deducting mortgage interest, benefit and
  * partner_benefit from Social Security, and extra for anything added on top.
  *
  * set_life with an empty value removes what was typed, which puts an item back
@@ -265,6 +274,7 @@
 namespace portfolio::app {
 
 inline constexpr int mortgage_years = 30;
+inline constexpr double deductible_debt = 750'000;
 inline constexpr int medicare_age = 65;
 inline constexpr int penalty_age = 60;
 inline constexpr double early_penalty = 0.10;
@@ -273,11 +283,11 @@ inline constexpr double stock_growth = 0.075;
 inline constexpr double other_growth = 0.04;
 inline constexpr int most_spending_rise = 300;
 inline constexpr double stock_crash = 0.37;
-inline constexpr int kids_apart = 2;
+inline constexpr int usual_kids = 2;
+inline constexpr int usual_kids_apart = 2;
 inline constexpr int school_from = 4;
 inline constexpr int college_from = 18;
 inline constexpr int college_years = 4;
-inline constexpr int kids_years = kids_apart + college_from + college_years;
 
 struct Holdings {
     Money net_worth;
@@ -318,11 +328,12 @@ struct Decision {
     std::string until_decision;
     bool is_job = false;
     bool is_waiting = false;
+    bool is_total_worked_out = false;
     std::vector<LifeValue> effects;
     std::optional<Pay> pay;
     std::optional<Partner> partner;
     std::optional<int> earliest;
-    std::optional<int> earliest_safe;
+    std::optional<int> earliest_leaving_nothing;
     std::vector<Milestone> milestones;
     std::string warning;
 };
@@ -379,6 +390,12 @@ struct Outcome {
     std::optional<int> earliest;
 };
 
+struct Standing {
+    bool is_moot = false;
+    std::string blocked_by;
+    std::string opposite;
+};
+
 struct Setback {
     std::string bet;
     std::string decision;
@@ -388,11 +405,13 @@ struct Setback {
     bool is_good = false;
     Money amount;
     Outcome alone;
+    Standing standing;
 };
 
 struct Fix {
     std::string item;
     Outcome alone;
+    Standing standing;
 };
 
 struct Action {
@@ -442,7 +461,6 @@ struct Life {
     std::vector<Decision> decisions;
     std::vector<LifeStep> steps;
     std::vector<LifeStep> without;
-    std::optional<LifeStep> crashed;
     std::vector<Stage> stages;
     Risks risks;
     std::vector<Action> actions;

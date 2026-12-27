@@ -88,7 +88,7 @@ Home buy(const Period& period, int now, double inflation) {
         help *= 1.0 + inflation;
     }
     const double down = home.value * std::clamp(percent(effects, "asset_down", 1.0), 0.0, 1.0);
-    home.upfront = std::max(down - help, 0.0);
+    home.upfront = help > home.value ? home.value - help : std::max(down - help, 0.0);
     home.owed = std::max(home.value - down - std::max(help - down, 0.0), 0.0);
     const double rate = std::max(percent(effects, "asset_rate"), 0.0) / 12.0;
     double factor = 0.0;
@@ -109,6 +109,18 @@ void live_a_year(Home& home) {
     home.value *= 1.0 + percent(home.decision->effects, "asset_growth");
 }
 
+double deductible_interest(Home home) {
+    const double rate = std::max(percent(home.decision->effects, "asset_rate"), 0.0) / 12.0;
+    const double owed_before = home.owed;
+    double interest = 0.0;
+    for (int month = 0; month < 12 && home.owed > 0.0; ++month) {
+        interest += home.owed * rate;
+        home.owed = std::max(home.owed * (1.0 + rate) - home.monthly, 0.0);
+    }
+    const double usual = (owed_before + home.owed) / 2.0;
+    return usual > deductible_debt ? interest * deductible_debt / usual : interest;
+}
+
 double for_one_kid(const std::vector<LifeValue>& effects, int age) {
     if (age < 0 || age >= college_from + college_years) {
         return 0.0;
@@ -121,7 +133,7 @@ double for_one_kid(const std::vector<LifeValue>& effects, int age) {
 
 }
 
-std::optional<int> recheck(const Life& life, const LifeStep& step, const Holdings& today, bool has_crash) {
+std::optional<int> recheck(const Life& life, const LifeStep& step, const Holdings& today) {
     if (!life.current_age) {
         return std::nullopt;
     }
@@ -215,6 +227,10 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
             pay += period.covers(age) && is_married ? number(period.decision->effects, "partner_benefit") : 0.0;
         }
 
+        const Money own = job == nullptr         ? life.pay.check.total
+                          : job->decision->pay ? job->decision->pay->check.total
+                                               : Money{};
+        Money household = own;
         double once = 0.0;
         double kept = 1.0;
         for (const Period& period : path) {
@@ -222,7 +238,12 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
             if (period.covers(age)) {
                 spent += age < medicare_age ? number(effects, "health_until_65") : 0.0;
                 spent += number(effects, "partner_costs");
-                spent += for_one_kid(effects, age - period.from) + for_one_kid(effects, age - period.from - kids_apart);
+                int kid_age = age - period.from;
+                const auto whole = [&](const std::string& item, int missing) { return static_cast<int>(std::llround(number(effects, item, missing / 100.0) * 100.0)); };
+                for (int left = whole("kids_count", usual_kids); left > 0; --left) {
+                    spent += for_one_kid(effects, kid_age);
+                    kid_age -= whole("kids_apart", usual_kids_apart);
+                }
                 if (given(effects, "partner_comp")) {
                     const Period* theirs = &period;
                     for (const Period& change : path) {
@@ -233,11 +254,9 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
                     const std::vector<LifeValue>& job_now = theirs->decision->effects;
                     const double earns = number(job_now, theirs == &period ? "partner_comp" : "partner_pay");
                     const bool is_working = age < std::llround(number(job_now, "partner_until", long_life / 100.0) * 100.0);
-                    const Money own = job == nullptr         ? life.pay.check.total
-                                      : job->decision->pay ? job->decision->pay->check.total
-                                                           : Money{};
-                    const Partner adds = partner_adds(
-                        own, is_working ? Money{std::llround(earns * 100.0)} : Money{}, rules);
+                    const Money theirs_now = is_working ? Money{std::llround(earns * 100.0)} : Money{};
+                    household = household + theirs_now;
+                    const Partner adds = partner_adds(own, theirs_now, rules);
                     pay += adds.take_home.cents / 100.0;
                     saved += adds.saved.cents / 100.0;
                 }
@@ -245,9 +264,6 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
             if (age == period.from) {
                 once += (number(effects, "one_off") + number(effects, "partner_savings")) * prices;
                 kept *= 1.0 - std::clamp(percent(effects, "market_drop"), 0.0, 1.0);
-                if (has_crash && period.decision->name == step.decision) {
-                    kept *= 1.0 - std::clamp(percent(base, "crash"), 0.0, 1.0);
-                }
                 if (number(effects, "asset_price") > 0.0) {
                     homes.push_back(buy(period, now, inflation));
                     once -= homes.back().upfront;
@@ -264,10 +280,15 @@ std::optional<int> recheck(const Life& life, const LifeStep& step, const Holding
             locked = std::max(locked - needed, 0.0);
         }
         double owned = 0.0;
+        double interest = 0.0;
         for (const Home& home : homes) {
             owned += home.value - home.owed;
             housing += age - home.bought < mortgage_years ? home.monthly * 12.0 / prices : 0.0;
+            interest += age - home.bought < mortgage_years ? deductible_interest(home) / prices : 0.0;
         }
+        PayRules filing = rules;
+        filing.is_married = rules.is_married || is_married;
+        pay += tax_saved_by_interest(household, Money{std::llround(interest * 100.0)}, prices, filing).cents / 100.0;
 
         const auto differs = [](Money shown, double worked_out) { return std::abs(shown.cents / 100.0 - worked_out) > 1.0; };
         if (differs(year.pay_today, pay) || differs(year.housing_today, housing) || differs(year.costs_today, housing + spent) ||
