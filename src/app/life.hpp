@@ -56,12 +56,20 @@
  *   market_drop       percent everything invested falls, once at from_age
  *   spending          percent of every cost that is still spent, other than
  *                     costs this same decision sets, a mortgage and
- *                     health_until_65 and the kids_ costs
+ *                     health_until_65, and the kids_ and partner_
+ *                     costs
  *   health_until_65   a yearly cost that ends when Medicare starts
- *   kids_daycare, kids_school, kids_college
+ *   kids_daycare, kids_school, kids_tuition, kids_college
  *                     yearly costs for each of two kids, born at from_age and
- *                     kids_apart years later: until school_from, then until
- *                     college_from, then for college_years
+ *                     kids_apart years later: until school_from, then both
+ *                     school and tuition until college_from, then for
+ *                     college_years
+ *   partner_comp      a partner's yearly pay before tax. From then on taxes are
+ *                     filed together, whether or not they work. Their 401(k)
+ *                     follows own_401k and match_401k
+ *   partner_until     your age when they stop working, apart from when you do
+ *   partner_costs     what they spend a year, housing left out. Empty: half of
+ *                     what you spend, as the OECD counts a second adult
  *   leave             what has to be left at lasts_to, a home included, for
  *                     earliest and earliest_safe. The largest on the path
  *                     counts. It changes nothing else
@@ -186,6 +194,7 @@ struct Decision {
     bool is_job = false;
     std::vector<LifeValue> effects;
     std::optional<Pay> pay;
+    std::optional<Partner> partner;
     std::optional<int> earliest;
     std::optional<int> earliest_safe;
     std::string warning;

@@ -93,9 +93,15 @@ std::string problem(const std::vector<Placed>& path, std::size_t index) {
             (other.decision->is_job || other.end > placed.start)) {
             return std::format("This starts after “{}” at {}, so you would be back at work.", other.decision->name, other.start);
         }
+        if (has(decision, "partner_comp") && has(*other.decision, "partner_comp") && other.end > placed.start) {
+            return std::format("You would still be married from “{}” too.", other.decision->name);
+        }
         if (has(decision, "asset_price") && has(*other.decision, "asset_price")) {
             return std::format("You would still own “{}” too. Selling a home is not counted.", other.decision->name);
         }
+    }
+    if (const LifeValue* until = find_effect(decision, "partner_until"); until != nullptr && until->value <= placed.start) {
+        return std::format("Your partner stops working when you're {}, before you marry, so their pay never counts.", until->value);
     }
     if (decision.kind == "Social Security" && placed.start < social_security_age) {
         return std::format("Social Security can't start before {}.", social_security_age);

@@ -263,6 +263,11 @@ struct Pay: Decodable {
     let takeHome: Int
 }
 
+struct Partner: Decodable {
+    let takeHome: Int
+    let saved: Int
+}
+
 struct Decision: Decodable, Identifiable {
     let name: String
     let about: String
@@ -270,6 +275,7 @@ struct Decision: Decodable, Identifiable {
     let untilDecision: String
     let warning: String
     let isJob: Bool
+    let partner: Partner?
     let isOn: Bool
     let fromAge: Int?
     let fromAgeFallback: Int?

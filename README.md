@@ -110,10 +110,12 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - The table under the chart splits each year into take-home pay, housing, other costs and what is saved. An amount to
   leave behind holds back the earliest age to retire until that much is left, a home included.
 - You have one job at a time: each lasts until the next one starts, or until you retire.
-- Kids' costs follow their ages: daycare, then after-school and camps, then college, for two kids two years apart.
+- Getting married adds a partner's pay with taxes filed together. They stop working at their own age, not yours.
+- Kids' costs follow their ages: daycare, then school with after-school and camps, then college, for two kids two years apart.
 - **Show a crash** puts a market crash in the year you stop working, in both the chart and the table.
 - `src/app/checks.hpp` points out plans that make no sense, such as two jobs at the same age, and years that cost more
   than they bring in. It never changes the numbers.
+- Dollar boxes add commas as you type, and take `500k` or `1.5m`.
 - Every box has a default, shown in grey: YNAB for the budget, the last year of contributions for the 401(k). Typing
   overrides it, and clearing the box brings it back.
 

@@ -106,6 +106,19 @@ Paycheck paycheck(Money total, const PayRules& rules) {
     return result;
 }
 
+Partner partner_adds(Money own, Money partner, const PayRules& rules) {
+    PayRules married = rules;
+    married.is_married = true;
+    const Paycheck both = paycheck(own + partner, married);
+    const Paycheck mine = paycheck(own, married);
+    const Paycheck theirs = paycheck(partner, married);
+    const auto extra_medicare = [](Money pay) { return std::max(pay.cents / 100.0 - joint.medicare_over, 0.0) * 0.009; };
+    const Money payroll = mine.payroll + theirs.payroll +
+                          money(extra_medicare(own + partner) - extra_medicare(own) - extra_medicare(partner));
+    const Money left = own + partner - both.federal - both.state - both.city - payroll - mine.own_401k - theirs.own_401k;
+    return {left - paycheck(own, rules).take_home, theirs.own_401k + theirs.match};
+}
+
 Money total_for(Money take_home, const PayRules& rules) {
     std::int64_t low = 0;
     std::int64_t high = std::max<std::int64_t>(take_home.cents, 0) * 4 + 100;

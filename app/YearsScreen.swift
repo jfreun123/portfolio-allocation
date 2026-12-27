@@ -22,7 +22,7 @@ struct YearsScreen: View {
     }
 
     private func amount(_ row: YearRow, _ field: String, _ figure: YearFigure, width: CGFloat = 104) -> some View {
-        EditCell(text: dollars(figure.typed), prompt: figure.filled.map { Format.dollars($0) } ?? "", width: width) {
+        EditCell(text: dollars(figure.typed), prompt: figure.filled.map { Format.dollars($0) } ?? "", width: width, isMoney: true) {
             store.setYear(row.year, field: field, value: $0)
         }
         .help(help(figure, Format.money))

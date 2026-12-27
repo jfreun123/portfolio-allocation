@@ -1323,6 +1323,13 @@ char* pf_life(const char* data_dir_text) {
         json.member_boolean("is_from_age_typed", decision.is_from_age_typed);
         optional_age("until_age", decision.until_age);
         optional_age("for_years", decision.for_years);
+        if (decision.partner) {
+            json.key("partner");
+            json.begin_object();
+            json.member_number("take_home", decision.partner->take_home.cents);
+            json.member_number("saved", decision.partner->saved.cents);
+            json.end_object();
+        }
         optional_age("earliest", decision.earliest);
         optional_age("earliest_safe", decision.earliest_safe);
         write_values("effects", decision.effects);

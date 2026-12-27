@@ -146,9 +146,9 @@ TEST_CASE("decisions can be added, renamed and deleted, and bad input is refused
     CHECK_FALSE(folder.decision("Have kids", "from_age", "30.5"));
     CHECK_FALSE(folder.base("growth", "1000"));
     CHECK_FALSE(folder.base("pay", "lots"));
-    CHECK_FALSE(app::rename_decision(folder.path, "Have kids", "Move"));
+    CHECK_FALSE(app::rename_decision(folder.path, "Have kids", "Pay more rent"));
     REQUIRE(app::rename_decision(folder.path, "Have kids", "Two kids"));
-    CHECK(folder.read().decisions[2].name == "Two kids");
+    CHECK(folder.read().decisions[4].name == "Two kids");
     REQUIRE(app::delete_decision(folder.path, "Two kids"));
     CHECK(folder.read().decisions.size() == app::decision_templates().size() - 1);
 }
@@ -385,10 +385,65 @@ TEST_CASE("daycare, school and college follow the age of each of two kids") {
     CHECK(costs(55) == 30'000);
     CHECK(costs(56) == 0);
     CHECK(life.decisions[0].warning.empty());
+    CHECK(folder.decision("Kids", "kids_tuition", "11000"));
+    const app::Life paying = folder.read();
+    CHECK(paying.steps.back().years[5].costs_today == Money{4'000'000});
+    CHECK(paying.steps.back().years[8].costs_today == Money{3'200'000});
+    CHECK(paying.steps.back().years[20].costs_today == Money{4'600'000});
+    CHECK(paying.steps.back().years[22].costs_today == Money{6'000'000});
     CHECK(folder.decision("Kids", "for_years", "22"));
     CHECK_FALSE(folder.read().decisions[0].warning.empty());
     CHECK(folder.decision("Kids", "for_years", "24"));
     CHECK(folder.read().decisions[0].warning.empty());
+}
+
+TEST_CASE("a partner keeps working after I retire, and stops at their own age") {
+    const Folder folder;
+    for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{
+             {"current_age", "30"}, {"end_age", "70"}, {"growth", "0"}, {"raise", "0"}, {"creep", "0"},
+             {"start", "1000000"}, {"comp", "100000"}, {"expense:Food", "20000"}, {"expense:Rent / owning", "30000"}}) {
+        CHECK(folder.base(item, value));
+    }
+    REQUIRE(app::add_decision(folder.path, "Get married", "Marry"));
+    REQUIRE(app::add_decision(folder.path, "Retire / FI", "Retire"));
+    CHECK(folder.decision("Retire", "from_age", "50"));
+    CHECK(folder.decision("Marry", "partner_comp", "80000"));
+    CHECK(folder.decision("Marry", "partner_until", "55"));
+    const app::Life life = folder.read();
+    const auto year = [&](int age) { return life.steps.back().years[static_cast<std::size_t>(age - 30)]; };
+    const app::PayRules rules{false, 0.06, 0.06};
+    const Money alone = app::paycheck(Money{10'000'000}, rules).take_home;
+    CHECK(year(31).pay_today == alone);
+    CHECK(year(32).pay_today == alone + app::partner_adds(Money{10'000'000}, Money{8'000'000}, rules).take_home);
+    CHECK(year(32).contributed_today == year(31).contributed_today + Money{960'000});
+    CHECK(year(32).costs_today == year(31).costs_today + Money{1'000'000});
+    CHECK(year(50).pay_today == app::partner_adds(Money{}, Money{8'000'000}, rules).take_home);
+    CHECK(year(54).pay_today == year(50).pay_today);
+    CHECK(year(55).pay_today == Money{});
+    CHECK(life.decisions[0].warning.empty());
+    CHECK(life.decisions[1].warning.empty());
+    CHECK(folder.decision("Marry", "partner_until", "31"));
+    CHECK_FALSE(folder.read().decisions[0].warning.empty());
+}
+
+TEST_CASE("paying more rent starts from a typical rent, never below today's, until kids or a home change it") {
+    const Folder folder;
+    for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{
+             {"current_age", "30"}, {"end_age", "50"}, {"growth", "0"}, {"raise", "0"}, {"creep", "0"},
+             {"pay", "200000"}, {"expense:Rent / owning", "24000"}}) {
+        CHECK(folder.base(item, value));
+    }
+    REQUIRE(app::add_decision(folder.path, "Have kids", "Kids"));
+    REQUIRE(app::add_decision(folder.path, "Pay more rent", "Rent"));
+    CHECK(folder.decision("Rent", "from_age", "31"));
+    CHECK(folder.decision("Kids", "from_age", "35"));
+    const auto rent = [&](std::size_t year) { return folder.read().steps.back().years[year].housing_today; };
+    CHECK(rent(0) == Money{2'400'000});
+    CHECK(rent(1) == Money{4'740'000});
+    CHECK(rent(4) == Money{4'740'000});
+    CHECK(rent(5) == Money{8'040'000});
+    CHECK(folder.base("expense:Rent / owning", "60000"));
+    CHECK(rent(1) == Money{6'000'000});
 }
 
 TEST_CASE("rent never comes on top of a home, whichever decision starts first") {
@@ -599,7 +654,8 @@ TEST_CASE("clearing what was typed brings the default back") {
     CHECK(folder.decision("Retire", "set:pay", "1000"));
     CHECK(folder.decision("Retire", "set:pay", ""));
     CHECK(folder.read().decisions[0].effects[0].value == 0);
-    REQUIRE(app::add_decision(folder.path, "Move", "Move"));
+    REQUIRE(app::add_decision(folder.path, "Something else", "Move"));
+    CHECK(folder.decision("Move", "set:expense:Rent / owning", ""));
     CHECK(folder.read().decisions[1].effects[0].value == 2'000'000);
     CHECK(folder.base("expense:Rent / owning", "30000"));
     CHECK(folder.read().decisions[1].effects[0].value == 3'000'000);

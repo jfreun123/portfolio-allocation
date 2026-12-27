@@ -21,7 +21,10 @@ struct LifeScreen: View {
     @State private var birth = Date()
 
     private static let today = ""
-    private static let kidItems = ["kids_daycare", "kids_school", "kids_college"]
+    private static let kidItems = ["kids_daycare", "kids_tuition", "kids_school", "kids_college"]
+    private static let schools = [("Public", 0), ("Public with a tutor", 6_000), ("Religious", 11_000), ("Private", 70_000)]
+    private static let colleges = [("Public, in state", 31_000), ("Public, out of state", 51_000), ("Private", 65_500)]
+    private static let ownAmount = -1
 
     private enum Unit { case age, dollars, percent }
     private enum Naming { case expense, decision }
@@ -122,8 +125,11 @@ struct LifeScreen: View {
             return (age, "\(decision.name) ends")
         }
         let college = life.decisions.filter { $0.isOn && (value($0, "kids_college") ?? 0) > 0 }.map { (start($0) + 18, "College starts") }
+        let stops = life.decisions.filter { $0.isOn && (value($0, "partner_comp") ?? 0) > 0 }.compactMap { married in
+            value(married, "partner_until").flatMap { $0 > start(married) ? ($0, "Partner stops working") : nil }
+        }
         let fallen = crash.map { [(fork($0), "Crash, down \(fall)")] } ?? []
-        return onPath.map { (fork($0), $0.decision) } + ends + college + fallen
+        return onPath.map { (fork($0), $0.decision) } + ends + college + stops + fallen
     }
 
     private func fork(_ step: LifeStep) -> Int {
@@ -464,7 +470,7 @@ struct LifeScreen: View {
     }
 
     private func isMoney(_ item: String) -> Bool {
-        isYearly(item) || ["one_off", "asset_price", "asset_help", "health_until_65", "leave"].contains(item) || item.hasPrefix("kids_")
+        isYearly(item) || ["one_off", "asset_price", "asset_help", "health_until_65", "leave", "partner_comp", "partner_costs"].contains(item) || item.hasPrefix("kids_")
     }
 
     private func isYearly(_ item: String) -> Bool {
@@ -595,7 +601,7 @@ struct LifeScreen: View {
                     baseField("I put into my 401(k)", "own_401k", .percent, about: ownShare)
                     baseField("Company adds", "match_401k", .percent, about: companyShare)
                     GridRow {
-                        InfoLabel(title: "Taxes filed as", detail: "Married means one joint return, with the pay here as the only income. It applies to every job in the plan.")
+                        InfoLabel(title: "Taxes filed as", detail: "Married means one joint return, with the pay here as the only income. It applies to every job in the plan. To marry later, use Add a decision, then Get married.")
                         Picker(
                             "Taxes filed as",
                             selection: Binding(
@@ -891,29 +897,91 @@ struct LifeScreen: View {
                 if let daycare = effect(decision, "kids_daycare") {
                     kidLine(decision, daycare, "Daycare", "until each is 4", "you're \(from) to \(from + 5)")
                 }
+                if let tuition = effect(decision, "kids_tuition") {
+                    kidLine(decision, tuition, "School", "from 4 to 17", "you're \(from + 4) to \(from + 19)", LifeScreen.schools)
+                }
                 if let school = effect(decision, "kids_school") {
                     kidLine(decision, school, "After-school and camps", "from 4 to 17", "you're \(from + 4) to \(from + 19)")
                 }
                 if let college = effect(decision, "kids_college") {
-                    kidLine(decision, college, "College", "for four years, from 18", "you're \(from + 18) to \(from + 23)")
+                    kidLine(decision, college, "College", "for four years, from 18", "you're \(from + 18) to \(from + 23)", LifeScreen.colleges)
                 }
             }
         }
     }
 
-    private func kidLine(_ decision: Decision, _ entry: LifeValue, _ name: String, _ when: String, _ ages: String) -> some View {
+    private func kidLine(
+        _ decision: Decision, _ entry: LifeValue, _ name: String, _ when: String, _ ages: String, _ kinds: [(String, Int)] = []
+    ) -> some View {
         GridRow {
             Text(name)
-            if entry.item == "kids_college" {
-                change(decision, entry.item, .dollars, width: 100)
-                Text("a year")
-            } else {
+            if kinds.isEmpty {
                 monthly(entry) { set(decision, entry.item, $0) }
                 Text("a month")
+            } else {
+                change(decision, entry.item, .dollars, width: 100)
+                Text("a year")
             }
-            Text(when).foregroundStyle(.secondary)
+            if kinds.isEmpty {
+                Text(when).foregroundStyle(.secondary)
+            } else {
+                kindPicker(decision, entry, name, kinds)
+            }
             Text(ages).foregroundStyle(.secondary)
             remove(name.lowercased()) { drop(decision, [entry.item]) }
+        }
+    }
+
+    private func kindPicker(_ decision: Decision, _ entry: LifeValue, _ name: String, _ kinds: [(String, Int)]) -> some View {
+        let known = kinds.first { $0.1 * 100 == entry.value }?.1
+        return Picker(
+            name,
+            selection: Binding(
+                get: { known ?? LifeScreen.ownAmount },
+                set: { cost in
+                    guard cost != LifeScreen.ownAmount, cost != known else { return }
+                    set(decision, entry.item, cost * 100 == entry.fallback ? "" : String(cost))
+                })
+        ) {
+            ForEach(kinds, id: \.1) { kind in Text(kind.0).tag(kind.1) }
+            if known == nil { Text("My own amount").tag(LifeScreen.ownAmount) }
+        }
+        .labelsHidden()
+        .frame(width: 170, height: 22)
+        .help("Fills in a typical yearly cost for each kid. Type over it for a school you have in mind")
+    }
+
+    private func partner(_ decision: Decision) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 7) {
+                GridRow {
+                    Text("Partner's total pay")
+                    change(decision, "partner_comp", .dollars, width: 100)
+                    Text("a year, before tax").foregroundStyle(.secondary)
+                }
+                if value(decision, "partner_until") != nil {
+                    GridRow {
+                        Text("They work until you're")
+                        change(decision, "partner_until", .age, width: 100)
+                        Text("even if you retire first").foregroundStyle(.secondary)
+                    }
+                }
+                if let costs = effect(decision, "partner_costs") {
+                    GridRow {
+                        Text("Their own spending")
+                        monthly(costs) { set(decision, "partner_costs", $0) }
+                        Text("a month, besides housing").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if let adds = decision.partner {
+                Text(
+                    "In the first year, this adds \(Format.dollars(adds.takeHome)) a year to your take-home, after filing taxes together, and \(Format.dollars(adds.saved)) a year to 401(k)s."
+                )
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 620, alignment: .leading)
+            }
         }
     }
 
@@ -1030,6 +1098,7 @@ struct LifeScreen: View {
             if value(decision, "asset_price") != nil { home(decision) }
             if let percent = value(decision, "market_drop") { drop(decision, percent) }
             if let amount = value(decision, "one_off") { oneOff(decision, amount) }
+            if value(decision, "partner_comp") != nil { partner(decision) }
             if decision.effects.contains(where: { $0.item.hasPrefix("kids_") }) { kids(decision) }
             if isLong { costs(decision, expenses) }
             if !(isLong && !showsCosts ? others : lines).isEmpty || decision.pay != nil {
@@ -1150,7 +1219,7 @@ struct LifeScreen: View {
 
     private func moneyNote(_ decision: Decision) -> some View {
         InfoLabel(
-            title: "You type today's dollars. Amounts “at \(start(decision))” are future dollars",
+            title: decision.partner != nil ? "All in today's dollars" : "You type today's dollars. Amounts “at \(start(decision))” are future dollars",
             detail: "Type what it would be if it happened now. The plan raises it with prices, by \(plain(life.value("raise") ?? 0)) a year, up to the age it starts and every year after.\n\nToday's dollars: what it would cost now.\n\nFuture dollars: the bigger number you'd really see on a paycheck or bill at that age, after prices rise. Both buy the same things."
         )
         .font(.callout)
