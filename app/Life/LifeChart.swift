@@ -25,7 +25,7 @@ struct LifeChart: View {
         let notes = (plan?.years ?? []).map { year in
             let other = life.isChanged ? unchanged[year.age].map { "\(LifeText.short($0)) if nothing changed" } : nil
             return (year.age, ChartNote(
-                title: "\(LifeText.short(year.savings(in: dollars))) at \(year.age), \(dollars == .today ? "in today's dollars" : "in actual dollars")",
+                title: "\(LifeText.short(year.savings(in: dollars))) at \(year.age), \(dollars == .today ? "in today's money" : "in actual dollars")",
                 detail: [other, events[year.age]].compactMap { $0 }.joined(separator: "\n")))
         }
         return Dictionary(notes, uniquingKeysWith: { $1 })

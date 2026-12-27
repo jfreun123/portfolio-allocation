@@ -149,6 +149,19 @@ final class Folder {
     #expect(life.setbacks.contains { $0.bet == "growth" })
 }
 
+@Test func betsAreSpelledOut() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "growth", "8")
+    try folder.add("Change jobs", at: 32)
+    try folder.set("decision", "Change jobs", "comp", "700000")
+    try folder.add("Get married", at: 33)
+    try folder.set("decision", "Get married", "partner_comp", "150000")
+    let life = try folder.life()
+    #expect(life.bets.dropFirst().map(\.text) == ["You land a $700K job at 32", "It lasts for good", "You get married at 33", "Your partner earns $150K a year", "Investments grow 8% a year"])
+    #expect(life.bets.first?.text.hasSuffix("job until 32") == true)
+    #expect(life.decisions.map(life.bet) == [.work, .family])
+}
+
 @Test func typedCostAlwaysShowsWhatItWas() throws {
     let folder = try Folder()
     try folder.add("Have kids", at: 32)

@@ -16,7 +16,7 @@ struct NowSettings: View {
         GridRow {
             InfoLabel(
                 title: "Inflation",
-                detail: "Pay, 401(k) and costs all rise by this much each year, so your pay keeps up with prices but never gets ahead. For a real raise, add a decision.\n\nEverything is shown in today's dollars, so this mostly matters for a mortgage, which gets easier to pay as prices rise.")
+                detail: "Pay, 401(k) and costs all rise by this much each year, so your pay keeps up with prices but never gets ahead. For a real raise, add a decision.\n\nEverything is shown in today's money, so this mostly matters for a mortgage, which gets easier to pay as prices rise.")
             AmountField(entry: life.entry("raise"), unit: .percent) { store.setLife("base", "", "raise", $0) }
         }
         baseField("I put into my 401(k)", "own_401k", .percent, about: life.ownShare)
@@ -58,7 +58,7 @@ struct NowSettings: View {
                         detail: "How much your investments grow in a typical year, before tax, with inflation included. Yours is \(LifeText.percent((life.value("growth") ?? 0) - life.inflation)) after inflation.\n\n"
                             + "Your mix suggests \(LifeText.percent(life.mixGrowth)): \(life.stocksPercent)% in stocks at 7.5% a year, which is about what big banks forecast, and the other \(100 - life.stocksPercent)% at 4%. US stocks have done better than that in the past, closer to 10%, but no one can promise it again.\n\n"
                             + "This matters more than any other number here. One point less over 40 years can cut the result by a third.")
-                    BetMark()
+                    BetMark(kind: .market)
                 }
                 AmountField(entry: life.entry("growth"), unit: .percent) { store.setLife("base", "", "growth", $0) }
             }

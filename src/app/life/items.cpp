@@ -41,8 +41,11 @@ constexpr Item base_items[] = {
     {"bad_growth", growth},
     {"bad_job_years", age},
     {"bad_partner", part},
+    {"bad_job_late", age},
+    {"bad_kids_early", age},
     {"plan_b_spending", part},
     {"plan_b_leave", cost},
+    {"plan_b_skip_home", on_or_off},
 };
 
 constexpr Item decision_items[] = {

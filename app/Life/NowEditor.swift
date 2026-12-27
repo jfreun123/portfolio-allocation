@@ -22,7 +22,7 @@ struct NowEditor: View {
     var body: some View {
         HStack(alignment: .top, spacing: 24) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Budget now, in today's dollars").fontWeight(.semibold)
+                Text("Budget now, in today's money").fontWeight(.semibold)
                 BudgetTable(
                     budget: .today(life, contents: Ynab.savedContents), creep: 0, header: AnyView(totalPay), retirement: retirement,
                     addCost: { store.setLife("base", "", "expense:\($0)", "") },

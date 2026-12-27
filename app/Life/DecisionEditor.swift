@@ -54,7 +54,7 @@ struct DecisionEditor: View {
             let stage = budget.stage
             VStack(alignment: .leading, spacing: 10) {
                 DisclosureTitle(isShown: $showsBudget) {
-                    Text(decision.isWaiting ? "Budget if it starts, in today's dollars" : "Budget at \(life.start(decision)), in today's dollars").fontWeight(.semibold)
+                    Text(decision.isWaiting ? "Budget if it starts, in today's money" : "Budget at \(life.start(decision)), in today's money").fontWeight(.semibold)
                     if decision.isOn, !decision.isWaiting {
                         Text("Spend \(LifeText.perMonth(stage.spent)) a month,").foregroundStyle(.secondary)
                         Text(stage.saved < 0 ? "take \(LifeText.perYear(-stage.saved)) a year from savings" : "save \(LifeText.perYear(stage.saved)) a year")

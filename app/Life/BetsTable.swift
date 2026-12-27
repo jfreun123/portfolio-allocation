@@ -1,13 +1,17 @@
 import SwiftUI
 
 struct BetMark: View {
+    let kind: BetKind
+
     var body: some View {
-        Text("bet")
+        Text("BET")
             .font(.caption2)
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(Capsule().fill(Color.secondary.opacity(0.15)))
+            .fontWeight(.bold)
+            .foregroundStyle(.primary)
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2)
+            .background(Capsule().fill(kind.color.opacity(0.35)))
+            .fixedSize()
             .help("A bet: mostly out of your control. “What could go wrong” shows what happens if it doesn't work out")
     }
 }
@@ -36,6 +40,16 @@ struct BetsTable: View {
             Text("years, " + then(setback, otherwise: "then what you earn now"))
         case "job_lost":
             Text("You lose your job at \(setback.age), " + then(setback, otherwise: "then earn half of it"))
+        case "job_late":
+            Text("“\(setback.decision)” comes")
+            field("bad_job_late", .age, width: 40)
+            Text("years late")
+        case "kids_early":
+            Text("Kids come")
+            field("bad_kids_early", .age, width: 40)
+            Text("years early")
+        case "marry_never":
+            Text("You never get married, and nothing else changes")
         case "growth":
             Text("Investments grow")
             field("bad_growth", .percent)
@@ -82,6 +96,16 @@ struct BetsTable: View {
                 field("plan_b_leave", .dollars, width: 100)
                 Text("behind")
             }
+            ForEach(life.path.filter(\.ownsHome).prefix(1)) { home in
+                Toggle(
+                    "and skip “\(home.name)”",
+                    isOn: Binding(
+                        get: { life.value("plan_b_skip_home") == 1 },
+                        set: { store.setLife("base", "", "plan_b_skip_home", $0 ? "1" : "") })
+                )
+                .toggleStyle(.checkbox)
+                .help("Only counts if you haven't bought it by then. You'd keep paying rent instead, which can cost more than owning")
+            }
         }
         .lineLimit(1)
         .padding(.top, 10)
@@ -108,7 +132,10 @@ struct BetsTable: View {
             row(Text("Every bet pays off").fontWeight(.medium), runsOut: life.steps.last?.runsOut, earliest: life.retiring?.earliest, planB: nil)
             ForEach(life.setbacks) { setback in
                 row(
-                    title(setback), runsOut: setback.runsOut, earliest: setback.earliest,
+                    HStack(spacing: 6) {
+                        Image(systemName: BetKind(setback).icon).foregroundStyle(BetKind(setback).color).frame(width: 20)
+                        title(setback)
+                    }, runsOut: setback.runsOut, earliest: setback.earliest,
                     planB: (setback.planBRunsOut, setback.planBEarliest))
             }
             Divider()

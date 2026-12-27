@@ -102,7 +102,7 @@ struct BudgetTable: View {
             } else {
                 HStack(spacing: 6) {
                     InfoLabel(title: row.title, detail: row.detail)
-                    if row.isBet { BetMark() }
+                    if row.isBet { BetMark(kind: row.id == "comp" ? .work : .family) }
                 }
             }
             before(row.before, isShown: row.isChanged)

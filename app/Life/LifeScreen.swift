@@ -97,7 +97,7 @@ struct LifeScreen: View {
                 WarningLine(
                     text: "You'd spend more than you take home "
                         + (gap.firstAge == gap.lastAge ? "at \(gap.firstAge)" : "between \(gap.firstAge) and \(gap.lastAge)")
-                        + ", by up to \(Format.dollars(gap.worst / 12)) a month in today's dollars. It comes out of your savings.")
+                        + ", by up to \(Format.dollars(gap.worst / 12)) a month in today's money. It comes out of your savings.")
             }
             Spacer()
             if let struck = life.crashed.first {
@@ -118,7 +118,7 @@ struct LifeScreen: View {
     @ViewBuilder private func years(_ events: [Int: String]) -> some View {
         DisclosureTitle(isShown: $showsYears) {
             Text("Year by year").font(.title2).fontWeight(.semibold)
-            Text(dollars == .today ? "in today's dollars, so pay that keeps up with inflation looks flat" : dollars.phrase).foregroundStyle(.secondary)
+            Text(dollars == .today ? "in today's money, so pay that keeps up with inflation looks flat" : dollars.phrase).foregroundStyle(.secondary)
         }
         .help("Every year of your plan, with what you have saved by then, and a chart of it")
         if showsYears, let plan {
@@ -142,7 +142,7 @@ struct LifeScreen: View {
                 if life.steps.isEmpty {
                     Text("Add your date of birth under “What I do now” to see where you end up.").font(.title3)
                 } else {
-                    LifeAnswer(life: life, plan: plan, hasCrash: crash != nil)
+                    LifeAnswer(life: life, plan: plan, hasCrash: crash != nil, opened: $opened)
                 }
                 Sealed { decisions }
                 if !life.steps.isEmpty { results }

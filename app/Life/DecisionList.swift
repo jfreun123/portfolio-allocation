@@ -36,10 +36,10 @@ struct DecisionList: View {
 
     private var headings: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            Color.clear.frame(width: 196, height: 1)
+            Color.clear.frame(width: 214, height: 1)
             Text("Starts").frame(width: 48, alignment: .trailing)
             Text("Ends").frame(width: 58, alignment: .leading)
-            Text("At \(life.lastAge)" + (hasCrash ? ", no crash" : "") + ",\nin today's dollars")
+            Text("At \(life.lastAge)" + (hasCrash ? ", no crash" : "") + ",\ntoday's money")
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: .infinity, alignment: .trailing)
         }
@@ -122,7 +122,11 @@ private struct DecisionRow: View {
         HStack(spacing: 12) {
             toggle
             Button { opened = name } label: {
-                Text(decision?.name ?? "What I do now").fontWeight(.medium).frame(width: 158, alignment: .leading).contentShape(Rectangle())
+                HStack(spacing: 6) {
+                    Text(decision?.name ?? "What I do now").fontWeight(.medium)
+                    if let kind = decision.flatMap(life.bet) { BetMark(kind: kind) }
+                }
+                .frame(width: 176, alignment: .leading).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .help("See and change this")

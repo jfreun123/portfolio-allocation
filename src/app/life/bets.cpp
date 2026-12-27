@@ -50,19 +50,6 @@ Decision new_job(int age, Money total) {
     return job;
 }
 
-Life with_plan_b(Life plan, const Amounts& base, int age) {
-    Decision less{.name = "Plan B", .kind = "Plan B", .is_on = true, .from_age = age, .is_from_age_typed = true};
-    put_typed(less.effects, "spending", std::llround(whole_percent - amount_of(base, "plan_b_spending")));
-    put_typed(less.effects, "add:expense:Rent / owning", 0);
-    for (Decision& decision : plan.decisions) {
-        if (has_item(decision, "leave")) {
-            put_typed(decision.effects, "leave", std::llround(amount_of(base, "plan_b_leave")));
-        }
-    }
-    plan.decisions.push_back(std::move(less));
-    return plan;
-}
-
 struct Pending {
     Setback setback;
     std::future<Outcome> worse;
@@ -102,10 +89,13 @@ public:
 
     std::vector<Setback> all() {
         never_happens();
+        comes_late();
         ends_early();
         lose_job();
-        grow_less();
+        never_marry();
         partner_earns_less();
+        kids_come_early();
+        grow_less();
         std::vector<Setback> done;
         for (Pending& pending : found_) {
             done.push_back(pending.finish());
@@ -119,10 +109,27 @@ private:
     int begins(std::size_t index) const { return start_age(life_.decisions[index], now_); }
     std::string name(const std::optional<std::size_t>& index) const { return index ? life_.decisions[*index].name : std::string{}; }
 
+    Life with_plan_b(Life plan, int age) const {
+        Decision less{.name = "Plan B", .kind = "Plan B", .is_on = true, .from_age = age, .is_from_age_typed = true};
+        put_typed(less.effects, "spending", std::llround(whole_percent - amount_of(base_, "plan_b_spending")));
+        put_typed(less.effects, "add:expense:Rent / owning", 0);
+        for (Decision& decision : plan.decisions) {
+            if (has_item(decision, "leave")) {
+                put_typed(decision.effects, "leave", std::llround(amount_of(base_, "plan_b_leave")));
+            }
+        }
+        for (std::size_t i = 0; i < life_.decisions.size() && amount_of(base_, "plan_b_skip_home") != 0.0; ++i) {
+            const bool is_bought = begins(i) < age;
+            plan.decisions[i].is_on = plan.decisions[i].is_on && (is_bought || !owns_home(life_.decisions[i]));
+        }
+        plan.decisions.push_back(std::move(less));
+        return plan;
+    }
+
     void add(std::string bet, const std::optional<std::size_t>& decision, const std::optional<std::size_t>& next, int age, const Life& plan) {
         found_.push_back({.setback = {.bet = std::move(bet), .decision = name(decision), .next = name(next), .age = age},
                           .worse = std::async(std::launch::async, outcome, plan, today_),
-                          .saved = std::async(std::launch::async, outcome, with_plan_b(plan, base_, age), today_)});
+                          .saved = std::async(std::launch::async, outcome, with_plan_b(plan, age), today_)});
     }
 
     void never_happens() {
@@ -132,6 +139,31 @@ private:
         Life plan = given_;
         plan.decisions[*best_].is_on = false;
         add("job_never", best_, std::nullopt, begins(*best_), plan);
+    }
+
+    void comes_late() {
+        if (!best_ || begins(*best_) <= now_) {
+            return;
+        }
+        const int age = begins(*best_) + static_cast<int>(amount_of(base_, "bad_job_late"));
+        if (age >= std::min(stops_, next_ ? begins(*next_) : stops_)) {
+            return;
+        }
+        Life plan = given_;
+        start_at(plan.decisions[*best_], age);
+        add("job_late", best_, std::nullopt, begins(*best_), plan);
+    }
+
+    void kids_come_early() {
+        for (std::size_t i = 0; i < life_.decisions.size(); ++i) {
+            const Decision& kids = life_.decisions[i];
+            if (kids.is_on && kids.kind == kinds::have_kids && begins(i) > now_) {
+                Life plan = given_;
+                start_at(plan.decisions[i], std::max(begins(i) - static_cast<int>(amount_of(base_, "bad_kids_early")), now_));
+                add("kids_early", i, std::nullopt, begins(i), plan);
+                return;
+            }
+        }
     }
 
     void ends_early() {
@@ -172,6 +204,21 @@ private:
             }
         }
         add("growth", std::nullopt, std::nullopt, now_, plan);
+    }
+
+    void never_marry() {
+        Life plan = given_;
+        std::optional<std::size_t> first;
+        for (std::size_t i = 0; i < plan.decisions.size(); ++i) {
+            const Decision& decision = life_.decisions[i];
+            if (decision.is_on && has_partner(decision) && begins(i) > now_) {
+                plan.decisions[i].is_on = false;
+                first = !first || begins(i) < begins(*first) ? std::optional{i} : first;
+            }
+        }
+        if (first) {
+            add("marry_never", first, std::nullopt, begins(*first), plan);
+        }
     }
 
     void partner_earns_less() {

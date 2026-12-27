@@ -32,7 +32,7 @@ struct OneOffPart: View {
                 edit.set("one_off", plain.isEmpty ? "" : (isWindfall ? "" : "-") + plain)
             }
             Text("once")
-            Text("in today's dollars").foregroundStyle(.secondary)
+            Text("in today's money").foregroundStyle(.secondary)
             RemoveButton("the one-time amount") { edit.drop(["one_off"]) }
         }
     }

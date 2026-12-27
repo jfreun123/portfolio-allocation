@@ -24,7 +24,7 @@ struct BenefitPart: View {
                 }
             }
             if cut > 0, cut < 1, parts.allSatisfy({ !$0.isTyped }) {
-                Text("Without a cut, that \(Format.dollars(total / 12)) a month would be \(Format.dollars(Int(Double(total) / (1 - cut)) / 12)), both in today's dollars.")
+                Text("Without a cut, that \(Format.dollars(total / 12)) a month would be \(Format.dollars(Int(Double(total) / (1 - cut)) / 12)), both in today's money.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -49,7 +49,7 @@ struct LeavePart: View {
                     detail: "What you want left at \(life.lastsTo). The ages at the top are the first that leave at least this much, counting any home you own. It doesn't change the chart.\n\n"
                         + "To give money while you're alive, use Add a decision, then One-time money.")
                 field("leave", .dollars, width: 104)
-                Text("at \(life.lastsTo), in today's dollars")
+                Text("at \(life.lastsTo), in today's money")
                 RemoveButton("this") { edit.drop(["leave"]) }
             }
             if decision.isOn { LegacyLine(life: life, wanted: decision.value("leave") ?? 0) }
@@ -65,7 +65,7 @@ private struct LegacyLine: View {
         let left = life.leftBehind
         let home = life.leftInHome ?? 0
         let isEnough = left.map { $0 >= wanted } ?? false
-        let parts = left.map { LifeText.short($0 - home) + (home > 0 ? " plus a home worth \(LifeText.short(home))" : "") + " in today's dollars" } ?? ""
+        let parts = left.map { LifeText.short($0 - home) + (home > 0 ? " plus a home worth \(LifeText.short(home))" : "") + " in today's money" } ?? ""
         let text: String
         if let left {
             text = isEnough

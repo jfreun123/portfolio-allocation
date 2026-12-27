@@ -277,8 +277,11 @@ void fill_base(Life& life, const Holdings& today) {
         {"retirement", today.contributed.cents},
         {"bad_job_years", 3},
         {"bad_partner", 5'000},
+        {"bad_job_late", 3},
+        {"bad_kids_early", 2},
         {"plan_b_spending", 2'000},
         {"plan_b_leave", 0},
+        {"plan_b_skip_home", 0},
     };
     for (const auto& [item, value] : usual) {
         const LifeValue* known = find_value(life.base, item);

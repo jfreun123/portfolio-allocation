@@ -11,7 +11,7 @@ struct StartAgeField: View {
             .frame(width: 42, alignment: .trailing)
             .padding(.trailing, 6)
             .help(
-                "Starts once you've saved \(LifeText.written(edit.decision.savingsGoal, .dollars)) in today's dollars"
+                "Starts once you've saved \(LifeText.written(edit.decision.savingsGoal, .dollars)) in today's money"
                     + (edit.decision.isWaiting ? ", which this plan never reaches in time" : ". The age moves when your plan does"))
     }
 
@@ -60,7 +60,7 @@ struct DecisionTiming: View {
         }
         .labelsHidden()
         .fixedSize()
-        .help("At a set age, or as soon as your savings and 401(k) reach an amount in today's dollars, not counting a home. The second one moves by itself when a bet goes wrong")
+        .help("At a set age, or as soon as your savings and 401(k) reach an amount in today's money, not counting a home. The second one moves by itself when a bet goes wrong")
     }
 
     private func title(_ other: Decision) -> String {

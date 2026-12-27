@@ -9,7 +9,7 @@ struct ChangeGrid: View {
 
     private var headings: some View {
         GridRow {
-            Text("In today's dollars").gridColumnAlignment(.leading)
+            Text("In today's money").gridColumnAlignment(.leading)
             Text("Before").help("What it is the year before this starts, with everything earlier in your plan")
             Text("")
             Text("A month").padding(.trailing, 6)

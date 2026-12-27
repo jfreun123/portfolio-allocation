@@ -67,7 +67,7 @@ struct StageTable: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("Your budget at each stage").font(.title2).fontWeight(.semibold)
-                Text("a year, \(dollars == .today ? "in today's dollars" : "in actual dollars"), as each stage begins").foregroundStyle(.secondary)
+                Text("a year, \(dollars == .today ? "in today's money" : "in actual dollars"), as each stage begins").foregroundStyle(.secondary)
                 Spacer()
                 DollarsPicker(inflation: inflation, dollars: $dollars)
             }

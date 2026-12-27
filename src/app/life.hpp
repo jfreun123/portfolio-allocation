@@ -32,6 +32,10 @@
  *   bad_growth, bad_job_years, bad_partner
  *                     how bad each bet could get: growth, how long the best job
  *                     lasts, and the percent of their pay a partner makes
+ *   bad_job_late      years later than planned the best job comes
+ *   bad_kids_early    years sooner than planned the kids come
+ *   plan_b_skip_home  1 to not buy a home that is still ahead by then. Off by
+ *                     default: the rent it replaces can cost more
  *   plan_b_spending, plan_b_leave
  *                     percent less to spend, housing aside, and what to leave
  *                     behind instead when a bet goes wrong

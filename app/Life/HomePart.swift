@@ -24,7 +24,7 @@ struct HomePart: View {
             HStack(spacing: 8) {
                 Text("Buy a home for")
                 field("asset_price", .dollars, width: 120)
-                Text("in today's dollars").foregroundStyle(.secondary)
+                Text("in today's money").foregroundStyle(.secondary)
                 RemoveButton("the home") {
                     edit.drop(["asset_price", "asset_growth", "asset_down", "asset_rate", "asset_help"])
                 }
@@ -62,7 +62,7 @@ struct HomePart: View {
                     Text("Its price goes up")
                     field("asset_growth", .percent, width: 74)
                     Text("a year")
-                    Text(priceTrend + " \(LifeText.short(Int(sums.atEnd))) in today's dollars at \(life.lastsTo)").foregroundStyle(.secondary)
+                    Text(priceTrend + " \(LifeText.short(Int(sums.atEnd))) in today's money at \(life.lastsTo)").foregroundStyle(.secondary)
                 }
             }
             if decision.value("asset_help") != nil {
@@ -76,9 +76,9 @@ struct HomePart: View {
                 }
             }
             Text(
-                "At \(life.start(decision)) the price tag would say \(LifeText.short(Int(sums.priceTag))), which is \(LifeText.short(Int(sums.price))) in today's dollars.\n" + (hasMortgage
-                    ? "\(LifeText.short(Int(sums.upFront))) up front, then about \(Format.dollars(Int(sums.monthly))) a month, both in today's dollars and already counted."
-                    : "\(LifeText.short(Int(sums.upFront))) in today's dollars comes out of your savings.")
+                "At \(life.start(decision)) the price tag would say \(LifeText.short(Int(sums.priceTag))), which is \(LifeText.short(Int(sums.price))) in today's money.\n" + (hasMortgage
+                    ? "\(LifeText.short(Int(sums.upFront))) up front, then about \(Format.dollars(Int(sums.monthly))) a month, both in today's money and already counted."
+                    : "\(LifeText.short(Int(sums.upFront))) in today's money comes out of your savings.")
             )
             .foregroundStyle(.secondary)
         }

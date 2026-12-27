@@ -1,10 +1,10 @@
 import SwiftUI
 
 enum Dollars: String, CaseIterable {
-    case today = "Today's dollars"
+    case today = "Today's money"
     case actual = "Actual dollars"
 
-    var phrase: String { self == .today ? "in today's dollars" : "in the actual dollars of each year" }
+    var phrase: String { self == .today ? "in today's money" : "in the actual dollars of each year" }
 
     func of(_ today: Int, _ priceLevel: Int) -> Int {
         self == .today ? today : Int((Double(today) * Double(priceLevel) / 1_000_000).rounded())
@@ -24,7 +24,7 @@ struct DollarsPicker: View {
         .fixedSize()
         .help(
             "Actual dollars are what you'd see on your bank statement that year, with prices up \(LifeText.percent(inflation)) a year. "
-                + "Today's dollars take that back out, so you can compare with now. Hover over a cost in any budget to see how it got there")
+                + "Today's money take that back out, so you can compare with now. Hover over a cost in any budget to see how it got there")
     }
 }
 
@@ -59,7 +59,7 @@ extension Life {
                 steps.append("\(LifeText.perMonth(now)) a month at \(age), after \(LifeText.percent(value("creep") ?? 0)) a year of lifestyle creep while you work")
             }
         } else {
-            steps.append("\(LifeText.perMonth(now)) a month at \(age), in today's dollars")
+            steps.append("\(LifeText.perMonth(now)) a month at \(age), in today's money")
         }
         if age > firstAge {
             let actual = Dollars.actual.of(now, priceLevel(at: age))
