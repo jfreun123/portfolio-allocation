@@ -7,7 +7,7 @@ for clang in "$HOME"/opt/anaconda3/envs/asan "$HOME"/anaconda3/envs/asan "$HOME"
         break
     fi
 done
-shards=12
+shards="$(getconf _NPROCESSORS_ONLN)"
 failed=0
 if [ $# -eq 0 ]; then
     set -- address undefined thread
@@ -19,7 +19,7 @@ for kind in $kinds; do
     if [ -d build/_deps/catch2-src ]; then
         set -- "$@" -DFETCHCONTENT_SOURCE_DIR_CATCH2="$PWD/build/_deps/catch2-src"
     fi
-    cmake "$@" >/dev/null && cmake --build "$folder" -j --target portfolio_tests >/dev/null || exit 1
+    cmake "$@" >/dev/null && cmake --build "$folder" -j "$shards" --target portfolio_tests >/dev/null || exit 1
     echo "$kind"
     running=""
     for shard in $(seq 0 $((shards - 1))); do

@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
-      - run: cmake --build build -j
+      - run: cmake --build build -j "$(sysctl -n hw.ncpu)"
       - run: ctest --test-dir build --output-on-failure
       - run: ./scripts/components.py write && git diff --exit-code docs/architecture.md
 
