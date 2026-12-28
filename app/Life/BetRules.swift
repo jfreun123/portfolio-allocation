@@ -65,6 +65,10 @@ extension Life {
         return isEnough ? ("money lasts", true) : ("leaves too little", false)
     }
 
+    var rentRises: String {
+        ((asTicked.first ?? self).value("creep") ?? 0) != 0 ? "rising with inflation and creep" : "rising with inflation"
+    }
+
     func homePriceAhead(_ home: Decision) -> Int {
         let price = home.value("asset_price") ?? 0
         let costsMore = isOn("wrong_home_cost") ? Double(value("bad_home_cost") ?? 0) / 10_000 : 0

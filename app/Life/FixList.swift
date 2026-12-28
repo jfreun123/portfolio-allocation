@@ -45,7 +45,7 @@ struct FixList: View {
                     field("plan_b_retire_age", .age, width: 40)
                     Text("not \(life.start(retiring))")
                     if let earliest = life.withPlanB.earliest {
-                        Text("\(earliest) is the first that works").foregroundStyle(.secondary)
+                        Text(life.jobSkipped(retiringAt: earliest).map { "\(earliest) works, without “\($0)”" } ?? "\(earliest) is the first that works").foregroundStyle(.secondary)
                         Button("Use \(earliest)") { store.setLife("base", "", [("plan_b_retire_age", String(earliest)), ("plan_b_retire", "1")]) }
                             .buttonStyle(.link)
                             .disabled(life.isOn("plan_b_retire") && life.value("plan_b_retire_age") == earliest)
@@ -79,11 +79,12 @@ struct FixList: View {
             }
             if !life.path.contains(where: \.ownsHome) {
                 fix("plan_b_cap_rent") {
-                    Text("Never pay more than")
+                    Text("Rent for up to")
                     rent
-                    Text("a month in rent")
+                    Text("a month today")
+                    Text(life.rentRises).foregroundStyle(.secondary)
                 }
-                .help("Lowers every rent in your plan that's above this, such as when you marry, have kids or retire. Lower rents stay as they are")
+                .help("In today's money, \(life.rentRises). Lowers every rent in your plan that's above this, such as when you marry, have kids or retire. Lower rents stay as they are")
             }
             if let home = life.homeAhead {
                 fix("plan_b_early_home") {
@@ -109,9 +110,9 @@ struct FixList: View {
                 fix("plan_b_skip_home") {
                     Text("Skip “\(home.name)” and rent for")
                     rent
-                    Text("a month")
+                    Text("a month today")
                 }
-                .help("Only counts if you haven't bought it by then. Starts from the rent you'd be paying just before you buy")
+                .help("The rent is in today's money, \(life.rentRises). Only counts if you haven't bought it by then. Starts from the rent you'd be paying just before you buy")
             }
         }
     }

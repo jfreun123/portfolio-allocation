@@ -537,3 +537,26 @@ final class Folder {
     try folder.set("base", "", "plan_b_retire_age", String(earliest - 1))
     #expect(try row(folder.life()).isGood == false)
 }
+
+@Test func rentSaysWhatItRisesWith() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "creep", "0")
+    #expect(try folder.life().rentRises == "rising with inflation")
+    try folder.set("base", "", "bad_creep", "2")
+    try folder.set("base", "", "wrong_creep", "1")
+    #expect(try folder.life().rentRises == "rising with inflation and creep")
+}
+
+@Test func aJobSkippedByRetiringIsSaid() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "comp", "240000")
+    try folder.add("Change jobs", at: 40)
+    try folder.set("decision", "Change jobs", "comp", "70000")
+    try folder.add("Retire / FI", at: 60)
+    #expect(try folder.life().workStory.count == 1)
+    try folder.set("base", "", "plan_b_retire", "1")
+    try folder.set("base", "", "plan_b_retire_age", "40")
+    #expect(try folder.life().workStory.last?.text == "No “Change jobs”: you retire at 40, just as it starts")
+    try folder.set("base", "", "plan_b_retire_age", "41")
+    #expect(try folder.life().workStory.told == "You earn $240K until 40, then $70K until you retire")
+}

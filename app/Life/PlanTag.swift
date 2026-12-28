@@ -11,7 +11,7 @@ extension Life {
             ("plan_b_early_home", "You buy \(value("plan_b_home_early") ?? 0) years earlier"),
             ("plan_b_wait_home", "You buy \(value("plan_b_home_wait") ?? 0) years later"),
             ("plan_b_cheaper_home", "You buy for \(LifeText.short(value("plan_b_home_price") ?? 0))"),
-            ("plan_b_cap_rent", "You never pay more than \(LifeText.perMonth(value("plan_b_rent") ?? 0)) a month in rent"),
+            ("plan_b_cap_rent", "You rent for up to \(LifeText.perMonth(value("plan_b_rent") ?? 0)) a month today"),
             ("plan_b_skip_home", "You rent instead of buying"),
         ]
     }

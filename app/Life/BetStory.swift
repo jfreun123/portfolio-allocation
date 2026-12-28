@@ -17,6 +17,19 @@ extension Life {
 
     private func ticked(_ bet: String, _ text: String) -> [StoryPart] { isTicked(bet) ? [StoryPart(text: text, isChanged: true)] : [] }
 
+    func jobSkipped(retiringAt age: Int) -> String? {
+        let shown = asTicked.first ?? self
+        return shown.path.first { job in
+            job.name != shown.retiring?.name && shown.start(job) == age && ((job.value("set:pay") ?? 0) > 0 || (job.value("comp") ?? 0) > 0)
+        }?.name
+    }
+
+    private var skippedStory: [StoryPart] {
+        let shown = asTicked.first ?? self
+        guard let age = shown.retiring.map(shown.start), let job = jobSkipped(retiringAt: age) else { return [] }
+        return [StoryPart(text: "No “\(job)”: you retire at \(age), just as it starts", isChanged: true)]
+    }
+
     var workStory: [StoryPart] {
         var words = ""
         let steps = story.pay.enumerated().filter { $0.offset == 0 || $0.element.total != story.pay[$0.offset - 1].total }.map(\.element)
@@ -28,6 +41,7 @@ extension Life {
         }
         let isPayChanged = counted.contains { BetKind($0) == .work && $0.bet != "side" }
         return [StoryPart(text: words.isEmpty ? "You don't work" : words, isChanged: isPayChanged)]
+            + skippedStory
             + ticked("side", "Side business earns \(short("good_side_pay")) a year until \(value("good_side_until") ?? 0)")
     }
 
