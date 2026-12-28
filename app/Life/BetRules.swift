@@ -32,7 +32,7 @@ extension Life {
             return before.runsOut == after.runsOut ? "no difference" : after.runsOut.map { "money runs out at \($0)" } ?? "money lasts"
         }
         if after.earliest == nil, before.earliest != nil, let broke = after.runsOut, let retiring, broke < start(retiring) { return "broke at \(broke)" }
-        guard let age = after.earliest else { return before.earliest != nil ? "never" : before.runsOut == after.runsOut ? "no difference" : "still never" }
+        guard let age = after.earliest else { return before.earliest != nil ? "never retire" : before.runsOut == after.runsOut ? "no difference" : "still never retire" }
         guard let planned = before.earliest else { return "at \(age)" }
         let years = abs(age - planned)
         return years == 0 ? "no difference" : "\(years) \(years == 1 ? "year" : "years") \(age > planned ? "later" : "sooner")"
@@ -53,7 +53,7 @@ extension Life {
     }
 
     func color(of outcome: BetOutcome, against before: BetOutcome) -> Color {
-        if ["no difference", "still never"].contains(change(from: before, to: outcome)) { return .secondary }
+        if ["no difference", "still never retire"].contains(change(from: before, to: outcome)) { return .secondary }
         return isWorse(outcome, than: before) ? Palette.critical : Palette.good
     }
 

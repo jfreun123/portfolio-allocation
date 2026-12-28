@@ -2,8 +2,8 @@ import SwiftUI
 
 extension Action {
     var effect: String {
-        guard couldStop || canStop else { return "still never" }
-        guard let months else { return canStop ? "makes it possible" : "never" }
+        guard couldStop || canStop else { return "still never retire" }
+        guard let months else { return canStop ? "makes it possible" : "never retire" }
         let size = abs(months)
         guard size > 0 else { return "under a month" }
         let years = size / 12

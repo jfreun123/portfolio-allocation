@@ -15,7 +15,11 @@
  */
 #pragma once
 
-#include "app/life.hpp"
+#include "app/life/life.hpp"
+
+#include <expected>
+#include <filesystem>
+#include <string_view>
 
 namespace portfolio::app {
 

@@ -4,7 +4,7 @@ struct HomeSums {
     let priceTag: Double
     let price: Double
     let upFront: Double
-    let leftOver: Double
+    let isPaidByFamily: Bool
     let monthly: Double
     let atEnd: Double
 
@@ -20,7 +20,7 @@ struct HomeSums {
         let help = Double(max(decision.value("asset_help") ?? 0, 0))
         let due = price * rate("asset_down", 10_000)
         upFront = max(due - help, 0)
-        leftOver = max(help - price, 0)
+        isPaidByFamily = price > 0 && help >= price
         monthly = HomeSums.payment(max(price - due - max(help - due, 0), 0), yearlyRate: rate("asset_rate", 0))
     }
 

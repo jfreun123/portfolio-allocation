@@ -1,5 +1,9 @@
 /*
- * What if: where net worth ends up if nothing changes, and after each decision.
+ * The words the rest of the planner speaks: a plan, its decisions, and what they
+ * lead to. Only types and the figures they share live here, so anything may
+ * include it and it includes nothing of the planner.
+ *
+ * A plan says where net worth ends up if nothing changes, and after each decision.
  *
  * Everything is in life.csv, one value a row, so new decisions are data and
  * never code:
@@ -161,7 +165,7 @@
  *                     Payments do not rise with prices
  *   asset_help        money someone else puts toward it. It pays the part due at
  *                     once first, then lowers the mortgage. Anything beyond
- *                     the price goes to savings
+ *                     what the home costs is not counted
  * where TARGET is pay, retirement, growth or expense:NAME.
  *
  * There is one path. steps[0] is life with no decisions, and each later step
@@ -230,46 +234,13 @@
  * tax_saved by filing together (below zero when it costs more), interest_saved
  * by deducting mortgage interest, benefit and
  * partner_benefit from Social Security, and extra for anything added on top.
- *
- * set_life with an empty value removes what was typed, which puts an item back
- * on its default and adds the item when it was not there. With kind "default"
- * an empty value removes the item altogether.
- *
- * A cost that is new to the base is also added to every marriage, so the two of
- * you share it there from the start.
- *
- * add_decision fills in a new decision from a template; the templates only
- * choose which changes are listed.
- *
- * life() reads the plan and runs the steps below in order. Each is a header in
- * app/life/ that can be used and tested alone:
- *   items             what a row may hold, its unit and its range
- *   file              life.csv on disk, and a plan from its rows
- *   templates         the kinds of decision
- *   defaults          every amount nobody typed
- *   path              the decisions that are on, and who is active when
- *   social_security, kids, home, teaching
- *                     one kind of cost or income each
- *   timing            when each decision starts and ends
- *   walk              lives a path out year by year
- *   stages            years with the same budget, grouped
- *   retire            the first age work could stop
- *   bets              the plan again with one thing gone wrong
- *   actions           the plan again with one thing done now
- *   replay            the plan again through real markets
- *   plans             saved plans side by side
- *   track             what really happened next to the plan
- * edit.cpp holds the functions that change the file.
  */
 #pragma once
 
 #include "app/tax.hpp"
-#include "core/csv.hpp"
 #include "core/money.hpp"
 
 #include <cstdint>
-#include <expected>
-#include <filesystem>
 #include <memory>
 #include <optional>
 #include <string>
@@ -500,17 +471,5 @@ struct Life {
     std::optional<Shortfall> shortfall;
     std::optional<int> mistake;
 };
-
-std::expected<Life, std::string> life_of(const CsvTable& table, const Holdings& today, std::optional<int> age_from_birth);
-std::expected<Life, std::string> life(const std::filesystem::path& data_dir, const Holdings& today,
-                                      std::optional<int> age_from_birth);
-std::expected<void, std::string> set_life(const std::filesystem::path& data_dir, const std::string& kind,
-                                          const std::string& name, const std::string& item, const std::string& value);
-std::vector<std::string> decision_templates();
-std::expected<void, std::string> add_decision(const std::filesystem::path& data_dir, const std::string& template_name,
-                                              const std::string& name);
-std::expected<void, std::string> rename_decision(const std::filesystem::path& data_dir, const std::string& from,
-                                                 const std::string& to);
-std::expected<void, std::string> delete_decision(const std::filesystem::path& data_dir, const std::string& name);
 
 }

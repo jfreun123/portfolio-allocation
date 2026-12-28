@@ -31,6 +31,7 @@ char* pf_years(const char* data_dir, const char* contribution_account);
 char* pf_life(const char* data_dir);
 char* pf_plans(const char* data_dir);
 char* pf_track(const char* data_dir);
+char* pf_replay(const char* data_dir, int first_year);
 char* pf_save_plan(const char* data_dir, const char* name);
 char* pf_use_plan(const char* data_dir, const char* name);
 char* pf_delete_plan(const char* data_dir, const char* name);

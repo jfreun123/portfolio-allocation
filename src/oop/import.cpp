@@ -51,7 +51,11 @@ std::expected<std::vector<SecurityInfo>, std::string> load_securities(const CsvT
 }
 
 std::expected<std::vector<SecurityInfo>, std::string> read_securities(const std::filesystem::path& data_dir) {
-    const auto table = read_csv(data_dir / "securities.csv");
+    const std::filesystem::path path = data_dir / "securities.csv";
+    if (!std::filesystem::exists(path)) {
+        return std::vector<SecurityInfo>{};
+    }
+    const auto table = read_csv(path);
     if (!table) {
         return std::unexpected(table.error());
     }
@@ -121,7 +125,7 @@ std::expected<ImportOutcome, std::string> import_positions(const broker::Export&
             const Money value = account->value();
             const Money gap = value < *source.reported_total ? *source.reported_total - value
                                                              : value - *source.reported_total;
-            std::int64_t allowed = source.positions.size();
+            auto allowed = static_cast<std::int64_t>(source.positions.size());
             if (value.cents / 20'000 > allowed) {
                 allowed = value.cents / 20'000;
             }

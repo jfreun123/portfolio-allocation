@@ -1,6 +1,6 @@
 #include "app/life/templates.hpp"
 
-#include "app/life.hpp"
+#include "app/life/life.hpp"
 
 #include <algorithm>
 

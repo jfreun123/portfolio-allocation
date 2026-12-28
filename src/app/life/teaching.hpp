@@ -18,12 +18,21 @@
  * New York doesn't. The 6% teachers pay in comes out of take-home pay.
  *
  * years_before are years already taught when a decision carries on from another.
+ *
+ * held is when the job starts and ends, and raise is yearly inflation.
  */
 #pragma once
 
-#include "app/life/path.hpp"
+#include "app/life/life.hpp"
+
+#include <optional>
 
 namespace portfolio::app {
+
+struct YearsHeld {
+    int start = 0;
+    std::optional<int> end;
+};
 
 struct Pension {
     int from = 0;
@@ -35,9 +44,9 @@ PayRules job_rules(const Decision& decision, PayRules rules);
 double steps_up(const Decision& decision, int years_in);
 Money total_after(const Decision& decision, int years_in);
 double take_home_added(const Decision& decision, int years_in, const PayRules& rules);
-std::optional<Pension> pension_of(const Decision& decision, const Path& path);
+std::optional<Pension> pension_of(const Decision& decision, YearsHeld held, double raise);
 double pension_at(const Pension& pension, int age, double raise);
 Money pension_after_tax(Money pension, Money household, const PayRules& rules);
-void fill_pension(Decision& decision, const Path& path);
+void fill_pension(Decision& decision, YearsHeld held, double raise);
 
 }

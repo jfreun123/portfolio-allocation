@@ -11,12 +11,6 @@ namespace portfolio::app {
 
 namespace {
 
-struct MarketYear {
-    double stocks = 0.0;
-    double bonds = 0.0;
-    double inflation = 0.0;
-};
-
 constexpr MarketYear market_years[] = {
     {0.4381, 0.0084, -0.0116}, {-0.0830, 0.0420, 0.0058}, {-0.2512, 0.0454, -0.0640},
     {-0.4384, -0.0256, -0.0932}, {-0.0864, 0.0879, -0.1027}, {0.4998, 0.0186, 0.0076},
@@ -58,7 +52,7 @@ constexpr int starts = static_cast<int>(std::size(market_years));
 class Replayed {
 public:
     Replayed(const Path& path, Savings start, int age)
-        : rules_(path), start_(start), age_(age), flows_(walk_with_benefits(path, start).flows) {
+        : rules_(path), start_(start), now_(path.current_age), age_(age), inflation_(rate_of(path.base, "raise")), flows_(walk_with_benefits(path, start).flows) {
         const auto first = std::find_if(flows_.begin(), flows_.end(), [&](const Flow& flow) { return flow.age == age; });
         ups_ = market_ups_and_downs(first == flows_.end() ? other_growth : first->growth);
     }
@@ -70,18 +64,57 @@ public:
             if (has_run_out(savings)) {
                 return flow.age;
             }
-            const int year = first + flow.age - age_;
-            const bool is_replayed = flow.age >= age_ && year < starts;
-            const double up = is_replayed ? ups_[static_cast<std::size_t>(year)] : 1.0;
-            rules_.close_year(savings, flow, (1.0 + flow.growth) * up - 1.0);
+            rules_.close_year(savings, flow, growth(flow, first));
         }
         return std::nullopt;
     }
 
+    std::vector<ReplayYear> years(int first) const {
+        std::vector<ReplayYear> found;
+        Savings savings = start_;
+        Savings planned = start_;
+        bool is_broke = false;
+        for (const Flow& flow : flows_) {
+            const double prices = std::pow(1.0 + inflation_, flow.age - now_);
+            const double later_prices = prices * (1.0 + inflation_);
+            const double grown = growth(flow, first);
+            ReplayYear row{.age = flow.age, .year = first_market_year + place(flow, first), .growth = (1.0 + grown) / (1.0 + inflation_) - 1.0};
+            if (is_replayed(flow, first)) {
+                row.market = market_years[place(flow, first)];
+            }
+            row.opened = today(savings.total() / prices);
+            rules_.open_year(savings, flow);
+            is_broke = is_broke || has_run_out(savings);
+            row.is_broke = is_broke;
+            row.made = today(savings.total() / prices * row.growth);
+            rules_.close_year(savings, flow, grown);
+            row.closed = today(savings.total() / later_prices);
+            row.moved = row.closed - row.opened - row.made;
+            rules_.open_year(planned, flow);
+            rules_.close_year(planned, flow, flow.growth);
+            row.planned = today(planned.total() / later_prices);
+            if (flow.age >= age_) {
+                found.push_back(row);
+            }
+        }
+        return found;
+    }
+
 private:
+    static Money today(double cents) { return Money{std::llround(cents)}; }
+    int place(const Flow& flow, int first) const { return first + flow.age - age_; }
+    bool is_replayed(const Flow& flow, int first) const { return flow.age >= age_ && place(flow, first) < starts; }
+
+    double growth(const Flow& flow, int first) const {
+        const double up = is_replayed(flow, first) ? ups_[static_cast<std::size_t>(place(flow, first))] : 1.0;
+        return (1.0 + flow.growth) * up - 1.0;
+    }
+
     SavingsRules rules_;
     Savings start_;
+    int now_ = 0;
     int age_ = 0;
+    double inflation_ = 0.0;
     std::vector<Flow> flows_;
     std::vector<double> ups_;
 };
@@ -129,6 +162,17 @@ std::optional<Replay> replay(Life life, Holdings today) {
     }
     found.safe_age = earliest_age(std::move(life), *stop, start, is_safe);
     return found;
+}
+
+std::vector<ReplayYear> replay_years(Life life, const Holdings& today, int first_year) {
+    const std::optional<std::size_t> stop = life.current_age ? last_stop(life) : std::nullopt;
+    const int first = first_year - first_market_year;
+    if (!stop || first < 0 || first >= starts) {
+        return {};
+    }
+    Path path = lay_out(life);
+    path.base["end_age"] = life.lasts_to;
+    return Replayed{path, savings_today(today, life), path.start(life.decisions[*stop])}.years(first);
 }
 
 }

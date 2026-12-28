@@ -1,5 +1,7 @@
+#include "app/life/edit.hpp"
+#include "app/life/work_out.hpp"
 #include "app/benefits.hpp"
-#include "app/life.hpp"
+#include "app/life/life.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 

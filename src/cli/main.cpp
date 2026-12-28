@@ -14,8 +14,10 @@
  * latest two.
  */
 #include "app/audit.hpp"
+#include "app/comparison.hpp"
 #include "app/estimate.hpp"
-#include "app/service.hpp"
+#include "app/import_file.hpp"
+#include "app/verify.hpp"
 #include "core/date.hpp"
 #include "core/money.hpp"
 #include "oop/allocation.hpp"

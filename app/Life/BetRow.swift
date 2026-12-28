@@ -109,7 +109,7 @@ struct BetRow: View {
             Text("Family adds")
             field("good_home_help", .dollars, width: 100)
             Text("toward your home")
-            if let left = leftOfHelp { Text("\(LifeText.short(left)) left over").foregroundStyle(.secondary) }
+            if let cost = life.homePaidByFamily { Text("it only costs \(LifeText.short(cost))").foregroundStyle(.secondary) }
         case "job_early":
             Text(job(setback.decision) + " comes")
             field("good_job_early", .age, width: 40)
@@ -188,7 +188,7 @@ struct BetRow: View {
         case "flat": "From now on, whatever you expect after that"
         case "creep", "creep_less": "How much more you spend each year on top of inflation, while you work"
         case "home_cost": "The price goes up, and its taxes and fees with it"
-        case "home_help": "A gift, so you don't pay it back. Anything the home doesn't need goes into your savings"
+        case "home_help": "A gift, so you don't pay it back. It stops at what the home costs then, in today's money. For cash on top, use \"You come into\""
         case "side": "What's left after tax, in today's money, from now on. It goes on after you retire, until that age"
         case "college_less": "Scholarships, financial aid or a cheaper school"
         case "job_never", "job_late": "You keep the job you have until then"
@@ -200,13 +200,6 @@ struct BetRow: View {
         if setback.isMoot, !setback.blockedBy.isEmpty { return "Untick “\(life.label(item: setback.blockedBy))” and this counts again" }
         if !setback.isTicked, !setback.opposite.isEmpty, life.isOn(setback.opposite) { return "Takes the place of “\(life.label(item: setback.opposite))”" }
         return detail
-    }
-
-    private var leftOfHelp: Int? {
-        let shown = life.asTicked.first ?? life
-        guard let home = shown.path.first(where: { $0.name == setback.decision }), let planned = life.path.first(where: { $0.name == setback.decision }) else { return nil }
-        let left = Double((planned.value("asset_help") ?? 0) + (life.value("good_home_help") ?? 0)) - HomeSums(home, life: shown).price
-        return left > 0 ? Int(left) : nil
     }
 
     var body: some View {

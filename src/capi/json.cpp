@@ -21,7 +21,7 @@ void Json::separate() {
 void Json::append_quoted(std::string_view text) {
     text_ += '"';
     for (const char c : text) {
-        const unsigned char byte = c;
+        const auto byte = static_cast<unsigned char>(c);
         if (c == '"' || c == '\\') {
             text_ += '\\';
             text_ += c;
@@ -95,9 +95,30 @@ void Json::member_number(std::string_view name, std::int64_t value) {
     number(value);
 }
 
+void Json::member_count(std::string_view name, std::size_t value) {
+    member_number(name, static_cast<std::int64_t>(value));
+}
+
 void Json::member_boolean(std::string_view name, bool value) {
     key(name);
     boolean(value);
+}
+
+void write_strings(Json& json, std::string_view name, const std::vector<std::string>& values) {
+    write_list(json, name, values, [](Json& to, const std::string& value) { to.string(value); });
+}
+
+void write_amounts(Json& json, std::string_view name, const std::vector<Money>& values) {
+    write_list(json, name, values, [](Json& to, Money value) { to.number(value.cents); });
+}
+
+void write_optional(Json& json, std::string_view name, const std::optional<std::int64_t>& value) {
+    json.key(name);
+    if (value) {
+        json.number(*value);
+    } else {
+        json.null();
+    }
 }
 
 }

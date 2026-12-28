@@ -318,7 +318,7 @@ final class Folder {
     #expect(told(-13) == "1 year 1 month later")
     #expect(told(24) == "2 years sooner")
     #expect(told(0) == "under a month")
-    #expect(told(nil) == "never")
+    #expect(told(nil) == "never retire")
 }
 
 @Test func kidCostsLastUntilTheYoungestIsDone() throws {
@@ -394,5 +394,21 @@ final class Folder {
     #expect(life.events[50] == "Sell the home")
     #expect(life.events[63] == "Pension starts")
     #expect(life.replay?.starts.count == 98)
-    #expect(try Engine.tracks(dataDirectory: folder.path).isEmpty)
+    #expect(try Engine.tracks(dataDirectory: folder.path).tracks.isEmpty)
+}
+
+@Test func familyPaysForNoMoreThanTheHome() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "comp", "300000")
+    try folder.add("Buy a home", at: 40)
+    try folder.set("decision", "Buy a home", "asset_price", "1000000")
+    try folder.set("decision", "Buy a home", "asset_growth", "0")
+    try folder.set("base", "", "right_home_help", "1")
+    try folder.set("base", "", "good_home_help", "100000")
+    #expect(try folder.life().homePaidByFamily == nil)
+    try folder.set("base", "", "good_home_help", "5000000")
+    let life = try folder.life()
+    let cost = try #require(life.homePaidByFamily)
+    #expect(cost > 0 && cost <= 100_000_000)
+    #expect(life.moneyStory.contains("Family pays for all"))
 }

@@ -260,7 +260,7 @@ Household household_in(const Year& year, const Path& path) {
 
 void add_pension(Year& year, const Path& path) {
     for (const Decision* decision : path.decisions) {
-        const std::optional<Pension> pension = pension_of(*decision, path);
+        const std::optional<Pension> pension = pension_of(*decision, {path.start(*decision), path.end(*decision)}, rate_of(path.base, "raise"));
         if (!pension || year.age < pension->from) {
             continue;
         }

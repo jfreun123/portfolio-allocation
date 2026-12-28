@@ -1,6 +1,7 @@
 #include "app/years.hpp"
 
-#include "app/estimate.hpp"
+#include "app/transactions.hpp"
+#include "app/year_facts.hpp"
 #include "core/csv.hpp"
 #include "oop/loader.hpp"
 
@@ -171,7 +172,7 @@ std::expected<void, std::string> set_year(const std::filesystem::path& data_dir,
     if (const auto valid = parse_year(name); !valid) {
         return std::unexpected(valid.error());
     }
-    const std::size_t column = std::find(header.begin(), header.end(), field) - header.begin();
+    const auto column = static_cast<std::size_t>(std::ranges::find(header, field) - header.begin());
     if (column == 0 || column == header.size()) {
         return std::unexpected(std::format("there is no yearly figure called '{}'", field));
     }

@@ -16,6 +16,18 @@ extension Life {
         return (words.isEmpty ? "You don't work" : words) + side
     }
 
+    var homePaidByFamily: Int? {
+        guard let bet = setbacks.first(where: { $0.bet == "home_help" }), let planned = path.first(where: { $0.name == bet.decision }) else { return nil }
+        let shown = asTicked.first ?? self
+        let sums = HomeSums(shown.path.first { $0.name == bet.decision } ?? planned, life: shown)
+        let given = Double((planned.value("asset_help") ?? 0) + (value("good_home_help") ?? 0))
+        return sums.price > 0 && given >= sums.price ? Int(sums.price) : nil
+    }
+
+    private var homeHelpStory: String {
+        homePaidByFamily.map { "Family pays for all \(LifeText.short($0)) of your home" } ?? "Family adds \(LifeText.short(value("good_home_help") ?? 0)) toward your home"
+    }
+
     var familyStory: String {
         var parts: [String] = []
         if let age = story.married {
@@ -47,7 +59,7 @@ extension Life {
         if isTicked("creep") { parts.append("Your spending creeps up \(LifeText.percent(value("bad_creep") ?? 0)) a year") }
         if isTicked("creep_less") { parts.append("Your spending creeps up \(LifeText.percent(value("good_creep") ?? 0)) a year") }
         if isTicked("home_cost") { parts.append("Your home costs \(LifeText.percent(value("bad_home_cost") ?? 0)) more") }
-        if isTicked("home_help") { parts.append("Family adds \(LifeText.short(value("good_home_help") ?? 0)) toward your home") }
+        if isTicked("home_help") { parts.append(homeHelpStory) }
         if isTicked("windfall") { parts.append("You come into \(LifeText.short(value("good_windfall") ?? 0)) at \(value("good_windfall_age") ?? 0)") }
         if isTicked("crash") { parts.append("The market falls \(LifeText.percent(value("crash") ?? 0)) the year you stop working") }
         if isTicked("benefits") { parts.append("Social Security pays nothing") }

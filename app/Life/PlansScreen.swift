@@ -37,7 +37,7 @@ struct PlansScreen: View {
     }
 
     private func age(_ age: Int?, _ plan: PlanSummary) -> String {
-        plan.stops == nil ? "not in this plan" : age.map { $0 >= plan.lastAge ? "never" : String($0) } ?? "never"
+        plan.stops == nil ? "not in this plan" : age.map { $0 >= plan.lastAge ? "never retire" : String($0) } ?? "never retire"
     }
 
     private func end(_ plan: PlanSummary) -> String {

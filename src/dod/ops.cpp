@@ -85,7 +85,7 @@ std::vector<Money> value_by_asset_class(const std::vector<Money>& by_category, c
 std::array<Money, tax_type_count> value_by_tax_type(const std::vector<Money>& by_account, const Universe& universe) {
     std::array<Money, tax_type_count> totals{};
     for (std::size_t account = 0; account < by_account.size(); ++account) {
-        const std::size_t slot = std::to_underlying(universe.account_tax_type[account]);
+        const auto slot = static_cast<std::size_t>(std::to_underlying(universe.account_tax_type[account]));
         totals[slot] += by_account[account];
     }
     return totals;

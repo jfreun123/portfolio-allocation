@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include "app/life.hpp"
+#include "app/life/life.hpp"
 #include "core/csv.hpp"
 
 namespace portfolio::app {

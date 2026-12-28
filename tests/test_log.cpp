@@ -1,4 +1,6 @@
-#include "app/life.hpp"
+#include "app/life/edit.hpp"
+#include "app/life/work_out.hpp"
+#include "app/life/life.hpp"
 #include "core/csv.hpp"
 #include "core/log.hpp"
 

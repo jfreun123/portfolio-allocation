@@ -7,8 +7,11 @@
  */
 #pragma once
 
-#include "app/life.hpp"
+#include "app/life/life.hpp"
 #include "core/date.hpp"
+
+#include <expected>
+#include <filesystem>
 
 namespace portfolio::app {
 

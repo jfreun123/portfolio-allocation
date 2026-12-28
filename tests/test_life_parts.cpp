@@ -1,3 +1,5 @@
+#include "app/life/edit.hpp"
+#include "app/life/work_out.hpp"
 #include "app/life/defaults.hpp"
 #include "app/life/file.hpp"
 #include "app/life/home.hpp"
@@ -239,8 +241,8 @@ TEST_CASE("a walk invests what is left each year") {
 
 TEST_CASE("work can stop once savings cover the rest") {
     Life life{.base = {{.item = "end_age", .value = 95}, {.item = "pay", .value = 200}, {.item = "expense:Food", .value = 100}},
-              .decisions = {decision("Retire / FI", 60, {{.item = "set:pay", .value = 0}})},
-              .current_age = 86};
+              .current_age = 86,
+              .decisions = {decision("Retire / FI", 60, {{.item = "set:pay", .value = 0}})}};
     CHECK(earliest_age(life, 0, Savings{}) == 91);
     CHECK(earliest_age(life, 0, Savings{.open = 1'000.0}) == 86);
     life.decisions[0].effects.push_back({.item = "leave", .value = 200});

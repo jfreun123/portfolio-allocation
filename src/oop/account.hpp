@@ -1,3 +1,6 @@
+/*
+ * One account at a broker and the holdings in it. It owns its holdings.
+ */
 #pragma once
 
 #include "core/money.hpp"

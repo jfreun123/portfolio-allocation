@@ -1,5 +1,6 @@
 #include "app/life/teaching.hpp"
 
+#include "app/life/amounts.hpp"
 #include "app/life/items.hpp"
 #include "app/life/templates.hpp"
 
@@ -68,26 +69,23 @@ double take_home_added(const Decision& decision, int years_in, const PayRules& r
     return static_cast<double>((paycheck(total, own).take_home - paycheck(decision.pay->check.total, own).take_home).cents);
 }
 
-std::optional<Pension> pension_of(const Decision& decision, const Path& path) {
+std::optional<Pension> pension_of(const Decision& decision, YearsHeld held, double raise) {
     const LifeValue* typed = find_value(decision.effects, "pension");
-    const std::optional<int> end = path.end(decision);
-    if (!is_teaching(decision) || typed == nullptr || !end) {
+    if (!is_teaching(decision) || typed == nullptr || !held.end) {
         return std::nullopt;
     }
-    const int start = path.start(decision);
-    const int years = decision.years_before + *end - start;
-    const bool is_early = years >= years_for_early && *end >= early_pension_age;
-    const int from = is_early ? *end : std::max(*end, pension_age);
+    const int years = decision.years_before + *held.end - held.start;
+    const bool is_early = years >= years_for_early && *held.end >= early_pension_age;
+    const int from = is_early ? *held.end : std::max(*held.end, pension_age);
     if (typed->is_typed) {
         return Pension{from, static_cast<double>(typed->value)};
     }
     if (years < years_to_earn_one) {
         return std::nullopt;
     }
-    const double raise = rate_of(path.base, "raise");
     double final_pay = 0.0;
-    for (int age = *end - years_averaged; age < *end; ++age) {
-        final_pay += static_cast<double>(total_after(decision, age - start).cents) * grown(raise, age - from) / years_averaged;
+    for (int age = *held.end - years_averaged; age < *held.end; ++age) {
+        final_pay += static_cast<double>(total_after(decision, age - held.start).cents) * grown(raise, age - from) / years_averaged;
     }
     return Pension{from, std::round(final_pay * share_of_final_pay(years))};
 }
@@ -108,9 +106,9 @@ Money pension_after_tax(Money pension, Money household, const PayRules& rules) {
     return pension - (paycheck(household + pension, rules).federal - paycheck(household, rules).federal);
 }
 
-void fill_pension(Decision& decision, const Path& path) {
+void fill_pension(Decision& decision, YearsHeld held, double raise) {
     if (is_teaching(decision) && has_item(decision, "pension") && decision.is_on) {
-        const std::optional<Pension> pension = pension_of(decision, path);
+        const std::optional<Pension> pension = pension_of(decision, held, raise);
         const LifeValue* typed = find_value(decision.effects, "pension");
         decision.pension_from = pension ? std::optional{pension->from} : std::nullopt;
         if (!typed->is_typed) {

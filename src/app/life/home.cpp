@@ -40,7 +40,7 @@ Home home_after(const Decision& decision, int bought_in, int since, double raise
     return {.worth = today * grown(rise, bought_in + since),
             .owed = owed,
             .repaid = repaid,
-            .upfront = std::max(due - help, 0.0) - std::max(help - price, 0.0),
+            .upfront = std::max(due - help, 0.0),
             .interest = std::max(repaid - (owed - owed_after), 0.0) * (usual > limit ? limit / usual : 1.0)};
 }
 

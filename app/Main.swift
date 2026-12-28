@@ -64,9 +64,9 @@ enum Main {
         if let life = try? Engine.life(dataDirectory: value(after: "--data") ?? "") {
             all.append(("life", AnyView(LifeScreen(life: life, scrolls: false, opens: value(after: "--open") ?? "", showsBudget: true))))
             all.append(("actions", AnyView(ActionsScreen(life: life, scrolls: false))))
-            all.append(("reasonable", AnyView(ReasonableScreen(life: life, scrolls: false))))
+            all.append(("reasonable", AnyView(ReasonableScreen(life: life, scrolls: false, replaying: value(after: "--replay").flatMap(Int.init)))))
             let directory = value(after: "--data") ?? ""
-            all.append(("track", AnyView(TrackScreen(life: life, tracks: try? Engine.tracks(dataDirectory: directory), scrolls: false))))
+            all.append(("track", AnyView(TrackScreen(life: life, report: try? Engine.tracks(dataDirectory: directory), scrolls: false))))
             all.append(("plans", AnyView(PlansScreen(life: life, plans: try? Engine.plans(dataDirectory: directory), scrolls: false))))
             all.append(("could-change", AnyView(CouldChangeScreen(life: life, scrolls: false))))
         }
@@ -110,7 +110,7 @@ enum Main {
                 Divider()
                 screen
             }
-            .environmentObject(Store(dataDirectory: ""))
+            .environmentObject(Store(dataDirectory: value(after: "--data")))
             .frame(width: 1280, height: CGFloat(Int(value(after: "--height") ?? "") ?? 900), alignment: .top)
             .background(Color.white)
             .environment(\.colorScheme, .light)

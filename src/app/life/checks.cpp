@@ -1,4 +1,4 @@
-#include "app/checks.hpp"
+#include "app/life/checks.hpp"
 
 #include "app/life/kids.hpp"
 
@@ -130,7 +130,7 @@ std::string problem(const std::vector<Placed>& path, std::size_t index, int now)
 
 }
 
-void check(Life& life) {
+void fill_warnings(Life& life) {
     for (Decision& decision : life.decisions) {
         if (decision.is_waiting) {
             decision.warning = decision.is_job ? "You never have that much saved before you stop working, so this never starts."

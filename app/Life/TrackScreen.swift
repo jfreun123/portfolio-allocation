@@ -7,9 +7,11 @@ extension Track {
 
 struct TrackScreen: View {
     let life: Life
-    let tracks: [Track]?
+    let report: Tracks?
     var scrolls = true
     @AppStorage("trackPeriod") private var period = "1 year"
+
+    private var tracks: [Track]? { report?.tracks }
 
     private var shown: Track? { tracks?.first { $0.period == period } ?? tracks?.last }
 
@@ -17,7 +19,7 @@ struct TrackScreen: View {
         let gap = abs(track.saved - track.plannedSaved)
         let isClose = Double(gap) <= Double(abs(track.plannedSaved)) * 0.05
         if isClose { return "Your saving is on track" }
-        return "You saved \(LifeText.short(gap)) \(track.saved > track.plannedSaved ? "more" : "less") than your plan counts on"
+        return "You put in \(LifeText.short(gap)) \(track.saved > track.plannedSaved ? "more" : "less") than your plan counts on"
     }
 
     private func moved(_ months: Int) -> String {
@@ -29,14 +31,18 @@ struct TrackScreen: View {
 
     private func signed(_ cents: Int) -> String { (cents > 0 ? "+" : "") + Format.dollars(cents) }
 
-    private func row(_ title: String, _ help: String, planned: Int, actual: Int) -> some View {
+    private func row(_ title: String, _ about: String, planned: Int, actual: Int, isTotal: Bool = false) -> some View {
         GridRow {
-            Text(title).help(help)
-            Text(Format.dollars(planned))
-            Text(Format.dollars(actual)).fontWeight(.medium)
-            Text(signed(actual - planned)).foregroundStyle(actual == planned ? Color.secondary : actual > planned ? Palette.good : Palette.critical)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).fontWeight(isTotal ? .semibold : .regular)
+                Text(about).font(.callout).foregroundStyle(.secondary)
+            }
+            Text(Format.dollars(planned)).fontWeight(isTotal ? .semibold : .regular)
+            Text(Format.dollars(actual)).fontWeight(isTotal ? .semibold : .medium)
+            Text(actual == planned ? "–" : signed(actual - planned))
+                .foregroundStyle(actual == planned ? Color.secondary : actual > planned ? Palette.good : Palette.critical)
         }
-        .frame(height: 34)
+        .frame(height: 52)
     }
 
     private func table(_ track: Track) -> some View {
@@ -49,14 +55,17 @@ struct TrackScreen: View {
             }
             .font(.callout)
             .foregroundStyle(.secondary)
+            .padding(.bottom, 6)
             Divider()
-            row("You saved", "Everything you put into your accounts, less what you took out", planned: track.plannedSaved, actual: track.saved)
+            row("You started with", "in your accounts on \(Format.snapshotLabel(track.from, showsAgo: false))", planned: track.opened, actual: track.opened)
             Divider()
-            row("Investments made", "Price moves, dividends and interest. You don't control this part", planned: track.plannedEarned, actual: track.earned)
+            row("+ Money you put in", "from your pay, less anything you took out", planned: track.plannedSaved, actual: track.saved)
+            Divider()
+            row("+ Money the market made you", "price changes, dividends and interest", planned: track.plannedEarned, actual: track.earned)
             Divider()
             row(
-                "Worth now", "What you'd have if the plan had been right, and what you do have", planned: track.opened + track.plannedSaved + track.plannedEarned,
-                actual: track.opened + track.saved + track.earned)
+                "= What you have now", "the three above, added up", planned: track.opened + track.plannedSaved + track.plannedEarned,
+                actual: track.opened + track.saved + track.earned, isTotal: true)
         }
         .font(.title3)
         .fixedSize()
@@ -73,7 +82,7 @@ struct TrackScreen: View {
                 }
                 if let pace = track.monthsAtPace {
                     Text(
-                        "You're saving \(LifeText.short(track.yearly)) a year and your plan counts on \(LifeText.short(track.yearlyPlanned)) this year. "
+                        "You're putting in \(LifeText.short(track.yearly)) a year and your plan counts on \(LifeText.short(track.yearlyPlanned)) this year. "
                             + (pace == 0 ? "That gap changes nothing." : "Keep that gap up until you retire, and it's \(moved(pace))."))
                 } else if !track.isLong {
                     Text("Pick a year or so to see where this pace leads. One bonus or a slow month decides anything shorter.").foregroundStyle(.secondary)
@@ -97,14 +106,15 @@ struct TrackScreen: View {
                             Text("\(Format.snapshotLabel(track.from)) to \(Format.snapshotLabel(track.to))").foregroundStyle(.secondary)
                             InfoLabel(
                                 title: "What this compares",
-                                detail: "What you really did, next to what your plan says for this year: how much you save, and how much your investments grow.\n\n"
-                                    + "Saved is every deposit into the accounts this app tracks, less anything you took out. Money that stayed in checking isn't counted. A company's 401(k) match is, when it shows up.\n\n"
+                                detail: "What you really did, next to what your plan says for this year: how much you put in, and how much the market adds.\n\n"
+                                    + "Money you put in is every deposit into the accounts this app tracks, less anything you took out. Money that stayed in checking isn't counted. A company's 401(k) match is, when it shows up.\n\n"
                                     + "It uses your plan as it is today, so changing the plan changes this too. Dollars are as they were, not adjusted for inflation.")
                                 .foregroundStyle(.secondary)
                         }
                     }
                     table(track)
                     meaning(track)
+                    if let goal = report?.goal { GoalPart(life: life, goal: goal) }
                 } else {
                     Text(tracks == nil ? "Working it out…" : "There's no history to compare yet. Build the weekly history under “Over time”, and add your date of birth under “What I want”.")
                         .font(.title3)

@@ -14,6 +14,12 @@
  *
  * safe_age is the first age that works in at least 90% of those years.
  *
+ * replay_years is one of those starts a year at a time, in today's money. Each
+ * year opens with what is saved, made is what markets did to it, and moved is the
+ * rest: spending, taxes, Social Security and anything bought or sold. planned is
+ * what the plan expects to be saved at the end of the same year. market is empty
+ * once the record has ended, and is_broke is set from the year the money ran out.
+ *
  * Returns are from Aswath Damodaran at NYU Stern, and inflation is the CPI.
  */
 #pragma once
@@ -25,7 +31,27 @@ namespace portfolio::app {
 inline constexpr int first_market_year = 1928;
 inline constexpr int safe_percent = 90;
 
+struct MarketYear {
+    double stocks = 0.0;
+    double bonds = 0.0;
+    double inflation = 0.0;
+};
+
+struct ReplayYear {
+    int age = 0;
+    int year = 0;
+    std::optional<MarketYear> market;
+    double growth = 0.0;
+    Money opened;
+    Money made;
+    Money moved;
+    Money closed;
+    Money planned;
+    bool is_broke = false;
+};
+
 std::vector<double> market_ups_and_downs(double planned_growth);
 std::optional<Replay> replay(Life life, Holdings today);
+std::vector<ReplayYear> replay_years(Life life, const Holdings& today, int first_year);
 
 }

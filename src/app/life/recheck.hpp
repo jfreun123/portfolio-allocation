@@ -3,7 +3,7 @@
  *
  * recheck takes the decisions and amounts life() settled on and works the
  * whole path out again, year by year, without using any of the code in
- * life.cpp. It asks "which decision decides this cost this year?" where life()
+ * walk.cpp. It asks "which decision decides this cost this year?" where life()
  * applies every change in turn, and pays a mortgage down month by month where
  * life() uses a formula. Taxes come from tax.hpp in both, so they are only
  * checked by its own tests.
@@ -13,7 +13,7 @@
  */
 #pragma once
 
-#include "app/life.hpp"
+#include "app/life/life.hpp"
 
 #include <optional>
 

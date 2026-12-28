@@ -1,3 +1,6 @@
+/*
+ * Turns a Portfolio into the data-oriented snapshot that holds the same thing.
+ */
 #pragma once
 
 #include "dod/snapshot.hpp"

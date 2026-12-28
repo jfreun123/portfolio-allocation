@@ -1,5 +1,7 @@
 #include "app/audit.hpp"
-#include "app/service.hpp"
+#include "app/import_file.hpp"
+#include "app/sources.hpp"
+#include "app/verify.hpp"
 #include "core/date.hpp"
 #include "oop/loader.hpp"
 
@@ -72,7 +74,7 @@ TEST_CASE("an import records broker totals and the audit holds accounts to them"
     CHECK(summary->warnings.empty());
 
     const Date date = parse_date("2026-03-01").value();
-    const std::vector<app::SourceRow> rows = app::read_sources(directory, date);
+    const std::vector<app::SourceRow> rows = app::read_sources(directory, date).value();
     REQUIRE(rows.size() == 2);
     CHECK(rows[0].account == "Brokerage");
     CHECK(rows[0].source == "positions file");

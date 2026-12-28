@@ -1,5 +1,6 @@
 #include "capi/life_json.hpp"
 
+#include "app/life/templates.hpp"
 #include "capi/json.hpp"
 
 #include <array>
@@ -9,25 +10,6 @@
 namespace portfolio::capi {
 
 namespace {
-
-void write_age(Json& json, std::string_view name, const std::optional<int>& age) {
-    json.key(name);
-    if (age) {
-        json.number(*age);
-    } else {
-        json.null();
-    }
-}
-
-template <typename Items, typename Write>
-void write_list(Json& json, std::string_view name, const Items& items, const Write& write) {
-    json.key(name);
-    json.begin_array();
-    for (const auto& item : items) {
-        write(json, item);
-    }
-    json.end_array();
-}
 
 void write_value(Json& json, const app::LifeValue& value) {
     json.begin_object();
@@ -93,8 +75,8 @@ void write_stage(Json& json, const app::Stage& stage) {
 
 void write_outcome(Json& json, const app::Outcome& outcome) {
     json.begin_object();
-    write_age(json, "runs_out", outcome.runs_out);
-    write_age(json, "earliest", outcome.earliest);
+    write_optional(json, "runs_out", outcome.runs_out);
+    write_optional(json, "earliest", outcome.earliest);
     json.end_object();
 }
 
@@ -129,10 +111,10 @@ void write_pay_from(Json& json, const app::PayFrom& pay) {
 void write_story(Json& json, const app::Story& story) {
     json.begin_object();
     write_list(json, "pay", story.pay, write_pay_from);
-    write_age(json, "married", story.married);
+    write_optional(json, "married", story.married);
     json.member_number("partner_pay", story.partner_pay.cents);
-    write_age(json, "partner_until", story.partner_until);
-    write_age(json, "first_kid", story.first_kid);
+    write_optional(json, "partner_until", story.partner_until);
+    write_optional(json, "first_kid", story.first_kid);
     json.member_number("growth", story.growth);
     json.member_number("raise", story.raise);
     json.end_object();
@@ -151,7 +133,7 @@ void write_action(Json& json, const app::Action& action) {
     json.begin_object();
     json.member("item", action.item);
     json.member("until", action.until);
-    write_age(json, "months", action.months);
+    write_optional(json, "months", action.months);
     json.member_number("saved", action.saved.cents);
     json.member_boolean("could_stop", action.could_stop);
     json.member_boolean("can_stop", action.can_stop);
@@ -161,13 +143,33 @@ void write_action(Json& json, const app::Action& action) {
 void write_replay(Json& json, const app::Replay& replay) {
     json.begin_object();
     json.member_number("age", replay.age);
-    write_age(json, "safe_age", replay.safe_age);
+    write_optional(json, "safe_age", replay.safe_age);
     write_list(json, "starts", replay.starts, [](Json& to, const app::ReplayStart& start) {
         to.begin_object();
         to.member_number("year", start.year);
-        write_age(to, "runs_out", start.runs_out);
+        write_optional(to, "runs_out", start.runs_out);
         to.end_object();
     });
+    json.end_object();
+}
+
+void write_replay_year(Json& json, const app::ReplayYear& year) {
+    const auto rate = [&](std::string_view name, double value) { json.member_number(name, std::llround(value * 10'000)); };
+    json.begin_object();
+    json.member_number("age", year.age);
+    json.member_number("year", year.year);
+    if (year.market) {
+        rate("stocks", year.market->stocks);
+        rate("bonds", year.market->bonds);
+        rate("inflation", year.market->inflation);
+    }
+    rate("growth", year.growth);
+    json.member_number("opened", year.opened.cents);
+    json.member_number("made", year.made.cents);
+    json.member_number("moved", year.moved.cents);
+    json.member_number("closed", year.closed.cents);
+    json.member_number("planned", year.planned.cents);
+    json.member_boolean("is_broke", year.is_broke);
     json.end_object();
 }
 
@@ -188,18 +190,18 @@ void write_decision(Json& json, const app::Decision& decision) {
     json.member_boolean("is_job", decision.is_job);
     json.member_boolean("is_on", decision.is_on);
     json.member_boolean("is_waiting", decision.is_waiting);
-    write_age(json, "from_age", decision.from_age);
-    write_age(json, "from_age_fallback", decision.from_age_fallback);
+    write_optional(json, "from_age", decision.from_age);
+    write_optional(json, "from_age_fallback", decision.from_age_fallback);
     json.member_boolean("is_from_age_typed", decision.is_from_age_typed);
-    write_age(json, "until_age", decision.until_age);
-    write_age(json, "for_years", decision.for_years);
+    write_optional(json, "until_age", decision.until_age);
+    write_optional(json, "for_years", decision.for_years);
     if (decision.partner) {
         json.key("partner");
         write_partner(json, *decision.partner);
     }
-    write_age(json, "earliest", decision.earliest);
-    write_age(json, "pension_from", decision.pension_from);
-    write_age(json, "earliest_leaving_nothing", decision.earliest_leaving_nothing);
+    write_optional(json, "earliest", decision.earliest);
+    write_optional(json, "pension_from", decision.pension_from);
+    write_optional(json, "earliest_leaving_nothing", decision.earliest_leaving_nothing);
     write_list(json, "milestones", decision.milestones, write_milestone);
     write_list(json, "effects", decision.effects, write_value);
     json.key("pay");
@@ -239,7 +241,7 @@ void write_year(Json& json, const app::LifeYear& year) {
 void write_step(Json& json, const app::LifeStep& step, std::span<const app::LifeYear> years) {
     json.begin_object();
     json.member("decision", step.decision);
-    write_age(json, "runs_out", step.runs_out);
+    write_optional(json, "runs_out", step.runs_out);
     write_list(json, "years", years, write_year);
     json.end_object();
 }
@@ -265,8 +267,8 @@ void write_plan(Json& json, const app::PlanSummary& plan) {
     json.member("problem", plan.problem);
     json.key("outcome");
     write_outcome(json, plan.outcome);
-    write_age(json, "safe_age", plan.safe_age);
-    write_age(json, "stops", plan.stops);
+    write_optional(json, "safe_age", plan.safe_age);
+    write_optional(json, "stops", plan.stops);
     write_money(json, "at_sixty", plan.at_sixty);
     write_money(json, "spent_after", plan.spent_after);
     json.member_number("at_end", plan.at_end.cents);
@@ -296,8 +298,20 @@ void write_track(Json& json, const app::Track& track) {
     json.member_number("planned_earned", track.planned.earned.cents);
     json.member_number("yearly", track.yearly.cents);
     json.member_number("yearly_planned", track.yearly_planned.cents);
-    write_age(json, "months", track.months);
-    write_age(json, "months_at_pace", track.months_at_pace);
+    write_optional(json, "months", track.months);
+    write_optional(json, "months_at_pace", track.months_at_pace);
+    json.end_object();
+}
+
+void write_goal(Json& json, const app::Goal& goal) {
+    json.begin_object();
+    json.member("from", format_date(goal.from));
+    json.member("to", format_date(goal.to));
+    json.member_number("opened", goal.opened.cents);
+    json.member_number("saved", goal.planned.saved.cents);
+    json.member_number("earned", goal.planned.earned.cents);
+    json.member_number("into_retirement", goal.into_retirement.cents);
+    json.member_number("once", goal.once.cents);
     json.end_object();
 }
 
@@ -316,7 +330,7 @@ void write_life(Json& json, const app::Life& life, const app::Today& today) {
         json.key("shortfall");
         write_shortfall(json, *life.shortfall);
     }
-    write_age(json, "mistake", life.mistake);
+    write_optional(json, "mistake", life.mistake);
     write_list(json, "stages", life.stages, write_stage);
     write_list(json, "setbacks", life.risks.setbacks, write_setback);
     write_list(json, "fixes", life.risks.fixes, write_fix);
@@ -329,7 +343,7 @@ void write_life(Json& json, const app::Life& life, const app::Today& today) {
     write_outcome(json, life.risks.together);
     json.key("with_plan_b");
     write_outcome(json, life.risks.with_plan_b);
-    write_age(json, "room", life.risks.room);
+    write_optional(json, "room", life.risks.room);
     json.key("story");
     write_story(json, life.risks.story);
     if (life.left_behind) {
@@ -337,8 +351,8 @@ void write_life(Json& json, const app::Life& life, const app::Today& today) {
         json.member_number("left_in_home", life.left_in_home.cents);
     }
     json.member("birth_date", today.birth ? format_date(*today.birth) : "");
-    write_age(json, "current_age", life.current_age);
-    write_age(json, "age_from_birth", today.age);
+    write_optional(json, "current_age", life.current_age);
+    write_optional(json, "age_from_birth", today.age);
     write_list(json, "templates", app::decision_templates(), [](Json& to, const std::string& name) { to.string(name); });
     write_list(json, "base", life.base, write_value);
     write_list(json, "decisions", life.decisions, write_decision);
@@ -364,11 +378,24 @@ std::string plans_json(const std::vector<app::PlanSummary>& plans) {
     return json.text();
 }
 
-std::string track_json(const std::vector<app::Track>& tracks) {
+std::string replay_json(const std::vector<app::ReplayYear>& years) {
     Json json;
     json.begin_object();
     json.member_boolean("ok", true);
-    write_list(json, "tracks", tracks, write_track);
+    write_list(json, "years", years, write_replay_year);
+    json.end_object();
+    return json.text();
+}
+
+std::string track_json(const app::TrackReport& report) {
+    Json json;
+    json.begin_object();
+    json.member_boolean("ok", true);
+    write_list(json, "tracks", report.tracks, write_track);
+    if (report.goal) {
+        json.key("goal");
+        write_goal(json, *report.goal);
+    }
     json.end_object();
     return json.text();
 }

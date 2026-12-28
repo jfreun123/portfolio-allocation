@@ -1,11 +1,13 @@
 #include "app/audit.hpp"
 
-#include "app/estimate.hpp"
-#include "app/service.hpp"
-#include "core/csv.hpp"
+#include "app/comparison.hpp"
+#include "app/distributions.hpp"
+#include "app/gains.hpp"
+#include "app/history_check.hpp"
+#include "app/sources.hpp"
+#include "core/lists.hpp"
 #include "dod/convert.hpp"
 #include "dod/ops.hpp"
-#include "import/positions.hpp"
 #include "oop/allocation.hpp"
 #include "oop/diff.hpp"
 #include "oop/import.hpp"
@@ -24,8 +26,6 @@ namespace {
 
 constexpr int large_price_move_percent = 20;
 constexpr int large_share_move_percent = 25;
-constexpr int loose_price_percent = 2;
-constexpr std::int64_t loose_cash_cents = 100;
 
 void add(AuditReport& report, std::string name, Verdict verdict, std::string detail) {
     if (verdict == Verdict::Fail) {
@@ -50,14 +50,6 @@ Money sum(const std::vector<oop::Slice>& slices) {
         total += slice.value;
     }
     return total;
-}
-
-std::int64_t magnitude(std::int64_t value) {
-    return value < 0 ? -value : value;
-}
-
-std::filesystem::path sources_path(const std::filesystem::path& data_dir, Date snapshot) {
-    return data_dir / "sources" / (format_date(snapshot) + ".csv");
 }
 
 void check_totals(AuditReport& report, const oop::Portfolio& portfolio, const oop::CategoryScheme& scheme) {
@@ -283,8 +275,12 @@ void check_gains(AuditReport& report, const std::filesystem::path& data_dir) {
 
 void check_sources(AuditReport& report, const std::filesystem::path& data_dir, const oop::Portfolio& portfolio,
                    Date date) {
-    const std::vector<SourceRow> rows = read_sources(data_dir, date);
-    if (rows.empty()) {
+    const auto rows = read_sources(data_dir, date);
+    if (!rows) {
+        add(report, "Each account matches the total its broker reported", Verdict::Warn, rows.error());
+        return;
+    }
+    if (rows->empty()) {
         add(report, "Each account matches the total its broker reported", Verdict::Warn,
             "this snapshot was saved before broker totals were recorded; sync or import again to record them");
         return;
@@ -292,7 +288,7 @@ void check_sources(AuditReport& report, const std::filesystem::path& data_dir, c
     std::vector<std::string> wrong;
     std::vector<std::string> stale;
     std::size_t compared = 0;
-    for (const SourceRow& row : rows) {
+    for (const SourceRow& row : *rows) {
         const oop::Account* account = portfolio.find_account(row.account);
         if (account == nullptr) {
             continue;
@@ -319,7 +315,7 @@ void check_sources(AuditReport& report, const std::filesystem::path& data_dir, c
             "no broker supplied an account total for this snapshot");
     } else {
         add(report, "Each account matches the total its broker reported", Verdict::Pass,
-            std::format("{} of {} accounts had a broker total and matched", compared, rows.size()));
+            std::format("{} of {} accounts had a broker total and matched", compared, rows->size()));
     }
     add(report, "Every account was refreshed for this snapshot", stale.empty() ? Verdict::Pass : Verdict::Warn,
         stale.empty() ? "all accounts are as of this snapshot's date" : joined(stale));
@@ -362,58 +358,9 @@ std::string_view to_string(Verdict verdict) {
 }
 
 std::int64_t allowed_gap_cents(std::size_t holdings, Money total) {
-    const std::int64_t rounding = holdings;
+    const auto rounding = static_cast<std::int64_t>(holdings);
     const std::int64_t proportional = magnitude(total.cents) / 20'000;
     return rounding > proportional ? rounding : proportional;
-}
-
-std::vector<SourceRow> read_sources(const std::filesystem::path& data_dir, Date snapshot) {
-    const std::filesystem::path path = sources_path(data_dir, snapshot);
-    if (!std::filesystem::exists(path)) {
-        return {};
-    }
-    const auto table = read_csv(path);
-    if (!table) {
-        return {};
-    }
-    const auto columns = table->columns({"account", "source", "reported_total", "as_of"});
-    if (!columns) {
-        return {};
-    }
-    const std::vector<std::size_t>& c = *columns;
-    std::vector<SourceRow> rows;
-    for (const std::vector<std::string>& cells : table->rows) {
-        SourceRow row{cells[c[0]], cells[c[1]], std::nullopt, cells[c[3]]};
-        if (!cells[c[2]].empty()) {
-            const auto total = parse_money(cells[c[2]]);
-            if (total) {
-                row.reported_total = *total;
-            }
-        }
-        rows.push_back(row);
-    }
-    return rows;
-}
-
-std::expected<void, std::string> write_sources(const std::filesystem::path& data_dir, Date snapshot,
-                                               const std::vector<SourceRow>& rows) {
-    const std::filesystem::path path = sources_path(data_dir, snapshot);
-    std::error_code error;
-    std::filesystem::create_directories(path.parent_path(), error);
-    if (error) {
-        return std::unexpected(std::format("cannot create {}: {}", path.parent_path().string(), error.message()));
-    }
-    std::ofstream file{path};
-    file << "account,source,reported_total,as_of\n";
-    for (const SourceRow& row : rows) {
-        file << std::format("{},{},{},{}\n", csv_field(row.account), csv_field(row.source),
-                            row.reported_total ? plain_money(*row.reported_total) : "", row.as_of);
-    }
-    file.close();
-    if (!file) {
-        return std::unexpected(std::format("cannot write {}", path.string()));
-    }
-    return {};
 }
 
 std::expected<AuditReport, std::string> audit(const std::filesystem::path& data_dir,
@@ -494,118 +441,6 @@ std::expected<AuditReport, std::string> audit(const std::filesystem::path& data_
         check_gains(report, data_dir);
     }
     return report;
-}
-
-std::expected<Verification, std::string> verify_against(const std::filesystem::path& data_dir,
-                                                        const std::filesystem::path& export_path) {
-    const auto text = read_text(export_path);
-    if (!text) {
-        return std::unexpected(text.error());
-    }
-    const auto exported = broker::parse_export(*text);
-    if (!exported) {
-        return std::unexpected(exported.error());
-    }
-    const auto scheme = oop::read_categories(data_dir);
-    if (!scheme) {
-        return std::unexpected(scheme.error());
-    }
-    const auto dates = oop::list_snapshots(data_dir);
-    if (!dates) {
-        return std::unexpected(dates.error());
-    }
-    if (dates->empty()) {
-        return std::unexpected("there is no snapshot to check against");
-    }
-    Date snapshot_date = dates->front();
-    for (Date candidate : *dates) {
-        if (candidate <= exported->as_of) {
-            snapshot_date = candidate;
-        }
-    }
-    const auto portfolio = oop::read_snapshot(data_dir, *scheme, snapshot_date);
-    if (!portfolio) {
-        return std::unexpected(portfolio.error());
-    }
-    const auto accounts = read_csv(data_dir / "accounts.csv");
-    if (!accounts) {
-        return std::unexpected(accounts.error());
-    }
-    std::vector<oop::SecurityInfo> securities;
-    if (std::filesystem::exists(data_dir / "securities.csv")) {
-        const auto loaded = oop::read_securities(data_dir);
-        if (!loaded) {
-            return std::unexpected(loaded.error());
-        }
-        securities = *loaded;
-    }
-
-    Verification result;
-    result.source = exported->source;
-    result.file_date = exported->as_of;
-    result.snapshot_date = snapshot_date;
-    const bool same_day = snapshot_date == exported->as_of;
-
-    for (const broker::Account& source : exported->accounts) {
-        const std::string name = oop::resolve_account(*accounts, source.name);
-        const oop::Account* account = portfolio->find_account(name);
-        if (account == nullptr) {
-            result.mismatches.push_back(Mismatch{name, "", "account is not in the snapshot", "missing", "present"});
-            continue;
-        }
-        std::vector<std::string> seen;
-        for (const broker::Position& position : source.positions) {
-            const std::string reported = position.is_cash ? "CASH" : position.symbol;
-            const oop::SecurityInfo* security = oop::find_security(securities, reported);
-            const std::string symbol = security != nullptr ? security->symbol : reported;
-            seen.push_back(symbol);
-            ++result.positions_checked;
-
-            const oop::Holding* holding = account->find(symbol);
-            if (holding == nullptr) {
-                if (position.market_value != Money{}) {
-                    result.mismatches.push_back(Mismatch{name, symbol, "position is not in the snapshot", "missing",
-                                                         format_money(position.market_value)});
-                }
-                continue;
-            }
-            if (position.shares) {
-                if (!holding->shares() || *holding->shares() != *position.shares) {
-                    result.mismatches.push_back(
-                        Mismatch{name, symbol, "share count differs",
-                                 holding->shares() ? format_quantity(*holding->shares()) : "none",
-                                 format_quantity(*position.shares)});
-                }
-            }
-            if (same_day && position.price && holding->price() && position.price->ten_thousandths > 0) {
-                const std::int64_t file_price = position.price->ten_thousandths;
-                const std::int64_t gap = magnitude(holding->price()->ten_thousandths - file_price);
-                if (gap * 100 > file_price * loose_price_percent) {
-                    result.mismatches.push_back(Mismatch{name, symbol,
-                                                         std::format("price differs by more than {}%",
-                                                                     loose_price_percent),
-                                                         format_price(*holding->price()),
-                                                         format_price(*position.price)});
-                }
-            }
-            if (same_day && !position.shares &&
-                magnitude((holding->value() - position.market_value).cents) > loose_cash_cents) {
-                result.mismatches.push_back(Mismatch{name, symbol, "value differs", format_money(holding->value()),
-                                                     format_money(position.market_value)});
-            }
-        }
-        for (const std::unique_ptr<oop::Holding>& holding : account->holdings()) {
-            bool found = false;
-            for (const std::string& symbol : seen) {
-                found = found || symbol == holding->symbol();
-            }
-            if (!found && holding->value() != Money{}) {
-                result.mismatches.push_back(Mismatch{name, holding->symbol(), "position is not in the file",
-                                                     format_money(holding->value()), "missing"});
-            }
-        }
-    }
-    return result;
 }
 
 }

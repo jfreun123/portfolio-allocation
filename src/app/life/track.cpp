@@ -1,11 +1,15 @@
 #include "app/life/track.hpp"
 
-#include "app/estimate.hpp"
+#include "app/gains.hpp"
+#include "app/life/work_out.hpp"
+#include "app/rebuild.hpp"
+#include "app/transactions.hpp"
 #include "app/life/actions.hpp"
 #include "app/life/file.hpp"
 #include "app/life/path.hpp"
 #include "app/life/retire.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 
@@ -31,10 +35,36 @@ Tally planned_over(Money opened, Money yearly, double growth, double years) {
     return {saved, earned};
 }
 
-std::expected<std::vector<Track>, std::string> track(const std::filesystem::path& data_dir, const Holdings& today,
-                                                     std::optional<int> age_from_birth) {
+Date goal_date(Date today) {
+    const bool is_next = static_cast<unsigned>(today.month()) >= months_for_next_year;
+    return Date{today.year() + std::chrono::years{is_next ? 1 : 0}, std::chrono::December, std::chrono::day{31}};
+}
+
+Goal goal(const std::vector<Flow>& flows, Money opened, Date today) {
+    Goal found{.from = today, .to = goal_date(today), .opened = opened};
+    double left = days_between(found.from, found.to) / days_in_a_year;
+    Money worth = opened;
+    for (const Flow& flow : flows) {
+        if (left <= 0.0) {
+            break;
+        }
+        const double part = std::min(left, 1.0);
+        const Money once{&flow == &flows.front() ? 0 : std::llround(flow.at_once)};
+        const Tally tally = planned_over(worth + once, Money{std::llround(flow.invested)}, flow.growth, part);
+        found.once += once;
+        found.planned.saved += tally.saved;
+        found.planned.earned += tally.earned;
+        found.into_retirement += Money{std::llround(flow.saved * part)};
+        worth += once + tally.saved + tally.earned;
+        left -= part;
+    }
+    return found;
+}
+
+std::expected<TrackReport, std::string> track(const std::filesystem::path& data_dir, const Holdings& today,
+                                              std::optional<int> age_from_birth) {
     if (!has_history(data_dir)) {
-        return std::vector<Track>{};
+        return TrackReport{};
     }
     const auto history = gains(data_dir);
     if (!history) {
@@ -49,7 +79,7 @@ std::expected<std::vector<Track>, std::string> track(const std::filesystem::path
         return std::unexpected(life.error());
     }
     if (life->steps.empty()) {
-        return std::vector<Track>{};
+        return TrackReport{};
     }
     const LifeYear& this_year = life->steps.back().years.front();
     const double growth = find_value(life->base, "growth")->value / 10'000.0;
@@ -86,7 +116,7 @@ std::expected<std::vector<Track>, std::string> track(const std::filesystem::path
         row.months = missed ? std::optional{-*missed} : std::nullopt;
         row.months_at_pace = is_long_enough ? months_sooner(plan, at_this_pace, today) : std::nullopt;
     }
-    return found;
+    return TrackReport{std::move(found), goal(life->steps.back().flows, history->total.value, history->to)};
 }
 
 }

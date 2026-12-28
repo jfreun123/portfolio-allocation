@@ -1,3 +1,6 @@
+/*
+ * How an account is taxed: taxable, Roth, traditional, or not known yet.
+ */
 #pragma once
 
 #include <cstddef>

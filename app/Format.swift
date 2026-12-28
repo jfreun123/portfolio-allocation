@@ -64,10 +64,10 @@ enum Format {
         }
     }
 
-    static func snapshotLabel(_ day: String) -> String {
+    static func snapshotLabel(_ day: String, showsAgo: Bool = true) -> String {
         guard let date = isoDay.date(from: day) else { return day }
         let ago = daysAgo(day)
-        return ago.isEmpty ? shortDay.string(from: date) : "\(shortDay.string(from: date)) (\(ago))"
+        return ago.isEmpty || !showsAgo ? shortDay.string(from: date) : "\(shortDay.string(from: date)) (\(ago))"
     }
 
     static func taxType(_ raw: String) -> String {

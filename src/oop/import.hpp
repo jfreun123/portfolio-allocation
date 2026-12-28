@@ -19,6 +19,8 @@
  *
  * Warnings flag places where shares times price disagrees with the market
  * value or account total the broker reported.
+ *
+ * read_securities is empty when there is no securities.csv yet.
  */
 #pragma once
 

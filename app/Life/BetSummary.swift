@@ -6,7 +6,16 @@ struct BetSummary: View {
     private func short(_ outcome: BetOutcome) -> String {
         guard let retiring = life.retiring else { return outcome.runsOut.map { "\($0)" } ?? "\(life.lastAge)+" }
         if let age = outcome.earliest { return "\(age)" }
-        return outcome.runsOut.map { $0 < life.start(retiring) ? "Broke at \($0)" : "Never" } ?? "Never"
+        return brokeBefore(retiring, outcome).map { "Broke at \($0)" } ?? "Never retire"
+    }
+
+    private func brokeBefore(_ retiring: Decision, _ outcome: BetOutcome) -> Int? {
+        outcome.runsOut.flatMap { $0 < life.start(retiring) ? $0 : nil }
+    }
+
+    private func whyNever(_ outcome: BetOutcome?) -> String? {
+        guard let retiring = life.retiring, let outcome, outcome.earliest == nil else { return nil }
+        return brokeBefore(retiring, outcome) == nil ? "money always runs out" : "so you never retire"
     }
 
     private func step(_ title: String, _ outcome: BetOutcome?, against before: BetOutcome?, hint: String) -> some View {
@@ -20,7 +29,7 @@ struct BetSummary: View {
                 .foregroundStyle(outcome == nil ? Color.secondary.opacity(0.5) : isBad ? Palette.critical : .primary)
                 .minimumScaleFactor(0.6)
                 .frame(height: 42, alignment: .leading)
-            Text(isMove ? change : change == "no difference" ? "No difference" : outcome == nil || before == nil ? hint : "")
+            Text(isMove ? change : whyNever(outcome) ?? (change == "no difference" ? "No difference" : outcome == nil || before == nil ? hint : ""))
                 .foregroundStyle(!isMove ? .secondary : change.hasSuffix("later") ? Palette.critical : Palette.good)
         }
         .lineLimit(1)

@@ -38,6 +38,7 @@ extension Life {
 struct ReasonableScreen: View {
     let life: Life
     var scrolls = true
+    var replaying: Int?
     @EnvironmentObject private var store: Store
 
     private func color(_ level: Verdict.Level) -> Color {
@@ -112,7 +113,7 @@ struct ReasonableScreen: View {
                         }
                     }
                     if let replay = life.replay {
-                        ReplayPart(life: life, replay: replay) { age in
+                        ReplayPart(life: life, replay: replay, picked: replaying, years: store.replay) { age in
                             if let retiring = life.retiring { store.setLife("decision", retiring.name, "from_age", String(age)) }
                         }
                     }

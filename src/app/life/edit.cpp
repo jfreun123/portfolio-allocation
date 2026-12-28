@@ -1,4 +1,4 @@
-#include "app/life.hpp"
+#include "app/life/edit.hpp"
 
 #include "app/life/file.hpp"
 #include "app/life/items.hpp"

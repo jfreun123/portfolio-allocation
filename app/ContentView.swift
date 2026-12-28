@@ -147,7 +147,7 @@ struct ContentView: View {
                     case .couldChange:
                         if let life = store.life { CouldChangeScreen(life: life) } else { Spacer() }
                     case .track:
-                        if let life = store.life { TrackScreen(life: life, tracks: store.tracks).onAppear(perform: store.loadTracks) } else { Spacer() }
+                        if let life = store.life { TrackScreen(life: life, report: store.tracks).onAppear(perform: store.loadTracks) } else { Spacer() }
                     case .plans:
                         if let life = store.life { PlansScreen(life: life, plans: store.plans).onAppear(perform: store.loadPlans) } else { Spacer() }
                     case .accuracy: AccuracyScreen(overview: overview)

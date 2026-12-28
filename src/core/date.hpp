@@ -1,3 +1,6 @@
+/*
+ * A calendar day, written and read as YYYY-MM-DD.
+ */
 #pragma once
 
 #include <chrono>

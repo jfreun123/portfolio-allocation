@@ -1,5 +1,7 @@
 # Portfolio
 
+[![CI](https://github.com/jfreun123/portfolio-allocation/actions/workflows/ci.yml/badge.svg)](https://github.com/jfreun123/portfolio-allocation/actions/workflows/ci.yml)
+
 An allocation tracker for several brokerage accounts: import positions exports, see holdings and
 allocation in one place, review what changed since the last snapshot, and share a PDF.
 
@@ -12,7 +14,9 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - `src/oop` object-oriented engine: holdings, rollups, diff, reconcile, import
 - `src/dod` data-oriented engine: interned ids, struct-of-arrays snapshots, merge-join diff
 - `src/import` Schwab and Fidelity export readers, and the neutral positions format
-- `src/app`, `src/capi` operations shared by the front ends, and the C interface the Mac app calls
+- `src/app` what the front ends share: history, returns, importing, backups, checks
+- `src/app/life` the planner, one component a step
+- `src/capi` the C interface the Mac app calls: it turns answers into JSON and works nothing out
 - `src/cli`, `src/bench` command-line tool and benchmark
 - `app` SwiftUI Mac app. `app/Life` is the six planning screens: plain logic in `LifePlan`, `LifeBudget` and `HomeSums`, one view
   a file for the rest
@@ -28,6 +32,23 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 
     ./scripts/make-app.sh
     open Portfolio.app
+
+## How the code is organized
+
+[docs/architecture.md](docs/architecture.md) lists every component, what it is for and what it rests on. It follows John
+Lakos: a component is a header and its source, each has a level, and nothing depends on anything in a circle.
+
+    ./scripts/components.py check     # also part of ctest
+    ./scripts/components.py write     # after adding or moving a component
+    ./scripts/docs.sh                 # browsable pages with diagrams, in build/docs/html
+    ./scripts/sanitize.sh             # the tests again, watching for memory, undefined behavior and thread mistakes
+
+sanitize.sh takes `address`, `undefined` or `thread` to run only one. Apple's address and
+thread checkers fail on some versions of macOS 26, even on an empty program. A newer Clang works, and the script uses it if it is there:
+`CONDA_SUBDIR=osx-arm64 conda create -n asan -c conda-forge clang clangxx compiler-rt`. GitHub runs the tests, the structure check and all three on every push and pull request
+(`.github/workflows/ci.yml`).
+
+docs.sh needs Doxygen and Graphviz: `conda create -n doxygen -c conda-forge doxygen graphviz`, or any on the path.
 
 ## Command line
 
@@ -138,11 +159,11 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
   average the plan expects, so only their order is real.
 - `src/app/life/track.hpp` puts what was really saved and earned next to what the plan expects.
 - `src/app/life/plans.hpp` keeps versions of the plan in `plans/` and compares them side by side.
-- `src/app/life.cpp` is the list of steps that work a plan out. Each step is a small file in `src/app/life` with its own
+- `src/app/life/work_out.cpp` is the list of steps that work a plan out. Each step is a small file in `src/app/life` with its own
   tests.
-- `src/app/recheck.hpp` works every plan out a second way, sharing only the tax code, and the screen says if the two
+- `src/app/life/recheck.hpp` works every plan out a second way, sharing only the tax code, and the screen says if the two
   ever disagree. The tests compare them on hundreds of random plans.
-- `src/app/checks.hpp` points out plans that make no sense, such as two jobs at the same age, and years that cost more
+- `src/app/life/checks.hpp` points out plans that make no sense, such as two jobs at the same age, and years that cost more
   than they bring in. It never changes the numbers.
 - Dollar boxes add commas as you type, and take `500k` or `1.5m`.
 - Every box has a default, shown in grey: YNAB for the budget, the last year of contributions for the 401(k). Typing
@@ -157,7 +178,7 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 - `reconciliations/YYYY-MM-DD.csv` account, symbol, event, note
 - `sources/YYYY-MM-DD.csv` account, source, reported_total, as_of
 - `yearly.csv` year, income, expenses, contribution, performance, outside, net_worth, notes
-- `life.csv` kind, name, item, value (described in `src/app/life.hpp`)
+- `life.csv` kind, name, item, value (described in `src/app/life/life.hpp`)
 - `profile.csv` item, value (date of birth, for the current age in the plan)
 - `history/transactions.csv` date, account, symbol, type, units, amount, description
 - `history/prices.csv` symbol, date, price

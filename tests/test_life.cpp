@@ -1,4 +1,7 @@
-#include "app/life.hpp"
+#include "app/life/edit.hpp"
+#include "app/life/templates.hpp"
+#include "app/life/work_out.hpp"
+#include "app/life/life.hpp"
 #include "app/life/kids.hpp"
 #include "app/life/path.hpp"
 #include "app/life/plans.hpp"
@@ -229,7 +232,7 @@ TEST_CASE("a mortgage takes the down payment, then level payments that do not ri
     CHECK(folder.read().steps[1].years[1].invested == Money{});
 }
 
-TEST_CASE("family help pays what is due at once, then lowers the mortgage, and the rest is saved") {
+TEST_CASE("family help pays what is due at once, then lowers the mortgage, and never pays more than the home costs") {
     const Folder folder;
     for (const auto& [item, value] : std::vector<std::pair<std::string, std::string>>{
              {"current_age", "30"}, {"end_age", "40"}, {"growth", "0"}, {"raise", "0"}, {"start", "1000000"}}) {
@@ -251,7 +254,9 @@ TEST_CASE("family help pays what is due at once, then lowers the mortgage, and t
     CHECK(bought("300000").net_worth == Money{100'000'000});
     CHECK(bought("300000").housing_today == Money{1'000'000});
     CHECK(bought("300000").assets == Money{30'000'000});
-    CHECK(bought("900000").net_worth == Money{130'000'000});
+    CHECK(bought("600000").net_worth == Money{100'000'000});
+    CHECK(bought("900000").net_worth == Money{100'000'000});
+    CHECK(bought("900000").assets == Money{60'000'000});
     CHECK(bought("900000").housing_today == Money{});
     const app::Life life = folder.read();
     REQUIRE(life.without.size() == 1);
@@ -1449,7 +1454,7 @@ TEST_CASE("a tick that cannot matter says which other one is the reason") {
     CHECK(standing("wrong_growth").blocked_by.empty());
 }
 
-TEST_CASE("help beyond the price of a home goes to savings") {
+TEST_CASE("help beyond the price of a home is not counted") {
     const Folder folder = working_life();
     REQUIRE(app::add_decision(folder.path, "Buy a home", "Home"));
     CHECK(folder.decision("Home", "from_age", "36"));
@@ -1462,7 +1467,8 @@ TEST_CASE("help beyond the price of a home goes to savings") {
         return life.steps.back().years[6].net_worth;
     };
     const Money covered = worth("300000");
-    CHECK(worth("500000") - covered == Money{20'000'000});
+    CHECK(worth("50000") < covered);
+    CHECK(worth("500000") == covered);
 }
 
 TEST_CASE("the room to spend is the most that still lets work stop as planned") {
@@ -2012,4 +2018,49 @@ TEST_CASE("what the plan expects over part of a year") {
     const app::Tally half = app::planned_over(Money{10'000'000}, Money{1'200'000}, 0.0, 0.5);
     CHECK(half.saved == Money{600'000});
     CHECK(half.earned == Money{});
+}
+
+TEST_CASE("the goal follows the plan to the end of the year") {
+    using namespace std::chrono;
+    CHECK(app::goal_date(year{2026} / December / 27) == year{2027} / December / 31);
+    CHECK(app::goal_date(year{2027} / September / 30) == year{2027} / December / 31);
+    const std::vector<app::Flow> flows = {{.age = 30, .at_once = 999.0, .growth = 0.10, .invested = 1'200'000, .saved = 300'000},
+                                          {.age = 31, .at_once = -500'000, .growth = 0.0, .invested = 2'400'000, .saved = 0}};
+    const app::Goal half = app::goal(flows, Money{10'000'000}, year{2027} / July / 1);
+    const double part = 183 / 365.25;
+    CHECK(half.planned.saved == Money{std::llround(1'200'000 * part)});
+    CHECK(half.once == Money{});
+    const app::Goal longer = app::goal(flows, Money{10'000'000}, year{2026} / October / 1);
+    const double rest = 456 / 365.25 - 1;
+    CHECK(longer.once == Money{-500'000});
+    CHECK(longer.into_retirement == Money{300'000});
+    CHECK(std::abs(longer.planned.saved.cents - (1'200'000 + 2'400'000 * rest)) < 2);
+    CHECK(longer.planned.earned == Money{1'058'571});
+}
+
+TEST_CASE("a replayed start adds up every year and runs out when the bars say it does") {
+    const Folder folder = working_life();
+    CHECK(folder.base("raise", "3"));
+    CHECK(folder.base("growth", "6"));
+    CHECK(folder.decision("Teach", "on", "0"));
+    CHECK(folder.decision("Retire", "leave", "0"));
+    const app::Life life = folder.read();
+    const app::Holdings today;
+    const std::optional<app::Replay> starts = app::replay(life, today);
+    REQUIRE(starts);
+    for (const app::ReplayStart& start : starts->starts) {
+        const std::vector<app::ReplayYear> years = app::replay_years(life, today, start.year);
+        REQUIRE_FALSE(years.empty());
+        CHECK(years.front().age == starts->age);
+        CHECK(years.front().year == start.year);
+        std::optional<int> broke;
+        for (std::size_t i = 0; i < years.size(); ++i) {
+            CHECK(years[i].opened + years[i].made + years[i].moved == years[i].closed);
+            CHECK((i == 0 || std::abs(years[i].opened.cents - years[i - 1].closed.cents) <= 1));
+            CHECK(years[i].market.has_value() == (years[i].year <= 2025));
+            broke = !broke && years[i].is_broke ? std::optional{years[i].age} : broke;
+        }
+        CHECK(broke == start.runs_out);
+    }
+    CHECK(app::replay_years(life, today, 1900).empty());
 }

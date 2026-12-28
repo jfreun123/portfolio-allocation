@@ -178,4 +178,42 @@ std::expected<void, std::string> write_csv(const std::filesystem::path& path, co
     return {};
 }
 
+bool has_value(const CsvTable& table, std::size_t column, std::string_view value) {
+    for (const std::vector<std::string>& cells : table.rows) {
+        if (cells[column] == value) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::expected<void, std::string> append_row(const std::filesystem::path& path, const CsvTable& table,
+                                            const CsvFields& fields) {
+    std::string line;
+    for (std::size_t i = 0; i < table.header.size(); ++i) {
+        if (i > 0) {
+            line += ',';
+        }
+        for (const auto& [name, value] : fields) {
+            if (name == table.header[i]) {
+                line += csv_field(value);
+            }
+        }
+    }
+    const auto existing = read_text(path);
+    if (!existing) {
+        return std::unexpected(existing.error());
+    }
+    std::ofstream file{path, std::ios::app};
+    if (!existing->empty() && existing->back() != '\n') {
+        file << '\n';
+    }
+    file << line << '\n';
+    file.close();
+    if (!file) {
+        return std::unexpected(std::format("cannot write {}", path.string()));
+    }
+    return {};
+}
+
 }

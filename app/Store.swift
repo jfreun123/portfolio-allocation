@@ -15,7 +15,7 @@ final class Store: ObservableObject {
     @Published var yearReview: YearReview?
     @Published var life: Life?
     @Published var plans: [PlanSummary]?
-    @Published var tracks: [Track]?
+    @Published var tracks: Tracks?
     @Published var yearAccount = UserDefaults.standard.string(forKey: "yearAccount") ?? "" {
         didSet {
             UserDefaults.standard.set(yearAccount, forKey: "yearAccount")
@@ -225,11 +225,20 @@ final class Store: ObservableObject {
         }
     }
 
+    func replay(from year: Int) -> [ReplayYear] {
+        do {
+            return try Engine.replay(dataDirectory: dataDirectory, from: year)
+        } catch {
+            notice = "Could not replay \(year): \(error.localizedDescription)"
+            return []
+        }
+    }
+
     func loadTracks() {
         do {
             tracks = try Engine.tracks(dataDirectory: dataDirectory)
         } catch {
-            tracks = []
+            tracks = Tracks(tracks: [])
             notice = "Could not compare your plan with your history: \(error.localizedDescription)"
         }
     }

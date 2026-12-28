@@ -36,4 +36,14 @@ Money Portfolio::value() const {
     return total;
 }
 
+const Holding* find_holding(const Portfolio& portfolio, std::string_view symbol) {
+    for (const Account& account : portfolio.accounts()) {
+        const Holding* holding = account.find(symbol);
+        if (holding != nullptr) {
+            return holding;
+        }
+    }
+    return nullptr;
+}
+
 }

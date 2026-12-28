@@ -5,6 +5,7 @@
 #include "app/life/replay.hpp"
 #include "app/life/retire.hpp"
 #include "app/life/timing.hpp"
+#include "app/life/work_out.hpp"
 
 #include <algorithm>
 #include <format>

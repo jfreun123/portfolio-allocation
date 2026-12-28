@@ -1,3 +1,6 @@
+/*
+ * Every account on one day.
+ */
 #pragma once
 
 #include "core/date.hpp"
@@ -25,5 +28,7 @@ private:
     Date as_of_;
     std::vector<Account> accounts_;
 };
+
+const Holding* find_holding(const Portfolio& portfolio, std::string_view symbol);
 
 }

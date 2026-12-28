@@ -24,8 +24,8 @@ std::expected<Date, std::string> parse_date(std::string_view text) {
         !parse_digits(text.substr(8, 2), day) || month < 1 || day < 1) {
         return std::unexpected(std::format("'{}' is not a YYYY-MM-DD date", text));
     }
-    const unsigned month_number = month;
-    const unsigned day_number = day;
+    const auto month_number = static_cast<unsigned>(month);
+    const auto day_number = static_cast<unsigned>(day);
     const Date date{std::chrono::year{year}, std::chrono::month{month_number}, std::chrono::day{day_number}};
     if (!date.ok()) {
         return std::unexpected(std::format("'{}' is not a real calendar date", text));

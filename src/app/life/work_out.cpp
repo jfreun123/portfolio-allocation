@@ -1,6 +1,6 @@
-#include "app/life.hpp"
+#include "app/life/work_out.hpp"
 
-#include "app/checks.hpp"
+#include "app/life/checks.hpp"
 #include "app/life/actions.hpp"
 #include "app/life/bets.hpp"
 #include "app/life/defaults.hpp"
@@ -12,7 +12,7 @@
 #include "app/life/templates.hpp"
 #include "app/life/timing.hpp"
 #include "app/life/walk.hpp"
-#include "app/recheck.hpp"
+#include "app/life/recheck.hpp"
 #include "core/log.hpp"
 
 #include <algorithm>
@@ -185,7 +185,7 @@ std::expected<Life, std::string> life_of(const CsvTable& table, const Holdings& 
     life.risks = risks(given, life, today);
     life.actions = actions(given, life, today);
     life.replay = replayed.get();
-    check(life);
+    fill_warnings(life);
     life.mistake = recheck(life, life.steps.back(), today);
     work_out_ticked(life, today);
     log_result(life, watch.milliseconds());

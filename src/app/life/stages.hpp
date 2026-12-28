@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include "app/life.hpp"
+#include "app/life/life.hpp"
 
 namespace portfolio::app {
 

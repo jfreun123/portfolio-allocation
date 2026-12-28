@@ -8,7 +8,7 @@
  */
 #pragma once
 
-#include "app/life.hpp"
+#include "app/life/life.hpp"
 
 #include <array>
 #include <string_view>

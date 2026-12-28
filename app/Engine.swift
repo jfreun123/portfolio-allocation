@@ -398,6 +398,26 @@ struct ReplayStart: Decodable, Identifiable {
     var id: Int { year }
 }
 
+struct ReplayYear: Decodable, Identifiable {
+    let age: Int
+    let year: Int
+    let stocks: Int?
+    let bonds: Int?
+    let inflation: Int?
+    let growth: Int
+    let opened: Int
+    let made: Int
+    let moved: Int
+    let closed: Int
+    let planned: Int
+    let isBroke: Bool
+    var id: Int { age }
+}
+
+struct ReplayYears: Decodable {
+    let years: [ReplayYear]
+}
+
 struct Replay: Decodable {
     let age: Int
     let safeAge: Int?
@@ -448,8 +468,20 @@ struct Track: Decodable, Identifiable {
     var id: String { period }
 }
 
+struct Goal: Decodable {
+    let from: String
+    let to: String
+    let opened: Int
+    let saved: Int
+    let earned: Int
+    let intoRetirement: Int
+    let once: Int
+    var total: Int { opened + saved + earned + once }
+}
+
 struct Tracks: Decodable {
     let tracks: [Track]
+    var goal: Goal?
 }
 
 protocol Tickable {
@@ -715,9 +747,13 @@ enum Engine {
         return found.plans
     }
 
-    static func tracks(dataDirectory: String) throws -> [Track] {
-        let found: Tracks = try decode(pf_track(dataDirectory))
-        return found.tracks
+    static func replay(dataDirectory: String, from year: Int) throws -> [ReplayYear] {
+        let found: ReplayYears = try decode(pf_replay(dataDirectory, Int32(year)))
+        return found.years
+    }
+
+    static func tracks(dataDirectory: String) throws -> Tracks {
+        try decode(pf_track(dataDirectory))
     }
 
     static func savePlan(dataDirectory: String, name: String) throws {

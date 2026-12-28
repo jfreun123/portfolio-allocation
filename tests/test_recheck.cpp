@@ -1,5 +1,7 @@
+#include "app/life/edit.hpp"
+#include "app/life/work_out.hpp"
 #include "app/life/timing.hpp"
-#include "app/recheck.hpp"
+#include "app/life/recheck.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 

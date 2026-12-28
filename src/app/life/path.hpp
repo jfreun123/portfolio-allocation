@@ -9,32 +9,13 @@
  */
 #pragma once
 
-#include "app/life.hpp"
+#include "app/life/amounts.hpp"
+#include "app/life/life.hpp"
 
-#include <map>
-#include <string_view>
+#include <optional>
+#include <vector>
 
 namespace portfolio::app {
-
-using Amounts = std::map<std::string, double>;
-
-double amount_of(const Amounts& amounts, const std::string& name);
-double rate_of(const Amounts& amounts, const std::string& name);
-double grown(double rate, int years);
-Amounts amounts_from(const std::vector<LifeValue>& values);
-PayRules pay_rules(const Amounts& base);
-
-const LifeValue* find_value(const std::vector<LifeValue>& values, std::string_view item);
-void put_typed(std::vector<LifeValue>& values, const std::string& item, std::int64_t value);
-void put_fallback(std::vector<LifeValue>& values, const std::string& item, std::int64_t value);
-
-std::int64_t effect(const Decision& decision, std::string_view item, std::int64_t missing = 0);
-bool has_item(const Decision& decision, std::string_view item);
-bool sets_pay(const Decision& decision);
-bool has_partner(const Decision& decision);
-bool owns_home(const Decision& decision);
-bool yields_to_kids(const Decision& decision, std::string_view item);
-int start_age(const Decision& decision, int current_age);
 
 struct Path {
     Amounts base;

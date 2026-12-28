@@ -67,7 +67,7 @@ void fill_from_path(std::vector<Decision>& decisions, const Path& path) {
     link_jobs(decisions, path);
     for (Decision& decision : decisions) {
         fill_partner(decision, path);
-        fill_pension(decision, path);
+        fill_pension(decision, {path.start(decision), path.end(decision)}, rate_of(path.base, "raise"));
         if (decision.is_on && decision.kind == kinds::have_kids) {
             decision.milestones = kids_milestones(decision, path.start(decision), path.end(decision));
         }

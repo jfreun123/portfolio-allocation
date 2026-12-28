@@ -1,18 +1,15 @@
 /*
  * Broker-neutral shape of a positions export: accounts, each with positions
  * and, where the broker supplies one, the account total it reported. Each
- * broker's reader produces this; parse_export picks the reader by looking at
- * the first line of the file.
+ * broker's reader produces this.
  */
 #pragma once
 
 #include "core/date.hpp"
 #include "core/money.hpp"
 
-#include <expected>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace portfolio::broker {
@@ -39,7 +36,5 @@ struct Export {
     Date as_of;
     std::vector<Account> accounts;
 };
-
-std::expected<Export, std::string> parse_export(std::string_view text);
 
 }

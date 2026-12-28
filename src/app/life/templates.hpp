@@ -39,5 +39,6 @@ struct Template {
 const std::vector<Template>& templates();
 const Template* find_template(std::string_view name);
 bool is_job_kind(std::string_view kind);
+std::vector<std::string> decision_templates();
 
 }
