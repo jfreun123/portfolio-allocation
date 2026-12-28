@@ -65,9 +65,14 @@ extension Life {
             + ticked("old_care", "You need care at \(value("bad_care_age") ?? 0): \(short("bad_care_cost")) a year for \(value("bad_care_years") ?? 0) years")
     }
 
+    private var growthStory: String {
+        let later = (asTicked.first ?? self).growthOnceRetired.map { " until you retire, then \(LifeText.percent($0))" } ?? ""
+        return "Investments grow \(LifeText.percent(story.growth))" + later
+    }
+
     var moneyStory: [StoryPart] {
         [
-            StoryPart(text: "Investments grow \(LifeText.percent(story.growth))", isChanged: isTicked("growth", "growth_more")),
+            StoryPart(text: growthStory, isChanged: isTicked("growth", "growth_more")),
             StoryPart(text: "Inflation is \(LifeText.percent(story.raise))", isChanged: isTicked("inflation", "inflation_less")),
         ]
             + ticked("flat", "No growth for the first \(value("bad_flat_years") ?? 0) years")

@@ -104,10 +104,11 @@ struct Plans {
                                 "wrong_inflation", "wrong_benefits", "wrong_divorce", "wrong_partner_stops", "wrong_parent", "wrong_old_care", "wrong_flat",
                                 "wrong_home_cost", "wrong_creep", "right_job_early", "right_side", "right_college_less", "right_home_help", "right_creep_less",
                                 "plan_b_partner_works", "plan_b_early_home", "plan_b_wait_home", "plan_b_cheaper_home", "right_job_more", "right_partner_more", "right_windfall", "right_growth_more",
-                                "right_inflation_less", "plan_b_spend_less", "plan_b_spend_more", "plan_b_leave_less", "plan_b_skip_home"}) {
+                                "right_inflation_less", "plan_b_spend_less", "plan_b_spend_more", "plan_b_leave_less", "plan_b_skip_home", "plan_b_cap_rent", "plan_b_retire"}) {
             maybe(ticks, bet, 1, 1);
         }
         maybe(ticks, "plan_b_rent", 0, 60'000);
+        maybe(ticks, "plan_b_retire_age", 30, 90);
         for (int i = 0, count = pick(0, 7); i < count; ++i) {
             const std::string name = std::format("D{}", i);
             file << "decision," << name << ",," << kinds[static_cast<std::size_t>(pick(0, 6))] << '\n';

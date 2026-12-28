@@ -1366,6 +1366,7 @@ TEST_CASE("the rest of the bets and plan B are the same as changing the plan by 
         is_same(folder.read(), expected);
         CHECK(folder.decision(name, item, back));
     };
+    check("Retire", "from_age", std::to_string(app::find_value(life.base, "plan_b_retire_age")->value), std::to_string(*named(life, "Retire").from_age), fixed("plan_b_retire"));
     check("Marry", "partner_until", "34", "55", setback(life, "partner_stops").alone);
     check("Marry", "partner_until", "60", "55", fixed("plan_b_partner_works"));
     check("Home", "asset_price", "520000", "400000", setback(life, "home_cost").alone);
@@ -1621,6 +1622,33 @@ TEST_CASE("each part of plan B counts only when it is ticked") {
     CHECK(folder.base("plan_b_spending", "90"));
     const app::Risks frugal = folder.read().risks;
     CHECK(frugal.with_plan_b.runs_out.value_or(200) > frugal.together.runs_out.value_or(200));
+}
+
+TEST_CASE("a most for rent lowers only the rents above it, and only without a home") {
+    const Folder folder = working_life();
+    CHECK(folder.base("expense:Rent / owning", "20000"));
+    CHECK(folder.decision("Teach", "set:expense:Rent / owning", "60000"));
+    CHECK(folder.decision("Retire", "set:expense:Rent / owning", "84000"));
+    const app::Life usual = folder.read();
+    CHECK(app::find_value(usual.base, "plan_b_rent")->value == 2'000'000);
+    CHECK(folder.base("plan_b_cap_rent", "1"));
+    CHECK(folder.base("plan_b_rent", "30000"));
+    const app::Outcome capped = folder.read().risks.with_plan_b;
+    CHECK_FALSE(capped.earliest == usual.risks.with_plan_b.earliest);
+    CHECK(folder.base("plan_b_cap_rent", "0"));
+    CHECK(folder.decision("Teach", "set:expense:Rent / owning", "30000"));
+    CHECK(folder.decision("Retire", "set:expense:Rent / owning", "30000"));
+    const app::Life by_hand = folder.read();
+    CHECK(by_hand.risks.with_plan_b.earliest == capped.earliest);
+    CHECK(by_hand.risks.with_plan_b.runs_out == capped.runs_out);
+
+    REQUIRE(app::add_decision(folder.path, "Something else", "Home"));
+    CHECK(folder.decision("Home", "from_age", "36"));
+    CHECK(folder.decision("Home", "asset_price", "300000"));
+    CHECK(folder.base("plan_b_rent", "0"));
+    CHECK(folder.base("plan_b_cap_rent", "1"));
+    const app::Risks owned = folder.read().risks;
+    CHECK(owned.with_plan_b.earliest == owned.together.earliest);
 }
 
 TEST_CASE("skipping a home keeps the rent in the plan unless another is typed") {

@@ -8,6 +8,10 @@ struct FixList: View {
         AmountField(entry: life.entry(item), unit: unit, width: width) { store.setLife("base", "", item, $0) }
     }
 
+    private var rent: some View {
+        MonthlyField(entry: life.entry("plan_b_rent"), width: 76) { store.setLife("base", "", "plan_b_rent", $0) }
+    }
+
     private func age(_ age: Int) -> some View { Text("at \(age)").foregroundStyle(.secondary) }
 
     private var partnerStops: Int? { life.path.compactMap { $0.value("partner_until") }.max() }
@@ -17,11 +21,12 @@ struct FixList: View {
         return Int((Double(fees) * Double(cheaper) / Double(price)).rounded())
     }
 
-    @ViewBuilder private func fix(_ item: String, @ViewBuilder _ label: () -> some View) -> some View {
+    @ViewBuilder private func fix(_ item: String, effect: ((Fix) -> (text: String, isGood: Bool))? = nil, @ViewBuilder _ label: () -> some View) -> some View {
         if let fix = life.fixes.first(where: { $0.item == item }) {
+            let told = effect?(fix)
             TickRow(
-                isTicked: life.isOn(item), color: .accentColor, effect: life.change(from: fix.without, to: fix.with),
-                effectColor: life.color(of: fix.with, against: fix.without), whyMoot: life.whyMoot(fix)
+                isTicked: life.isOn(item), color: .accentColor, effect: told?.text ?? life.change(from: fix.without, to: fix.with),
+                effectColor: told.map { $0.isGood ? Palette.good : Palette.critical } ?? life.color(of: fix.with, against: fix.without), whyMoot: life.whyMoot(fix)
             ) {
                 store.setLife("base", "", life.ticking(fix))
             } label: {
@@ -34,6 +39,20 @@ struct FixList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             TickHeading(title: "What you'd do about it", trailing: life.retiring == nil ? "With the rest you ticked" : "With the rest you ticked, you'd retire")
+            if let retiring = life.retiring {
+                fix("plan_b_retire", effect: life.retiringThen) {
+                    Text("Retire at")
+                    field("plan_b_retire_age", .age, width: 40)
+                    Text("not \(life.start(retiring))")
+                    if let earliest = life.withPlanB.earliest {
+                        Text("\(earliest) is the first that works").foregroundStyle(.secondary)
+                        Button("Use \(earliest)") { store.setLife("base", "", [("plan_b_retire_age", String(earliest)), ("plan_b_retire", "1")]) }
+                            .buttonStyle(.link)
+                            .disabled(life.isOn("plan_b_retire") && life.value("plan_b_retire_age") == earliest)
+                    }
+                }
+                .help("The boxes and tables here follow this age. Your plan keeps its own")
+            }
             fix("plan_b_spend_less") {
                 Text("Spend")
                 field("plan_b_spending", .percent)
@@ -58,6 +77,14 @@ struct FixList: View {
                     Text("not \(partnerStops)")
                 }
             }
+            if !life.path.contains(where: \.ownsHome) {
+                fix("plan_b_cap_rent") {
+                    Text("Never pay more than")
+                    rent
+                    Text("a month in rent")
+                }
+                .help("Lowers every rent in your plan that's above this, such as when you marry, have kids or retire. Lower rents stay as they are")
+            }
             if let home = life.homeAhead {
                 fix("plan_b_early_home") {
                     Text("“\(home.name)”")
@@ -81,7 +108,7 @@ struct FixList: View {
                 }
                 fix("plan_b_skip_home") {
                     Text("Skip “\(home.name)” and rent for")
-                    MonthlyField(entry: life.entry("plan_b_rent"), width: 76) { store.setLife("base", "", "plan_b_rent", $0) }
+                    rent
                     Text("a month")
                 }
                 .help("Only counts if you haven't bought it by then. Starts from the rent you'd be paying just before you buy")

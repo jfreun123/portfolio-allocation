@@ -296,6 +296,23 @@ void Changes::partner_works_longer(Life& plan, int) const {
     }
 }
 
+void Changes::retire_at(Life& plan, int) const {
+    if (!facts_.retires) {
+        return;
+    }
+    const int planned_age = facts_.begins(*facts_.retires);
+    int first = facts_.now;
+    int last = oldest_age;
+    for (std::size_t i = 0; i < plan.decisions.size(); ++i) {
+        if (i == *facts_.retires || !plan.decisions[i].is_on || plan.decisions[i].is_waiting || !sets_pay(plan.decisions[i])) {
+            continue;
+        }
+        const int begins = facts_.begins(plan, i);
+        (begins <= planned_age ? first : last) = begins <= planned_age ? std::max(first, begins) : std::min(last, begins);
+    }
+    start_at(plan.decisions[*facts_.retires], std::clamp(facts_.years("plan_b_retire_age"), first, last));
+}
+
 bool Changes::buys_later_than(std::size_t index, int age) const {
     const Decision& home = facts_.life.decisions[index];
     return home.is_on && !home.is_waiting && owns_home(home) && facts_.begins(index) >= std::max(age, facts_.now + 1);
@@ -445,6 +462,24 @@ void Changes::skip_home(Life& plan, int age) const {
     const LifeValue* rent = find_value(facts_.life.base, "plan_b_rent");
     if (moves_in && rent != nullptr && rent->is_typed) {
         rent_for(plan, *moves_in, rent->value);
+    }
+}
+
+void Changes::cap_rent(Life& plan, int) const {
+    const std::vector<Decision>& decisions = facts_.life.decisions;
+    if (std::any_of(decisions.begin(), decisions.end(), [](const Decision& decision) { return decision.is_on && !decision.is_waiting && owns_home(decision); })) {
+        return;
+    }
+    const std::int64_t most = facts_.amount("plan_b_rent");
+    const std::string now{"expense:Rent / owning"};
+    if (facts_.amount(now) > most) {
+        put_typed(plan.base, now, most);
+    }
+    const std::string later{set_rent};
+    for (std::size_t i = 0; i < decisions.size(); ++i) {
+        if (effect(decisions[i], later) > most) {
+            put_typed(plan.decisions[i].effects, later, most);
+        }
     }
 }
 

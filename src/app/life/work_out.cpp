@@ -68,6 +68,9 @@ void fill_costs_before(std::vector<Decision>& decisions, const Path& path, const
 }
 
 void fill_bet_amounts(Life& life, const Path& path) {
+    if (const std::optional<std::size_t> retires = last_stop(life)) {
+        put_fallback(life.base, "plan_b_retire_age", std::min(path.start(life.decisions[*retires]) + 5, oldest_age));
+    }
     for (const Decision* decision : path.decisions) {
         if (has_partner(*decision)) {
             put_fallback(life.base, "bad_divorce_age", path.start(*decision) + 10);
@@ -90,6 +93,8 @@ void fill_rent_without_home(Life& life) {
             return;
         }
     }
+    const LifeValue* rent = find_value(life.base, "expense:Rent / owning");
+    put_fallback(life.base, "plan_b_rent", rent != nullptr ? rent->value : 0);
 }
 
 void fill_left_behind(Life& life, const Path& long_path, Savings start) {

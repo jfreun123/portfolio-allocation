@@ -81,6 +81,7 @@ public:
     void divorce(Life& plan) const;
     void partner_stops(Life& plan) const;
     void partner_works_longer(Life& plan, int) const;
+    void retire_at(Life& plan, int age) const;
     void buy_earlier(Life& plan, int age) const;
     void buy_later(Life& plan, int age) const;
     void buy_cheaper(Life& plan, int age) const;
@@ -101,6 +102,7 @@ public:
     void spend_less(Life& plan, int age) const;
     void spend_more(Life& plan, int age) const;
     void leave_less(Life& plan, int) const;
+    void cap_rent(Life& plan, int) const;
     void skip_home(Life& plan, int age) const;
 
 private:

@@ -23,13 +23,15 @@ struct Fix {
     void (Changes::*apply)(Life&, int age) const;
 };
 
-constexpr std::array<Fix, 8> fixes{{{"plan_b_spend_less", &Changes::spend_less},
+constexpr std::array<Fix, 10> fixes{{{"plan_b_retire", &Changes::retire_at},
+                                    {"plan_b_spend_less", &Changes::spend_less},
                                     {"plan_b_spend_more", &Changes::spend_more},
                                     {"plan_b_leave_less", &Changes::leave_less},
                                     {"plan_b_partner_works", &Changes::partner_works_longer},
                                     {"plan_b_early_home", &Changes::buy_earlier},
                                     {"plan_b_wait_home", &Changes::buy_later},
                                     {"plan_b_cheaper_home", &Changes::buy_cheaper},
+                                    {"plan_b_cap_rent", &Changes::cap_rent},
                                     {"plan_b_skip_home", &Changes::skip_home}}};
 
 struct Bet {

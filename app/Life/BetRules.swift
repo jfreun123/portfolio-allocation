@@ -59,6 +59,12 @@ extension Life {
 
     var homeAhead: Decision? { path.first { $0.ownsHome && start($0) > firstAge } }
 
+    func retiringThen(_ fix: Fix) -> (text: String, isGood: Bool) {
+        if let age = fix.with.runsOut { return ("runs out at \(age)", false) }
+        let isEnough = fix.with.earliest.map { $0 <= value("plan_b_retire_age") ?? 0 } ?? false
+        return isEnough ? ("money lasts", true) : ("leaves too little", false)
+    }
+
     func homePriceAhead(_ home: Decision) -> Int {
         let price = home.value("asset_price") ?? 0
         let costsMore = isOn("wrong_home_cost") ? Double(value("bad_home_cost") ?? 0) / 10_000 : 0

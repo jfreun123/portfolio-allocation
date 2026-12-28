@@ -80,6 +80,10 @@
  *   plan_b_spending, plan_b_spending_more, plan_b_leave
  *                     percent less or more to spend, housing aside, and what
  *                     to leave behind instead
+ *   plan_b_retire, plan_b_retire_age
+ *                     1 to retire at that age and not the planned one
+ *   plan_b_cap_rent   1 to never pay more than plan_b_rent. Only counts in a
+ *                     plan without a home of your own
  *   plan_b_partner_works, plan_b_early_home, plan_b_wait_home,
  *   plan_b_cheaper_home
  *                     1 for a partner who works until plan_b_partner_until, a

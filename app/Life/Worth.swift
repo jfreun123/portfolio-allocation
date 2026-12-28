@@ -31,23 +31,32 @@ struct Worth: Equatable {
 
 extension Life {
     func worth(at age: Int) -> Worth? { steps.last?.years.first { $0.age == age }.map(Worth.init) }
+
+    func runsOutStory(_ whose: String) -> String? {
+        guard let age = steps.last?.runsOut else { return nil }
+        let story = "\(whose) run out at \(age)"
+        guard let retiring, start(retiring) <= age else { return story.prefix(1).uppercased() + story.dropFirst() }
+        return "If you retire at \(start(retiring)), \(story)"
+    }
 }
 
 struct WorthPart: View {
     let life: Life
 
-    private struct Moment: Identifiable {
+    private struct Moment {
         let title: String
-        let age: Int
-        var id: String { title }
+        let plan: Int
+        let ticked: Int
+        var showsAges = false
     }
 
-    private var moments: [Moment] {
-        let end = Moment(title: "At the end, at \(life.lastAge)", age: life.lastAge)
-        guard let retiring = life.retiring else { return [end] }
-        let age = life.start(retiring)
-        return [Moment(title: "When you retire, at \(age)", age: age), end]
+    private func retiringAge(_ life: Life) -> Int? { life.retiring.map(life.start) }
+
+    private var retired: Moment? {
+        retiringAge(life).map { Moment(title: "When you retire", plan: $0, ticked: shown.flatMap(retiringAge) ?? $0, showsAges: true) }
     }
+
+    private var end: Moment { Moment(title: "At the end, at \(life.lastAge)", plan: life.lastAge, ticked: life.lastAge) }
 
     private var shown: Life? { life.asTicked.first }
 
@@ -73,13 +82,13 @@ struct WorthPart: View {
     }
 
     private func block(_ moment: Moment) -> some View {
-        let plan = life.worth(at: moment.age)?.rounded
-        let ticked = shown?.worth(at: moment.age)?.rounded
+        let plan = life.worth(at: moment.plan)?.rounded
+        let ticked = shown?.worth(at: moment.ticked)?.rounded
         return Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 6) {
             GridRow {
                 Text(moment.title).fontWeight(.semibold)
-                Text("Your plan").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
-                Text("With what you ticked").foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
+                Text("Your plan" + (moment.showsAges ? ", at \(moment.plan)" : "")).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
+                Text("With what you ticked" + (moment.showsAges && shown != nil ? ", at \(moment.ticked)" : "")).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .trailing)
             }
             GridRow {
                 Text("In all").foregroundStyle(.secondary)
@@ -100,10 +109,8 @@ struct WorthPart: View {
     }
 
     private var runsOut: String? {
-        let plan = life.steps.last?.runsOut.map { "Your plan's savings run out at \($0)" }
-        let ticked = shown?.steps.last?.runsOut.map { "With what you ticked, savings run out at \($0)" }
-        let all = [plan, ticked].compactMap { $0 }
-        return all.isEmpty ? nil : all.joined(separator: ". ")
+        let told = [life.runsOutStory("your plan's savings"), shown?.runsOutStory("with what you ticked, savings")].compactMap { $0 }
+        return told.isEmpty ? nil : told.joined(separator: ". ")
     }
 
     var body: some View {
@@ -114,9 +121,9 @@ struct WorthPart: View {
                 if let runsOut { Text(runsOut).foregroundStyle(Palette.critical).lineLimit(1) }
             }
             SideBySide(minWidth: 480) {
-                block(moments[0])
+                block(retired ?? end)
             } trailing: {
-                if moments.count > 1 { block(moments[1]) }
+                if retired != nil { block(end) }
             }
         }
     }

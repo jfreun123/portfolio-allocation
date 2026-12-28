@@ -3,6 +3,7 @@ import SwiftUI
 extension Life {
     var fixLabels: [(item: String, text: String)] {
         [
+            ("plan_b_retire", "You retire at \(value("plan_b_retire_age") ?? 0)"),
             ("plan_b_spend_less", "You spend \(LifeText.percent(value("plan_b_spending") ?? 0)) less"),
             ("plan_b_spend_more", "You spend \(LifeText.percent(value("plan_b_spending_more") ?? 0)) more"),
             ("plan_b_leave_less", "You leave \(LifeText.short(value("plan_b_leave") ?? 0)) behind"),
@@ -10,6 +11,7 @@ extension Life {
             ("plan_b_early_home", "You buy \(value("plan_b_home_early") ?? 0) years earlier"),
             ("plan_b_wait_home", "You buy \(value("plan_b_home_wait") ?? 0) years later"),
             ("plan_b_cheaper_home", "You buy for \(LifeText.short(value("plan_b_home_price") ?? 0))"),
+            ("plan_b_cap_rent", "You never pay more than \(LifeText.perMonth(value("plan_b_rent") ?? 0)) a month in rent"),
             ("plan_b_skip_home", "You rent instead of buying"),
         ]
     }

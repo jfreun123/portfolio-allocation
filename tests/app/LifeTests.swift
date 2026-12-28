@@ -499,3 +499,41 @@ final class Folder {
     #expect(Worth.text(-1_200_000) == "-$12K")
     #expect(life.worth(at: life.lastAge + 1) == nil)
 }
+
+@Test func slowerGrowthOnceRetiredIsSaid() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "growth", "8")
+    try folder.set("base", "", "good_growth", "11")
+    try folder.set("base", "", "right_growth_more", "1")
+    try folder.add("Retire / FI", at: 62)
+    try folder.set("decision", "Retire / FI", "set:growth", "4")
+    let life = try folder.life()
+    #expect(life.moneyStory.first?.text == "Investments grow 11% until you retire, then 4%")
+    #expect(life.yearNotes[62]?.contains("growth drops to 4%") == true)
+    try folder.set("base", "", "expense:Food", "60000")
+    let short = try folder.life()
+    let age = try #require(short.steps.last?.runsOut)
+    #expect(short.runsOutStory("savings") == (age < 62 ? "Savings run out at \(age)" : "If you retire at 62, savings run out at \(age)"))
+    try folder.set("decision", "Retire / FI", "set:growth", "11")
+    #expect(try folder.life().moneyStory.first?.text == "Investments grow 11%")
+}
+
+@Test func retiringLaterMovesTheTickedPlanOnly() throws {
+    let folder = try Folder()
+    try folder.add("Retire / FI", at: 45)
+    #expect(try folder.life().value("plan_b_retire_age") == 50)
+    let earliest = try #require(try folder.life().withPlanB.earliest)
+    #expect(earliest > 45)
+    let row = { (life: Life) throws in life.retiringThen(try #require(life.fixes.first { $0.item == "plan_b_retire" })) }
+    try folder.set("base", "", "plan_b_retire", "1")
+    try folder.set("base", "", "plan_b_retire_age", String(earliest))
+    let life = try folder.life()
+    let shown = try #require(life.asTicked.first)
+    #expect(life.retiring.map(life.start) == 45)
+    #expect(shown.retiring.map(shown.start) == earliest)
+    #expect(shown.steps.last?.runsOut == nil)
+    #expect(try row(life).text == "money lasts")
+    #expect(life.tickedLabels == ["You retire at \(earliest)"])
+    try folder.set("base", "", "plan_b_retire_age", String(earliest - 1))
+    #expect(try row(folder.life()).isGood == false)
+}

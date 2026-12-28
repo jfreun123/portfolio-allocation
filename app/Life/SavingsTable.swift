@@ -4,7 +4,7 @@ struct SavingsTable: View, Equatable {
     let years: [LifeYear]
     let starts: [Int: String]
     let dollars: Dollars
-    private static let notes: CGFloat = 250
+    private static let notes: CGFloat = 310
 
     static func == (left: SavingsTable, right: SavingsTable) -> Bool {
         left.dollars == right.dollars && left.starts == right.starts && left.years == right.years

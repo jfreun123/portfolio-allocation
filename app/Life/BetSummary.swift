@@ -52,10 +52,13 @@ struct BetSummary: View {
 
     @ViewBuilder private var asPlanned: some View {
         if let retiring = life.retiring {
+            let shown = life.asTicked.first ?? life
+            let age = shown.retiring.map(shown.start) ?? life.start(retiring)
+            let isMoved = age != life.start(retiring)
             let since = life.counted.map(\.age).min() ?? life.firstAge
             HStack(spacing: 8) {
                 Image(systemName: "flag.fill").foregroundStyle(.secondary).frame(width: 16)
-                Text("To still retire at \(life.start(retiring))").foregroundStyle(.secondary)
+                Text(isMoved ? "To retire at \(age)" : "To still retire at \(age)").foregroundStyle(.secondary)
                 Text(life.spendingThatFits).fontWeight(.semibold)
                     .foregroundStyle((life.spendingRoom ?? -1) < 0 ? Palette.critical : (life.spendingRoom ?? 0) > 0 ? Palette.good : .primary)
             }

@@ -10,7 +10,8 @@
  * once, and with the ticked parts of Plan B on top of those: spending less
  * or more from the first of them on, housing aside, leaving less behind, and not
  * buying a home that is still ahead, for the rent the plan had before it or
- * plan_b_rent. Decisions that start by savings move by themselves.
+ * plan_b_rent. In a plan without a home, rent can be kept at or under
+ * plan_b_rent instead. Decisions that start by savings move by themselves.
  *
  * Each part of Plan B is also worked out with and without it, next to everything
  * else that is ticked. Of two opposites, ticking one unticks the other.

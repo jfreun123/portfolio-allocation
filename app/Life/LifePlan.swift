@@ -126,11 +126,19 @@ extension Life {
         return Dictionary(starts + ends + milestones + stops + sales + pensions, uniquingKeysWith: { "\($0), \($1)" })
     }
 
+    var growthOnceRetired: Int? {
+        guard let retiring, retiring.counts, let growth = retiring.value("set:growth"), growth != value("growth") else { return nil }
+        return growth
+    }
+
     var yearNotes: [Int: String] {
         var notes = events
         func add(_ note: String, at age: Int) { notes[age] = [notes[age], note].compactMap { $0 }.joined(separator: ", ") }
         if let retiring, retiring.counts, (value("creep") ?? 0) != 0, (retiring.value("set:pay") ?? 0) == 0, (retiring.value("comp") ?? 0) == 0 {
             add("spending stops creeping up", at: start(retiring))
+        }
+        if let retiring, let growth = growthOnceRetired {
+            add("growth \(growth < value("growth") ?? 0 ? "drops" : "rises") to \(LifeText.percent(growth))", at: start(retiring))
         }
         if path.contains(where: { ($0.value("health_until_65") ?? 0) > 0 && start($0) < 65 }) {
             add(notes[65] == nil ? "Medicare replaces your health insurance" : "Medicare starts", at: 65)
