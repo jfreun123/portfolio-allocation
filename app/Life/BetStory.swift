@@ -1,9 +1,23 @@
 import SwiftUI
 
-extension Life {
-    private func isTicked(_ bet: String) -> Bool { counted.contains { $0.bet == bet } }
+struct StoryPart: Equatable {
+    let text: String
+    let isChanged: Bool
+}
 
-    var workStory: String {
+extension [StoryPart] {
+    var told: String { map(\.text).joined(separator: " · ") }
+}
+
+extension Life {
+    private func isTicked(_ bets: String...) -> Bool { counted.contains { bets.contains($0.bet) } }
+
+    private func short(_ item: String) -> String { LifeText.short(value(item) ?? 0) }
+    private func percent(_ item: String) -> String { LifeText.percent(value(item) ?? 0) }
+
+    private func ticked(_ bet: String, _ text: String) -> [StoryPart] { isTicked(bet) ? [StoryPart(text: text, isChanged: true)] : [] }
+
+    var workStory: [StoryPart] {
         var words = ""
         let steps = story.pay.enumerated().filter { $0.offset == 0 || $0.element.total != story.pay[$0.offset - 1].total }.map(\.element)
         for (index, pay) in steps.enumerated() {
@@ -12,8 +26,9 @@ extension Life {
             words += (words.isEmpty ? "You earn " : ", then ") + LifeText.short(pay.total)
             words += next.map { $0.total > 0 ? " until \($0.age)" : " until you retire" } ?? " for good"
         }
-        let side = isTicked("side") ? ". A side business brings \(LifeText.short(value("good_side_pay") ?? 0)) a year until \(value("good_side_until") ?? 0)" : ""
-        return (words.isEmpty ? "You don't work" : words) + side
+        let isPayChanged = counted.contains { BetKind($0) == .work && $0.bet != "side" }
+        return [StoryPart(text: words.isEmpty ? "You don't work" : words, isChanged: isPayChanged)]
+            + ticked("side", "Side business earns \(short("good_side_pay")) a year until \(value("good_side_until") ?? 0)")
     }
 
     var homePaidByFamily: Int? {
@@ -25,69 +40,83 @@ extension Life {
     }
 
     private var homeHelpStory: String {
-        homePaidByFamily.map { "Family pays for all \(LifeText.short($0)) of your home" } ?? "Family adds \(LifeText.short(value("good_home_help") ?? 0)) toward your home"
+        homePaidByFamily.map { "Family pays for your \(LifeText.short($0)) home" } ?? "Family adds \(short("good_home_help")) toward your home"
     }
 
-    var familyStory: String {
-        var parts: [String] = []
-        if let age = story.married {
-            let earns = story.partnerPay > 0 ? ", and your partner earns \(LifeText.short(story.partnerPay))" + (story.partnerUntil.map { " until \($0)" } ?? "") : ""
-            parts.append("You marry at \(age)" + earns)
-        } else {
-            parts.append("You don't marry")
-        }
-        if let age = story.firstKid { parts.append("\(firstKid) comes at \(age)") }
-        if isTicked("divorce") { parts.append("You divorce at \(value("bad_divorce_age") ?? 0) and lose \(LifeText.percent(value("bad_divorce_share") ?? 0)) of your savings") }
-        if isTicked("college_less") { parts.append("College costs \(LifeText.percent(value("good_college") ?? 0)) less") }
-        if isTicked("kids_cost") { parts.append("Kids cost \(LifeText.percent(value("bad_kids_cost") ?? 0)) more") }
-        return parts.joined(separator: ". ")
+    private var weddingStory: [StoryPart] {
+        guard let age = story.married else { return [StoryPart(text: "You don't marry", isChanged: isTicked("marry_never"))] }
+        let wedding = StoryPart(text: "You marry at \(age)", isChanged: false)
+        guard story.partnerPay > 0 else { return [wedding] }
+        let until = story.partnerUntil.map { " until you're \($0)" } ?? ""
+        return [wedding, StoryPart(text: "They earn \(LifeText.short(story.partnerPay))" + until, isChanged: isTicked("partner", "partner_more", "partner_stops"))]
     }
 
-    var healthStory: String? {
-        var parts: [String] = []
-        if isTicked("health") { parts.append("A health problem at \(value("bad_health_age") ?? 0) costs you \(LifeText.short(value("bad_health_cost") ?? 0))") }
-        if isTicked("parent") { parts.append("A parent's care costs you \(LifeText.short(value("bad_parent_cost") ?? 0)) at \(value("bad_parent_age") ?? 0)") }
-        if isTicked("old_care") {
-            parts.append("You need care from \(value("bad_care_age") ?? 0) for \(value("bad_care_years") ?? 0) years, at \(LifeText.short(value("bad_care_cost") ?? 0)) a year")
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: ". ")
+    var familyStory: [StoryPart] {
+        let kid = story.firstKid.map { [StoryPart(text: "\(firstKid == "Your kid" ? "Kid" : "First kid") at \($0)", isChanged: false)] } ?? []
+        return weddingStory + kid
+            + ticked("divorce", "Divorce at \(value("bad_divorce_age") ?? 0) takes \(percent("bad_divorce_share")) of your savings")
+            + ticked("college_less", "College costs \(percent("good_college")) less")
+            + ticked("kids_cost", "Kids cost \(percent("bad_kids_cost")) more")
     }
 
-    var moneyStory: String {
-        var parts = ["Investments grow \(LifeText.percent(story.growth)) a year, and inflation is \(LifeText.percent(story.raise))"]
-        if isTicked("flat") { parts.append("The first \(value("bad_flat_years") ?? 0) years bring no growth") }
-        if isTicked("creep") { parts.append("Your spending creeps up \(LifeText.percent(value("bad_creep") ?? 0)) a year") }
-        if isTicked("creep_less") { parts.append("Your spending creeps up \(LifeText.percent(value("good_creep") ?? 0)) a year") }
-        if isTicked("home_cost") { parts.append("Your home costs \(LifeText.percent(value("bad_home_cost") ?? 0)) more") }
-        if isTicked("home_help") { parts.append(homeHelpStory) }
-        if isTicked("windfall") { parts.append("You come into \(LifeText.short(value("good_windfall") ?? 0)) at \(value("good_windfall_age") ?? 0)") }
-        if isTicked("crash") { parts.append("The market falls \(LifeText.percent(value("crash") ?? 0)) the year you stop working") }
-        if isTicked("benefits") { parts.append("Social Security pays nothing") }
-        return parts.joined(separator: ". ")
+    var healthStory: [StoryPart] {
+        ticked("health", "Health problem at \(value("bad_health_age") ?? 0) costs \(short("bad_health_cost"))")
+            + ticked("parent", "A parent's care costs \(short("bad_parent_cost")) at \(value("bad_parent_age") ?? 0)")
+            + ticked("old_care", "You need care at \(value("bad_care_age") ?? 0): \(short("bad_care_cost")) a year for \(value("bad_care_years") ?? 0) years")
+    }
+
+    var moneyStory: [StoryPart] {
+        [
+            StoryPart(text: "Investments grow \(LifeText.percent(story.growth))", isChanged: isTicked("growth", "growth_more")),
+            StoryPart(text: "Inflation is \(LifeText.percent(story.raise))", isChanged: isTicked("inflation", "inflation_less")),
+        ]
+            + ticked("flat", "No growth for the first \(value("bad_flat_years") ?? 0) years")
+            + ticked("creep", "Spending creeps up \(percent("bad_creep"))")
+            + ticked("creep_less", value("good_creep") == 0 ? "Spending doesn't creep up" : "Spending creeps up \(percent("good_creep"))")
+            + ticked("home_cost", "Your home costs \(percent("bad_home_cost")) more")
+            + ticked("home_help", homeHelpStory)
+            + ticked("windfall", "You come into \(short("good_windfall")) at \(value("good_windfall_age") ?? 0)")
+            + ticked("crash", "The market falls \(percent("crash")) the year you stop")
+            + ticked("benefits", "No Social Security")
     }
 }
 
 struct BetStory: View {
     let life: Life
 
-    private func line(_ kind: BetKind, _ text: String) -> some View {
-        let isChanged = life.counted.contains { BetKind($0) == kind }
-        return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Image(systemName: kind.icon).foregroundStyle(kind.color).frame(width: 20)
-            Text(text + ".")
-                .fontWeight(isChanged ? .medium : .regular)
-                .foregroundStyle(isChanged ? .primary : .secondary)
-                .fixedSize(horizontal: false, vertical: true)
+    private func text(_ parts: [StoryPart]) -> Text {
+        parts.enumerated().reduce(Text("")) { told, part in
+            let gap = part.offset == 0 ? Text("") : Text("  ·  ").foregroundStyle(.tertiary)
+            let words = Text(part.element.text)
+                .fontWeight(part.element.isChanged ? .medium : .regular)
+                .foregroundStyle(part.element.isChanged ? .primary : .secondary)
+            return told + gap + words
         }
     }
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private func line(_ kind: BetKind, _ parts: [StoryPart]) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: kind.icon).foregroundStyle(kind.color).frame(width: 20)
+            text(parts).lineSpacing(3).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var lines: some View {
+        VStack(alignment: .leading, spacing: 10) {
             line(.work, life.workStory)
             line(.family, life.familyStory)
-            if let health = life.healthStory { line(.health, health) }
+            line(.health, life.healthStory.isEmpty ? [StoryPart(text: "No major health problems", isChanged: false)] : life.healthStory)
             line(.money, life.moneyStory)
         }
-        .help("What happens in your plan with everything you ticked. The bold parts are what you changed")
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    var body: some View {
+        ViewThatFits(in: .vertical) {
+            lines
+            lines.font(.callout)
+            ScrollView { lines.font(.callout) }
+        }
+        .help("What happens in your plan with everything you ticked. The bright parts are what you changed")
     }
 }

@@ -104,14 +104,16 @@ enum Main {
                     ("monthly", AnyView(MonthlyInvestedView(contributions: monthly).padding(24))))
             }
         }
-        for (name, screen) in all {
+        let only = value(after: "--only")
+        for (name, screen) in all where only == nil || only == name {
+            Anchors.found = [:]
             let content = VStack(spacing: 0) {
                 SummaryHeader(overview: overview)
                 Divider()
                 screen
             }
             .environmentObject(Store(dataDirectory: value(after: "--data")))
-            .frame(width: 1280, height: CGFloat(Int(value(after: "--height") ?? "") ?? 900), alignment: .top)
+            .frame(width: CGFloat(Int(value(after: "--width") ?? "") ?? 1280), height: CGFloat(Int(value(after: "--height") ?? "") ?? 900), alignment: .top)
             .background(Color.white)
             .environment(\.colorScheme, .light)
             let renderer = ImageRenderer(content: content)
@@ -123,6 +125,9 @@ enum Main {
                 throw EngineError(message: "Cannot render the \(name) screen.")
             }
             try png.write(to: directory.appendingPathComponent("\(name).png"))
+            if Anchors.isOn {
+                try JSONEncoder().encode(Anchors.found).write(to: directory.appendingPathComponent("\(name).json"))
+            }
         }
     }
 

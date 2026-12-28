@@ -366,12 +366,12 @@ struct OverTimeScreen: View {
                     HStack(alignment: .center, spacing: 48) {
                         Grid(alignment: .trailing, horizontalSpacing: 28, verticalSpacing: 7) {
                             GridRow {
-                                Text("").gridColumnAlignment(.leading)
-                                Text("Value")
+                                Text("").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
+                                Text("Value").frame(maxWidth: .infinity, alignment: .trailing)
                                 if dimension != "Flows" {
-                                    Text("Share")
+                                    Text("Share").frame(maxWidth: .infinity, alignment: .trailing)
                                 }
-                                Text("Since the point before")
+                                Text("Since the point before").frame(maxWidth: .infinity, alignment: .trailing)
                             }
                             .font(.caption)
                             .foregroundStyle(.secondary)

@@ -182,6 +182,7 @@ private struct DecisionRow: View {
         .lineLimit(1)
         .padding(.horizontal, 10)
         .frame(height: 42)
+        .anchored("decision:" + name)
         .background(RoundedRectangle(cornerRadius: 8).fill(isOpen ? color.opacity(0.18) : .clear))
         .opacity(decision?.isOn == false && !isOpen ? 0.6 : 1)
     }

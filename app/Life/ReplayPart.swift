@@ -26,7 +26,6 @@ struct ReplayPart: View {
     }
 
     private static let height: CGFloat = 96
-    private static let barWidth: CGFloat = 8
     private static let gap: CGFloat = 2
 
     private var method: String {
@@ -87,8 +86,9 @@ struct ReplayPart: View {
             ForEach(replay.starts) { start in
                 UnevenRoundedRectangle(topLeadingRadius: 3, topTrailingRadius: 3)
                     .fill(start.runsOut == nil ? Color.secondary.opacity(hovered?.id == start.id ? 0.7 : 0.35) : Palette.critical.opacity(hovered?.id == start.id ? 0.7 : 1))
-                    .frame(width: ReplayPart.barWidth, height: length(start))
-                    .frame(width: ReplayPart.barWidth, height: ReplayPart.height, alignment: .bottom)
+                    .frame(height: length(start))
+                    .frame(maxWidth: .infinity)
+                    .frame(height: ReplayPart.height, alignment: .bottom)
                     .contentShape(Rectangle())
                     .overlay(alignment: .bottom) {
                         if picked == start.year { Capsule().fill(Color.accentColor).frame(height: 3).offset(y: 5) }
@@ -103,17 +103,16 @@ struct ReplayPart: View {
     }
 
     private var decades: some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(Array(replay.starts.enumerated()).filter { $0.element.year % 10 == 0 }, id: \.offset) { place, start in
-                Text(String(start.year))
-                    .fixedSize()
-                    .frame(width: 0, alignment: .center)
-                    .offset(x: (CGFloat(place) + 0.5) * (ReplayPart.barWidth + ReplayPart.gap))
+        HStack(spacing: ReplayPart.gap) {
+            ForEach(replay.starts) { start in
+                Color.clear.overlay {
+                    if start.year % 10 == 0 { Text(String(start.year)).fixedSize() }
+                }
             }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
-        .frame(height: 16, alignment: .topLeading)
+        .frame(height: 16)
     }
 
     @ViewBuilder private var safe: some View {

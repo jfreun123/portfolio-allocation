@@ -7,7 +7,6 @@ struct DataSourcesScreen: View {
     var body: some View {
         MaybeScroll(enabled: scrolls) {
             DataSources(overview: overview)
-                .frame(maxWidth: 900, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(24)
         }
@@ -152,6 +151,7 @@ struct DataSources: View {
                         Text(path[index].title).fontWeight(.semibold)
                         Text(path[index].detail).font(.caption).foregroundStyle(.secondary)
                     }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
                     .background(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.35)))
@@ -162,7 +162,7 @@ struct DataSources: View {
                 .fixedSize(horizontal: false, vertical: true)
             Text("Each source, what it gives, and what it cannot tell you:")
                 .foregroundStyle(.secondary)
-            ForEach(sources) { source in
+            TwoColumns(items: sources, minWidth: 500, spacing: 16, rowSpacing: 16, leads: false) { source in
                 VStack(alignment: .leading, spacing: 8) {
                     Text(source.name).font(.title3).fontWeight(.semibold)
                     Text(source.covers).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

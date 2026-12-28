@@ -124,8 +124,10 @@ struct ActionsScreen: View {
             Text((action.saved > 0 ? "+" : "") + LifeText.short(action.saved))
                 .foregroundStyle(action.saved == 0 ? .secondary : action.saved > 0 ? Palette.good : Palette.critical)
                 .gridColumnAlignment(.trailing)
+            AmountBar(amount: action.saved, largest: life.actions.map { abs($0.saved) }.max() ?? 0)
         }
         .frame(height: 40)
+        .anchored(action.item)
         .help(about(action.item))
     }
 
@@ -140,18 +142,19 @@ struct ActionsScreen: View {
         MaybeScroll(enabled: scrolls) {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(lesson ?? "What today's choices do to your plan").font(.system(size: 28, weight: .semibold)).fixedSize(horizontal: false, vertical: true)
+                    Text(lesson ?? "What today's choices do to your plan").font(.system(size: 28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.5)
                     Text("Each one on its own, on top of your plan and without anything you ticked. Change the amounts to try your own. All in today's money.")
                         .foregroundStyle(.secondary)
                 }
                 if life.actions.isEmpty {
                     Text("Add your date of birth under “What I want” first.").font(.title3)
                 } else {
-                    Grid(horizontalSpacing: 48, verticalSpacing: 0) {
+                    Grid(horizontalSpacing: 36, verticalSpacing: 0) {
                         GridRow {
                             Text("If you")
                             Text(life.retiring == nil ? "" : "You could retire")
                             Text("At \(savedBy), you'd have")
+                            Text("")
                         }
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -161,7 +164,7 @@ struct ActionsScreen: View {
                                     Text(group.title).fontWeight(.semibold)
                                     Text(group.about).font(.callout).foregroundStyle(.secondary)
                                 }
-                                .gridCellColumns(3)
+                                .gridCellColumns(4)
                                 .gridCellAnchor(.leading)
                             }
                             .padding(.top, 18)
@@ -174,7 +177,6 @@ struct ActionsScreen: View {
                     }
                     .font(.title3)
                     .lineLimit(1)
-                    .fixedSize(horizontal: true, vertical: false)
                     HStack(spacing: 6) {
                         Text("To make one real, change it under")
                         Button("Starting expenses") { store.show(decision: "") }.buttonStyle(.link)

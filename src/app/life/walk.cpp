@@ -32,6 +32,7 @@ struct Year {
     double other_costs = 0.0;
     double mortgage = 0.0;
     double home_equity = 0.0;
+    double home_owed = 0.0;
     double interest = 0.0;
     std::string home;
     double at_once = 0.0;
@@ -212,6 +213,7 @@ void add_home(Year& year, const Path& path, const Decision& decision, int since)
         return;
     }
     year.home_equity += home.worth - home.owed;
+    year.home_owed += home.owed;
     year.mortgage += home.repaid;
     year.interest += home.interest;
     if (home.interest > 0.0) {
@@ -308,6 +310,7 @@ LifeYear summed_up(Year year, double net_worth) {
             .housing_today = money(amount_of(year.amounts, "expense:Rent / owning") + year.mortgage / year.prices),
             .costs_today = money(pay + saved - left),
             .partner_today = money(year.partner_pay),
+            .owed_today = money(year.home_owed / year.prices),
             .prices = year.prices,
             .budget = std::move(year.budget),
             .income = std::move(year.income)};

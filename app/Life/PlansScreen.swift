@@ -30,7 +30,7 @@ struct PlansScreen: View {
                 Text(plan.problem.isEmpty ? value(plan) : "–")
                     .fontWeight(.medium)
                     .foregroundStyle(plan.problem.isEmpty && isBad(plan) ? Palette.critical : .primary)
-                    .frame(width: PlansScreen.width, alignment: .leading)
+                    .frame(minWidth: PlansScreen.width, maxWidth: .infinity, alignment: .leading)
             }
         }
         .frame(height: 34)
@@ -63,7 +63,7 @@ struct PlansScreen: View {
                 .help("Switch to this plan, replace it or delete it")
             }
         }
-        .frame(width: PlansScreen.width, alignment: .leading)
+        .frame(minWidth: PlansScreen.width, maxWidth: .infinity, alignment: .leading)
     }
 
     private var table: some View {
@@ -89,7 +89,26 @@ struct PlansScreen: View {
             line("Things ticked", "From “What could change it”. They're counted here", value: { $0.ticked == 0 ? "none" : String($0.ticked) })
         }
         .font(.title3)
-        .fixedSize()
+    }
+
+    private var saveButton: some View {
+        Button("Save your plan as…") {
+            newName = ""
+            isNaming = true
+        }
+        .help("Keeps a copy of your plan as it is now, with everything you ticked")
+    }
+
+    private var nothingSaved: some View {
+        VStack(spacing: 12) {
+            Image(systemName: "square.split.2x1").font(.system(size: 34)).foregroundStyle(.tertiary)
+            Text("Your saved plans go here").font(.title3).fontWeight(.semibold)
+            Text("Save this one, turn the condo off under “What I want”, and come back to see the two side by side.")
+                .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
+            saveButton
+        }
+        .frame(maxWidth: .infinity, minHeight: 280)
+        .background(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [6, 5])))
     }
 
     private func differences(_ plan: PlanSummary) -> some View {
@@ -117,21 +136,21 @@ struct PlansScreen: View {
                     Text("Compare plans").font(.system(size: 28, weight: .semibold))
                     Text("Save your plan, change it, then see the two side by side. All in today's money.").foregroundStyle(.secondary)
                     Spacer()
-                    Button("Save your plan as…") {
-                        newName = ""
-                        isNaming = true
-                    }
-                    .help("Keeps a copy of your plan as it is now, with everything you ticked")
+                    if !saved.isEmpty { saveButton }
                 }
                 if plans == nil {
                     Text("Working it out…").font(.title3)
                 } else {
-                    table
                     if saved.isEmpty {
-                        Text("Nothing saved yet. For example, save this one, turn the condo off under “What I want”, and come back.").foregroundStyle(.secondary)
+                        SideBySide {
+                            table
+                        } trailing: {
+                            nothingSaved
+                        }
                     } else {
+                        table
                         Text("What's different from your plan now").font(.title2).fontWeight(.semibold)
-                        ForEach(saved) { differences($0) }
+                        TwoColumns(items: saved, minWidth: 480, rowSpacing: 22, row: differences)
                     }
                 }
             }

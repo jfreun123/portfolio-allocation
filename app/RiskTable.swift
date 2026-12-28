@@ -26,12 +26,12 @@ struct RiskTable: View {
     private var table: some View {
         Grid(alignment: .trailing, horizontalSpacing: 32, verticalSpacing: 7) {
             GridRow {
-                Text("Risk, from \(risk.weeks) weekly returns").gridColumnAlignment(.leading)
-                Text("Size of swings").help("Volatility: how much weekly returns vary, scaled to a year. Lower is calmer")
-                Text("Worst drop").help("The deepest fall from an earlier high, by Friday values")
-                Text("Sharpe").help("Return above Treasury bills for each unit of swing. Higher is better")
-                Text("Sortino").help("Like Sharpe, but only weeks below Treasury bills count as risk. Higher is better")
-                Text("Beta").help("How far it tends to move when \(market) moves 1%")
+                Text("Risk, from \(risk.weeks) weekly returns").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
+                Text("Size of swings").frame(maxWidth: .infinity, alignment: .trailing).help("Volatility: how much weekly returns vary, scaled to a year. Lower is calmer")
+                Text("Worst drop").frame(maxWidth: .infinity, alignment: .trailing).help("The deepest fall from an earlier high, by Friday values")
+                Text("Sharpe").frame(maxWidth: .infinity, alignment: .trailing).help("Return above Treasury bills for each unit of swing. Higher is better")
+                Text("Sortino").frame(maxWidth: .infinity, alignment: .trailing).help("Like Sharpe, but only weeks below Treasury bills count as risk. Higher is better")
+                Text("Beta").frame(maxWidth: .infinity, alignment: .trailing).help("How far it tends to move when \(market) moves 1%")
             }
             .font(.caption)
             .foregroundStyle(.secondary)

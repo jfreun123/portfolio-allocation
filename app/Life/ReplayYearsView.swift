@@ -64,11 +64,11 @@ struct ReplayYearsView: View {
     }
 
     private func cell(_ text: String, _ value: Int?, width: CGFloat = 84) -> some View {
-        Text(text).foregroundStyle((value ?? 0) < 0 ? Palette.critical : .primary).frame(width: width, alignment: .trailing)
+        Text(text).foregroundStyle((value ?? 0) < 0 ? Palette.critical : .primary).frame(minWidth: width, maxWidth: .infinity, alignment: .trailing)
     }
 
     private func heading(_ title: String, _ help: String, width: CGFloat = 84) -> some View {
-        Text(title).frame(width: width, alignment: .trailing).help(help)
+        Text(title).frame(minWidth: width, maxWidth: .infinity, alignment: .trailing).help(help)
     }
 
     private var table: some View {
@@ -84,7 +84,6 @@ struct ReplayYearsView: View {
                 heading("Market", "What that year's market did to your savings", width: 100)
                 heading("In and out", "Spending, taxes and one-time costs, less Social Security, any pension and anything else coming in", width: 100)
                 heading("You end with", "What's left for the next year", width: 100)
-                Spacer(minLength: 0)
             }
             .font(.callout)
             .foregroundStyle(.secondary)
@@ -102,8 +101,7 @@ struct ReplayYearsView: View {
                     cell(Format.signedDollars(year.made), year.made, width: 100)
                     cell(Format.signedDollars(year.moved), nil, width: 100)
                     cell(Format.dollars(year.closed), year.closed, width: 100).fontWeight(.medium)
-                    Spacer(minLength: 0)
-                }
+                    }
                 .frame(height: 26)
             }
             if let broke {

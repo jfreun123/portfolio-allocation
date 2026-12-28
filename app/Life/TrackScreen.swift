@@ -46,9 +46,9 @@ struct TrackScreen: View {
     }
 
     private func table(_ track: Track) -> some View {
-        Grid(alignment: .trailing, horizontalSpacing: 48, verticalSpacing: 0) {
+        Grid(alignment: .trailing, horizontalSpacing: 28, verticalSpacing: 0) {
             GridRow {
-                Text("").gridColumnAlignment(.leading)
+                Text("").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
                 Text("Your plan")
                 Text("What happened")
                 Text("Difference")
@@ -68,7 +68,7 @@ struct TrackScreen: View {
                 actual: track.opened + track.saved + track.earned, isTotal: true)
         }
         .font(.title3)
-        .fixedSize()
+        .lineLimit(1)
     }
 
     @ViewBuilder private func meaning(_ track: Track) -> some View {
@@ -92,12 +92,20 @@ struct TrackScreen: View {
         }
     }
 
+    private func soFar(_ track: Track) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("So far").font(.title2).fontWeight(.semibold)
+            table(track)
+            meaning(track)
+        }
+    }
+
     var body: some View {
         MaybeScroll(enabled: scrolls) {
             VStack(alignment: .leading, spacing: 22) {
                 if let track = shown {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(headline(track)).font(.system(size: 28, weight: .semibold))
+                        Text(headline(track)).font(.system(size: 28, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.5)
                         HStack(spacing: 12) {
                             Picker("Over", selection: $period) {
                                 ForEach(tracks ?? []) { Text($0.period).tag($0.period) }
@@ -112,9 +120,16 @@ struct TrackScreen: View {
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    table(track)
-                    meaning(track)
-                    if let goal = report?.goal { GoalPart(life: life, goal: goal) }
+                    if let goal = report?.goal {
+                        SideBySide(minWidth: 560) {
+                            soFar(track)
+                        } trailing: {
+                            GoalPart(life: life, goal: goal)
+                        }
+                        SavingTipsPart(life: life, goal: goal)
+                    } else {
+                        soFar(track)
+                    }
                 } else {
                     Text(tracks == nil ? "Working it out…" : "There's no history to compare yet. Build the weekly history under “Over time”, and add your date of birth under “What I want”.")
                         .font(.title3)

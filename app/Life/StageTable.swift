@@ -5,18 +5,19 @@ struct StageTable: View {
     let events: [Int: String]
     let inflation: Int
     let ticked: [String]
+    let thanNow: [String]
     @Binding var dollars: Dollars
     let detail: (Int) -> AnyView
     @State private var shown = Main.value(after: "--stage").flatMap(Int.init)
 
     private func heading(_ title: String, _ help: String, width: CGFloat = 92) -> some View {
-        Text(title).frame(width: width, alignment: .trailing).help(help)
+        Text(title).frame(minWidth: width, maxWidth: .infinity, alignment: .trailing).help(help)
     }
 
     private func year(_ cents: Int, width: CGFloat = 92) -> some View {
         Text(cents == 0 ? "–" : Format.dollars(cents / 100 * 100))
             .foregroundStyle(cents < 0 ? Palette.critical : cents == 0 ? .secondary : .primary)
-            .frame(width: width, alignment: .trailing)
+            .frame(minWidth: width, maxWidth: .infinity, alignment: .trailing)
     }
 
     private func before(_ index: Int) -> [String: Int] {
@@ -45,11 +46,11 @@ struct StageTable: View {
                 Text(stage.firstAge == stage.lastAge ? "\(stage.firstAge)" : "\(stage.firstAge) to \(stage.lastAge)").frame(width: 70, alignment: .leading)
                 year(stage.received)
                 year(stage.spent)
+                Text(thanNow[index]).foregroundStyle(.secondary).frame(minWidth: 64, maxWidth: .infinity, alignment: .trailing)
                 year(stage.contributed)
                 year(stage.saved, width: 118).fontWeight(.medium)
                 change(index)
-                Text(reason(index)).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 20)
-                Spacer(minLength: 0)
+                Text(reason(index)).foregroundStyle(.secondary).lineLimit(1).padding(.leading, 20).frame(width: 330, alignment: .leading)
             }
             .frame(height: 28)
             .contentShape(Rectangle())
@@ -62,7 +63,7 @@ struct StageTable: View {
         let moved = index == 0 ? 0 : stages[index].saved - stages[index - 1].saved
         return Text(abs(moved) < 100_000 ? "" : (moved > 0 ? "+" : "") + Format.dollars(moved / 100 * 100))
             .foregroundStyle(moved < 0 ? Palette.critical : Palette.good)
-            .frame(width: 92, alignment: .trailing)
+            .frame(minWidth: 92, maxWidth: .infinity, alignment: .trailing)
     }
 
     var body: some View {
@@ -80,10 +81,11 @@ struct StageTable: View {
                 Text("Age").frame(width: 70, alignment: .leading)
                 heading("Money in", "Everything you bring in after tax, both of you once you're married. Click a row to see where it comes from")
                 heading("Money out", "Housing and everything else you spend. Click a row to see each cost")
+                heading("Than now", BudgetCheck.now.help, width: 64)
                 heading("401(k) plans", "What you and your companies put in")
                 heading("Added to savings", "Money in less money out, plus the 401(k). Below zero, it comes out of your savings", width: 118)
                 heading("Change", "How much more or less you save than in the stage before")
-                Text("What changes").padding(.leading, 20)
+                Text("What changes").padding(.leading, 20).frame(width: 330, alignment: .leading)
             }
             .font(.callout)
             .foregroundStyle(.secondary)

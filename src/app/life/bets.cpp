@@ -217,11 +217,9 @@ public:
             (changes_.*bet.happen)(plan);
             alone.push_back(start(outcome, std::move(plan), today_));
         }
-        std::vector<std::future<Outcome>> fixed;
-        for (const Fix& fix : fixes) {
-            Life plan = bets.plan;
-            (changes_.*fix.apply)(plan, bets.since);
-            fixed.push_back(start(outcome, std::move(plan), today_));
+        std::vector<std::future<Outcome>> switched;
+        for (std::size_t i = 0; i < fixes.size(); ++i) {
+            switched.push_back(start(outcome, with_fixes(bets, switching(ticks, i)), today_));
         }
         std::future<Outcome> together = start(outcome, bets.plan, today_);
         std::future<Outcome> with_plan_b = start(outcome, everything, today_);
@@ -239,11 +237,16 @@ public:
             risks.setbacks.back().alone = alone[i].get();
             risks.setbacks.back().standing = standings[i];
         }
-        for (std::size_t i = 0; i < fixes.size(); ++i) {
-            risks.fixes.push_back({.item = fixes[i].item, .alone = fixed[i].get(), .standing = standings[bets_.size() + i]});
-        }
         risks.together = together.get();
         risks.with_plan_b = with_plan_b.get();
+        for (std::size_t i = 0; i < fixes.size(); ++i) {
+            const bool is_ticked = ticks[bets_.size() + i];
+            const Outcome other = switched[i].get();
+            risks.fixes.push_back({.item = fixes[i].item,
+                                   .without = is_ticked ? other : risks.with_plan_b,
+                                   .with = is_ticked ? risks.with_plan_b : other,
+                                   .standing = standings[bets_.size() + i]});
+        }
         risks.room = room.valid() ? room.get() : std::nullopt;
         risks.story = story.get();
         const bool is_changed = std::find(ticks.begin(), ticks.end(), true) != ticks.end();
@@ -267,6 +270,16 @@ private:
         Ticks ticks;
         for (const std::string& item : items()) {
             ticks.push_back(facts_.amount(item) != 0);
+        }
+        return ticks;
+    }
+
+    static Ticks switching(Ticks ticks, std::size_t fix) {
+        const std::size_t first = ticks.size() - fixes.size();
+        const bool is_ticked = ticks[first + fix];
+        ticks[first + fix] = !is_ticked;
+        for (std::size_t i = 0; i < fixes.size(); ++i) {
+            ticks[first + i] = ticks[first + i] && (is_ticked || opposite_of(fixes[fix].item) != fixes[i].item);
         }
         return ticks;
     }

@@ -212,6 +212,7 @@ struct BetRow: View {
             Image(systemName: BetKind(setback).icon).foregroundStyle(BetKind(setback).color).frame(width: 20)
             title
         }
+        .anchored(setback.item)
         .help(help)
     }
 }

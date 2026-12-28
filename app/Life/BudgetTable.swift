@@ -15,14 +15,19 @@ struct BudgetTable: View {
     var kids: DecisionEdit?
     let save: (BudgetRow, String) -> Void
     let open: (String) -> Void
+    @State private var biggest: [String]?
+    @Environment(\.isRoomy) private var isRoomy
     @AppStorage("showsBudgetDetails") private var showsDetails = false
 
     private var stage: Stage { budget.stage }
     private var old: Stage? { budget.old }
     private var compares: Bool { old != nil }
+    private var checks: Bool { budget.check != .none }
+    private var showsBars: Bool { !compares || isRoomy }
+    private var largest: Int { budget.costs.map(\.now).max() ?? 0 }
     private var isShort: Bool { canShorten && !showsDetails }
     private var shown: (income: [BudgetRow], costs: [BudgetRow], rest: [BudgetRow]) {
-        isShort ? budget.highlights : (budget.income, budget.costs, [])
+        isShort ? budget.highlights(biggest ?? budget.biggest) : (budget.income, budget.costs, [])
     }
 
     private var columns: some View {
@@ -35,7 +40,9 @@ struct BudgetTable: View {
             Text("A month").padding(.trailing, 6).gridColumnAlignment(.trailing).help("Grey is the default. Blue is what you typed")
             if compares { Text("Change").gridColumnAlignment(.trailing) }
             Text("A year").padding(.trailing, 6).gridColumnAlignment(.trailing)
+            if checks { Text(budget.check.heading).gridColumnAlignment(budget.check == .ynab ? .leading : .trailing).help(budget.check.help) }
             Text("").gridColumnAlignment(.leading)
+            if showsBars { Text("").frame(maxWidth: .infinity) }
         }
         .font(.caption)
         .foregroundStyle(.secondary)
@@ -78,6 +85,12 @@ struct BudgetTable: View {
         }
     }
 
+    @ViewBuilder private func check(_ amount: Int, _ base: Int?) -> some View {
+        if checks {
+            if let base { BudgetCheckCell(check: budget.check, amount: amount, base: base) } else { Text("") }
+        }
+    }
+
     @ViewBuilder private func month(_ row: BudgetRow) -> some View {
         if row.isBeforeTax {
             Text("")
@@ -112,6 +125,7 @@ struct BudgetTable: View {
             month(row)
             change(row.change, isGood: (row.change > 0) == row.isIncome, isShown: row.isChanged)
             year(row)
+            check(row.compared ?? row.now, row.base)
             HStack(spacing: 0) {
                 Text(row.note).lineLimit(1).fixedSize()
                 if row.isKidCost, let kids { KidCostControls(edit: kids, row: row) }
@@ -125,9 +139,11 @@ struct BudgetTable: View {
                 }
             }
             .foregroundStyle(.tertiary)
+            if showsBars, budget.costs.contains(where: { $0.id == row.id }) { AmountBar(amount: row.now, largest: largest, color: .accentColor.opacity(0.45)).help("\(LifeText.perYear(row.now)) a year") }
         }
         .foregroundStyle(row.isChanged || old == nil ? .primary : .secondary)
         .frame(minHeight: 22)
+        .anchored("budget:" + row.id)
     }
 
     private func others(_ rows: [BudgetRow]) -> some View {
@@ -140,13 +156,14 @@ struct BudgetTable: View {
             Text(LifeText.perMonth(now)).padding(.trailing, 6)
             change(moved, isGood: moved < 0, isShown: BudgetRow.isWorthShowing(moved))
             Text(LifeText.perYear(now)).padding(.trailing, 6)
+            check(rows.filter { $0.base != nil }.reduce(0) { $0 + ($1.compared ?? $1.now) }, rows.reduce(0) { $0 + ($1.base ?? 0) })
         }
         .foregroundStyle(.secondary)
         .frame(minHeight: 22)
         .help(rows.map(\.title).joined(separator: ", "))
     }
 
-    private func total(_ title: String, _ now: Int, _ before: Int?, isGoodUp: Bool = true, isResult: Bool = false) -> some View {
+    private func total(_ title: String, _ now: Int, _ before: Int?, isGoodUp: Bool = true, isResult: Bool = false, base: Int? = nil, note: String = "") -> some View {
         let moved = now - (before ?? now)
         let isMoved = BudgetRow.isWorthShowing(moved)
         return GridRow {
@@ -155,6 +172,8 @@ struct BudgetTable: View {
             Text(LifeText.perMonth(now)).padding(.trailing, 6)
             change(moved, isGood: (moved > 0) == isGoodUp, isShown: isMoved)
             Text(LifeText.perYear(now)).padding(.trailing, 6)
+            check(now, base)
+            Text(note).fontWeight(.regular).foregroundStyle(.secondary).lineLimit(1).fixedSize()
         }
         .fontWeight(.semibold)
         .foregroundStyle(isResult ? (now < 0 ? Palette.critical : Palette.good) : .primary)
@@ -176,6 +195,7 @@ struct BudgetTable: View {
             Text("")
             Text((isUp ? "+" : "") + LifeText.perMonth(budget.drift))
             Text("")
+            if checks { Text("") }
             Text((rates.isEmpty ? "" : rates + ", ") + "counted above").lineLimit(1).fixedSize()
         }
         .foregroundStyle(.tertiary)
@@ -220,13 +240,15 @@ struct BudgetTable: View {
             }
             if !isShort, BudgetRow.isWorthShowing(budget.drift) { driftLine }
             if showsTotals {
-                total("Total out", stage.spent, old?.spent, isGoodUp: false)
+                total("Total out", stage.spent, old?.spent, isGoodUp: false, base: budget.base, note: budget.perPerson)
                 whatsLeft
             } else if let retirement {
                 heading(Text("What's left"))
                 line(retirement)
             }
         }
+        .onAppear { biggest = budget.biggest }
+        .onChange(of: stage.firstAge) { biggest = budget.biggest }
         .monospacedDigit()
         .environment(\.highlightsTyped, true)
     }

@@ -38,6 +38,8 @@ data-oriented version (`src/dod`) that the tests hold to identical results and t
 [docs/architecture.md](docs/architecture.md) lists every component, what it is for and what it rests on. It follows John
 Lakos: a component is a header and its source, each has a level, and nothing depends on anything in a circle.
 
+    ./scripts/check-fill.py DATA_DIR  # screens that leave the right side empty
+    ./scripts/check-stable.py DATA_DIR # controls that move when you click or type
     ./scripts/components.py check     # also part of ctest
     ./scripts/components.py write     # after adding or moving a component
     ./scripts/docs.sh                 # browsable pages with diagrams, in build/docs/html

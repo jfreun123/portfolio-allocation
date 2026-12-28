@@ -20,19 +20,20 @@ struct FixList: View {
     @ViewBuilder private func fix(_ item: String, @ViewBuilder _ label: () -> some View) -> some View {
         if let fix = life.fixes.first(where: { $0.item == item }) {
             TickRow(
-                isTicked: life.isOn(item), color: .accentColor, effect: life.change(from: life.together, to: fix.alone),
-                effectColor: life.color(of: fix.alone, against: life.together), whyMoot: life.whyMoot(fix)
+                isTicked: life.isOn(item), color: .accentColor, effect: life.change(from: fix.without, to: fix.with),
+                effectColor: life.color(of: fix.with, against: fix.without), whyMoot: life.whyMoot(fix)
             ) {
                 store.setLife("base", "", life.ticking(fix))
             } label: {
                 label()
             }
+            .anchored(item)
         }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            TickHeading(title: "What you'd do about it", trailing: life.retiring == nil ? "On top of that" : "On top of that, you'd retire")
+            TickHeading(title: "What you'd do about it", trailing: life.retiring == nil ? "With the rest you ticked" : "With the rest you ticked, you'd retire")
             fix("plan_b_spend_less") {
                 Text("Spend")
                 field("plan_b_spending", .percent)
@@ -75,7 +76,7 @@ struct FixList: View {
                 fix("plan_b_cheaper_home") {
                     Text("“\(home.name)” for")
                     field("plan_b_home_price", .dollars, width: 100)
-                    Text("not \(LifeText.short(home.value("asset_price") ?? 0))")
+                    Text("not \(LifeText.short(life.homePriceAhead(home)))")
                     if let fees = cheaperFees(home) { Text("taxes and fees \(LifeText.short(fees))").foregroundStyle(.secondary) }
                 }
                 fix("plan_b_skip_home") {

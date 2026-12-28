@@ -6,6 +6,13 @@ struct SetupScreen: View {
     @EnvironmentObject private var store: Store
     @State private var newLabelFor: String?
     @State private var newLabel = ""
+    @State private var order: [String]
+
+    init(overview: Overview, scrolls: Bool = true) {
+        self.overview = overview
+        self.scrolls = scrolls
+        _order = State(initialValue: SetupScreen.securities(overview).map(\.symbol))
+    }
 
     private struct Security: Identifiable {
         let symbol: String
@@ -18,7 +25,7 @@ struct SetupScreen: View {
     private static let newLabelTag = "\u{1}new"
     private let taxTypes = ["taxable", "roth", "traditional", "unknown"]
 
-    private var securities: [Security] {
+    private static func securities(_ overview: Overview) -> [Security] {
         var found: [String: Security] = [:]
         for account in overview.accounts {
             for holding in account.holdings {
@@ -31,8 +38,13 @@ struct SetupScreen: View {
         return found.values.sorted {
             let firstOpen = $0.category == "Uncategorized"
             let secondOpen = $1.category == "Uncategorized"
-            return firstOpen != secondOpen ? firstOpen : $0.value > $1.value
+            return firstOpen != secondOpen ? firstOpen : ($0.value, $1.symbol) > ($1.value, $0.symbol)
         }
+    }
+
+    private var listed: [Security] {
+        let known = Dictionary(uniqueKeysWithValues: SetupScreen.securities(overview).map { ($0.symbol, $0) })
+        return order.compactMap { known[$0] } + SetupScreen.securities(overview).filter { !order.contains($0.symbol) }
     }
 
     private var labels: [String] {
@@ -46,12 +58,12 @@ struct SetupScreen: View {
                     Text("Labels").font(.title2).fontWeight(.semibold)
                     Text("A change applies to every snapshot, so the history and charts follow it.")
                         .foregroundStyle(.secondary)
-                    ForEach(securities) { security in
-                        HStack(spacing: 16) {
-                            Text(security.symbol).frame(width: 90, alignment: .leading).fontWeight(.semibold)
+                    TwoColumns(items: listed, minWidth: 560, rowSpacing: 12) { security in
+                        HStack(spacing: 12) {
+                            Text(security.symbol).frame(width: 76, alignment: .leading).fontWeight(.semibold)
                             Text(security.name).frame(maxWidth: .infinity, alignment: .leading).lineLimit(1)
                                 .foregroundStyle(.secondary)
-                            Text(Format.money(security.value)).frame(width: 120, alignment: .trailing)
+                            Text(Format.money(security.value)).frame(width: 100, alignment: .trailing)
                                 .monospacedDigit()
                             Picker(
                                 "Label",
@@ -71,21 +83,20 @@ struct SetupScreen: View {
                                 Text("New label…").tag(SetupScreen.newLabelTag)
                             }
                             .labelsHidden()
-                            .frame(width: 300)
+                            .frame(width: 210)
                         }
                         .font(.title3)
                     }
                 }
-                .frame(maxWidth: 900, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text("Accounts").font(.title2).fontWeight(.semibold)
-                    ForEach(overview.accounts) { account in
-                        HStack(spacing: 16) {
-                            Text(account.name).frame(width: 300, alignment: .leading).fontWeight(.semibold)
+                    TwoColumns(items: overview.accounts, minWidth: 560, rowSpacing: 12) { account in
+                        HStack(spacing: 12) {
+                            Text(account.name).lineLimit(1).frame(width: 180, alignment: .leading).fontWeight(.semibold)
                             Text(account.broker).frame(maxWidth: .infinity, alignment: .leading)
                                 .foregroundStyle(.secondary)
-                            Text(Format.money(account.value)).frame(width: 120, alignment: .trailing)
+                            Text(Format.money(account.value)).frame(width: 100, alignment: .trailing)
                                 .monospacedDigit()
                             Picker(
                                 "Tax treatment",
@@ -96,12 +107,11 @@ struct SetupScreen: View {
                                 ForEach(taxTypes, id: \.self) { Text(Format.taxType($0)).tag($0) }
                             }
                             .labelsHidden()
-                            .frame(width: 300)
+                            .frame(width: 210)
                         }
                         .font(.title3)
                     }
                 }
-                .frame(maxWidth: 900, alignment: .leading)
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Backups").font(.title2).fontWeight(.semibold)

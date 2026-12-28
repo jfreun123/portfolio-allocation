@@ -9,8 +9,10 @@ struct LifeScreen: View {
     @State private var showsBudget: Bool
     @State private var showsYnab = false
     @State private var isWide = true
+    @State private var isRoomy = false
 
     private static let widthForColumns: CGFloat = 1144
+    private static let widthForBars: CGFloat = 1480
 
     init(life: Life, scrolls: Bool = true, opens: String = "", showsBudget: Bool = true) {
         self.life = life
@@ -31,7 +33,10 @@ struct LifeScreen: View {
                     Text(edit?.decision.name ?? (opened == Life.expected ? Life.expectedTitle : Life.nowTitle)).font(.headline).lineLimit(1)
                     if let kind = life.bet(on: edit?.decision.name ?? opened) { BetMark(kind: kind) }
                 }
-                Spacer()
+                if let warning = edit?.decision.warning, !warning.isEmpty {
+                    WarningLine(text: warning).lineLimit(2).minimumScaleFactor(0.8).help(warning)
+                }
+                Spacer(minLength: 0)
                 if let edit {
                     DecisionControls(edit: edit, opened: $opened)
                 } else if opened != Life.expected {
@@ -41,6 +46,7 @@ struct LifeScreen: View {
                 }
             }
             .frame(height: 46)
+            .anchored("panel")
             .padding(.horizontal, 16)
             Divider()
             Group {
@@ -54,6 +60,7 @@ struct LifeScreen: View {
             }
             .id(opened)
             .environment(\.highlightsTyped, true)
+            .environment(\.isRoomy, isRoomy)
             .fixedSize(horizontal: false, vertical: true)
             .frame(minHeight: panelHeight, alignment: .topLeading)
             .padding(16)
@@ -65,6 +72,11 @@ struct LifeScreen: View {
 
     private var list: some View {
         DecisionList(life: life, store: store, color: color, opened: $opened)
+    }
+
+    private func measure(_ width: CGFloat) {
+        isWide = width >= LifeScreen.widthForColumns
+        isRoomy = width >= LifeScreen.widthForBars
     }
 
     private var decisions: some View {
@@ -85,8 +97,8 @@ struct LifeScreen: View {
         .background {
             GeometryReader { space in
                 Color.clear
-                    .onAppear { isWide = space.size.width >= LifeScreen.widthForColumns }
-                    .onChange(of: space.size.width) { isWide = space.size.width >= LifeScreen.widthForColumns }
+                    .onAppear { measure(space.size.width) }
+                    .onChange(of: space.size.width) { measure(space.size.width) }
             }
         }
     }

@@ -123,8 +123,10 @@ void write_story(Json& json, const app::Story& story) {
 void write_fix(Json& json, const app::Fix& fix) {
     json.begin_object();
     json.member("item", fix.item);
-    json.key("alone");
-    write_outcome(json, fix.alone);
+    json.key("without");
+    write_outcome(json, fix.without);
+    json.key("with");
+    write_outcome(json, fix.with);
     write_standing(json, fix.standing);
     json.end_object();
 }
@@ -213,7 +215,7 @@ void write_decision(Json& json, const app::Decision& decision) {
     json.end_object();
 }
 
-std::array<std::int64_t, 14> year_figures(const app::LifeYear& year) {
+std::array<std::int64_t, 15> year_figures(const app::LifeYear& year) {
     return {year.age,
             year.invested.cents,
             year.net_worth.cents,
@@ -227,7 +229,8 @@ std::array<std::int64_t, 14> year_figures(const app::LifeYear& year) {
             year.housing_today.cents,
             year.costs_today.cents,
             std::llround(year.prices * 1'000'000.0),
-            year.partner_today.cents};
+            year.partner_today.cents,
+            year.owed_today.cents};
 }
 
 void write_year(Json& json, const app::LifeYear& year) {

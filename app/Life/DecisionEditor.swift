@@ -83,7 +83,6 @@ struct DecisionEditor: View {
             }
             if decision.name == life.retiring?.name, decision.savingsGoal == nil, !life.setbacks.isEmpty { SuggestedAge(life: life, edit: edit) }
             if decision.kind == DecisionKind.kids { KidsPart(edit: edit) }
-            if !decision.warning.isEmpty { WarningLine(text: decision.warning) }
             savingsParts
             budget
             if decision.effects.isEmpty {

@@ -7,6 +7,7 @@ struct BetsTable: View {
     @AppStorage("showsAllRight") private var showsAllRight = false
     @State private var wrongRanked: [String]
     @State private var rightRanked: [String]
+    @State private var kept: Set<String>
 
     private static let mostWrong = 11
     private static let mostRight = 4
@@ -16,7 +17,10 @@ struct BetsTable: View {
         self.store = store
         _wrongRanked = State(initialValue: life.ranked(isGood: false))
         _rightRanked = State(initialValue: life.ranked(isGood: true))
+        _kept = State(initialValue: BetsTable.ticked(life))
     }
+
+    private static func ticked(_ life: Life) -> Set<String> { Set(life.setbacks.filter(\.isTicked).map(\.bet)) }
 
     private var effect: String { life.retiring == nil ? "On its own" : "On its own, you'd retire" }
 
@@ -26,7 +30,7 @@ struct BetsTable: View {
         let known = life.setbacks.filter { $0.isGood == isGood }
         let order = ranking.filter { bet in known.contains { $0.bet == bet } } + known.map(\.bet).filter { !ranking.contains($0) }
         return order.enumerated().compactMap { place, bet in
-            known.first { $0.bet == bet && (showsAll || place < most || $0.isTicked) }
+            known.first { $0.bet == bet && (showsAll || place < most || $0.isTicked || kept.contains(bet)) }
         }
     }
 
@@ -37,7 +41,10 @@ struct BetsTable: View {
             TickHeading(title: title, trailing: effect)
             ForEach(listed) { BetRow(life: life, store: store, setback: $0) }
             if hidden > 0 || showsAll.wrappedValue {
-                Button { showsAll.wrappedValue.toggle() } label: {
+                Button {
+                    kept = BetsTable.ticked(life)
+                    showsAll.wrappedValue.toggle()
+                } label: {
                     Label(hidden > 0 ? "Show \(hidden) more" : "Show fewer", systemImage: hidden > 0 ? "chevron.down" : "chevron.up")
                 }
                 .buttonStyle(.link)

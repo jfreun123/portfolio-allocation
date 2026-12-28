@@ -14,14 +14,15 @@ struct NowSettings: View {
     private func section(_ title: String, _ about: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(title).font(.headline)
-            Text(about).font(.callout).foregroundStyle(.secondary)
+            Text(about).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .frame(minHeight: 32, alignment: .top)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 4)
     }
 
     private func grid(@ViewBuilder _ rows: () -> some View) -> some View {
-        Grid(alignment: .trailing, horizontalSpacing: 40, verticalSpacing: 8) { rows() }
+        Grid(alignment: .trailing, horizontalSpacing: 16, verticalSpacing: 8) { rows() }
     }
 
     @ViewBuilder private var bets: some View {
@@ -90,11 +91,13 @@ struct NowSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            section("What you're betting on", "Nobody controls these. “What could change it” tries worse and better ones.")
-            grid { bets }
-            Divider().padding(.vertical, 8)
-            section("Where you start", "These are yours to set.")
-            grid { facts }
+            SideBySide(minWidth: 320, spacing: 32) {
+                section("What you're betting on", "Nobody controls these. “What could change it” tries worse and better ones.")
+                grid { bets }
+            } trailing: {
+                section("Where you start", "These are yours to set.")
+                grid { facts }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .monospacedDigit()

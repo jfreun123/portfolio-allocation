@@ -15,10 +15,13 @@
 #include "app/life/outcome.hpp"
 
 #include <functional>
+#include <string_view>
 
 namespace portfolio::app {
 
 using Ticks = std::vector<bool>;
+
+std::string_view opposite_of(std::string_view item);
 
 std::vector<Standing> find_standings(const std::vector<std::string>& items, Ticks ticks, const std::function<Trace(const Ticks&)>& trace_of);
 

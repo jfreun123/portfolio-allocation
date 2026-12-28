@@ -449,7 +449,8 @@ private:
     bool is_different(const LifeYear& year, const Budget& budget) const {
         const double costs = budget.housing + budget.spent;
         const double owned = std::accumulate(homes_.begin(), homes_.end(), 0.0, [](double sum, const Home& home) { return sum + home.value - home.owed; });
-        return differs(year.pay_today, budget.pay) || differs(year.housing_today, budget.housing) || differs(year.costs_today, costs) ||
+        const double owed = std::accumulate(homes_.begin(), homes_.end(), 0.0, [](double sum, const Home& home) { return sum + home.owed; });
+        return differs(year.pay_today, budget.pay) || differs(year.owed_today, owed / moment_.prices) || differs(year.housing_today, budget.housing) || differs(year.costs_today, costs) ||
                differs(year.contributed_today, budget.saved) || differs(year.net_worth, savings_.total()) || differs(year.assets, owned) ||
                differs(year.net_worth_today, savings_.total() / moment_.prices) || std::abs(year.prices - moment_.prices) > 1e-6 ||
                (!year.budget.empty() && differs(total(year.budget), costs)) || (!year.income.empty() && differs(total(year.income), budget.pay));

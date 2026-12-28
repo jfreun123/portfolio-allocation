@@ -35,47 +35,47 @@ enum SavingTips {
 struct SavingTipsPart: View {
     let life: Life
     let goal: Goal
-    let months: Double
-    let day: String
 
-    private var trims: [SavingTip] { SavingTips.trims(life, years: months / 12) }
-    private var monthly: Int { Int(Double(goal.saved - goal.intoRetirement) / months) }
+    private var trims: [SavingTip] { SavingTips.trims(life, years: goal.months / 12) }
+    private var monthly: Int { Int(Double(goal.saved - goal.intoRetirement) / goal.months) }
 
-    private func line(_ title: String, _ about: String, _ amount: String = "") -> some View {
-        GridRow {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(about).font(.callout).foregroundStyle(.secondary)
-            }
-            .gridColumnAlignment(.leading)
-            Text(amount).fontWeight(.medium).foregroundStyle(Palette.good)
+    private var tips: [SavingTip] {
+        var found: [SavingTip] = []
+        if monthly > 0 {
+            found.append(SavingTip(title: "Move \(Format.dollars(monthly)) a month on payday", about: "by itself, so you spend what's left. Your 401(k) is on top", adds: 0))
         }
-        .frame(height: 52)
+        if let room = SavingTips.roomInRetirement(life) {
+            found.append(SavingTip(title: "Put more in your 401(k)", about: "\(LifeText.short(room)) a year of room left, and it lowers your tax", adds: 0))
+        }
+        return found + trims
+    }
+
+    private func line(_ tip: SavingTip) -> some View {
+        VStack(spacing: 0) {
+            Divider()
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tip.title)
+                    Text(tip.about).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Text(tip.adds > 0 ? "+\(Format.dollars(tip.adds))" : "").fontWeight(.medium).foregroundStyle(Palette.good)
+            }
+            .lineLimit(1)
+            .frame(height: 52)
+        }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("How to get there").font(.title2).fontWeight(.semibold)
-            Grid(alignment: .trailing, horizontalSpacing: 48, verticalSpacing: 0) {
-                if monthly > 0 {
-                    line("Move \(Format.dollars(monthly)) a month on payday", "set it up to go by itself, so you spend what's left. Your 401(k) is on top")
-                    Divider()
-                }
-                if let room = SavingTips.roomInRetirement(life) {
-                    line("Put more in your 401(k)", "you have \(LifeText.short(room)) a year of room left, and it lowers your tax")
-                    Divider()
-                }
-                ForEach(trims) { tip in
-                    line(tip.title, tip.about, "+\(Format.dollars(tip.adds))")
-                    Divider()
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text("How to get there").font(.title2).fontWeight(.semibold)
+                if !trims.isEmpty {
+                    Text("The cuts are extra. All of them would bring you to \(LifeText.short(goal.total + trims.map(\.adds).reduce(0, +))) by \(goal.day).").foregroundStyle(.secondary)
                 }
             }
-            .font(.title3)
-            .fixedSize()
-            if !trims.isEmpty {
-                Text("Those cuts are extra, on top of the goal. All of them together would bring you to \(LifeText.short(goal.total + trims.map(\.adds).reduce(0, +))) by \(day).")
-            }
+            TwoColumns(items: tips, minWidth: 560, rowSpacing: 0, row: line).font(.title3)
         }
-        .padding(.top, 14)
+        .padding(.top, 8)
     }
 }

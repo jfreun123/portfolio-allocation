@@ -187,6 +187,8 @@
  * partner_today is the part of pay_today a partner brings: what they would keep
  * filing alone, and their Social Security. Tax saved by filing together stays
  * with the rest.
+ * assets are homes less what is still owed on them; owed_today is that debt, so
+ * the two together are what the homes would sell for.
  * decisions keeps the order of the file.
  *
  * is_total_worked_out says a job's comp came from its take-home pay, so filling
@@ -345,6 +347,7 @@ struct LifeYear {
     Money housing_today;
     Money costs_today;
     Money partner_today;
+    Money owed_today;
     double prices = 1.0;
     std::vector<BudgetLine> budget;
     std::vector<BudgetLine> income;
@@ -401,7 +404,8 @@ struct Setback {
 
 struct Fix {
     std::string item;
-    Outcome alone;
+    Outcome without;
+    Outcome with;
     Standing standing;
 };
 

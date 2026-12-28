@@ -95,20 +95,24 @@ struct ReasonableScreen: View {
                     Text("Add your date of birth under “What I want” first.").font(.title3)
                 } else {
                     let verdict = life.verdict
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(verdict.level.rawValue)
-                            .font(.system(size: 34, weight: .semibold))
-                            .foregroundStyle(color(verdict.level))
-                            .help("Solid: it survives at least 85% of what could go wrong, one at a time. Reasonable: at least half. Shaky: less. This is a rule of thumb, not odds")
-                        Text(explained(verdict)).font(.title3).fixedSize(horizontal: false, vertical: true)
-                        Text("Counting what survives isn't the same as the chance it works: some of these are far likelier than others.").foregroundStyle(.secondary)
-                    }
-                    HStack(alignment: .top, spacing: 48) {
-                        ForEach(slack, id: \.title) { item in
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(item.title).foregroundStyle(.secondary)
-                                Text(item.value).font(.title).fontWeight(.semibold)
-                                Text(item.about).font(.callout).foregroundStyle(.secondary)
+                    SideBySide {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(verdict.level.rawValue)
+                                .font(.system(size: 34, weight: .semibold))
+                                .foregroundStyle(color(verdict.level))
+                                .help("Solid: it survives at least 85% of what could go wrong, one at a time. Reasonable: at least half. Shaky: less. This is a rule of thumb, not odds")
+                            Text(explained(verdict)).font(.title3).fixedSize(horizontal: false, vertical: true)
+                            Text("Counting what survives isn't the same as the chance it works: some of these are far likelier than others.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    } trailing: {
+                        HStack(alignment: .top, spacing: 32) {
+                            ForEach(slack, id: \.title) { item in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(item.title).foregroundStyle(.secondary)
+                                    Text(item.value).font(.title).fontWeight(.semibold)
+                                    Text(item.about).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                             }
                         }
                     }

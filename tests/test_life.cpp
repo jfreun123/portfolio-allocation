@@ -132,6 +132,10 @@ TEST_CASE("a home keeps up with prices unless told otherwise") {
     const app::LifeStep paid = folder.read().steps.back();
     CHECK(std::abs(paid.years[1].assets_today.cents - paid.years.back().assets_today.cents) <= 1);
     CHECK(home.years[1].assets_today < paid.years[1].assets_today);
+    CHECK(paid.years[1].owed_today == Money{});
+    CHECK(home.years[1].owed_today > Money{});
+    CHECK(std::abs((home.years[1].assets_today + home.years[1].owed_today - paid.years[1].assets_today).cents) <= 2);
+    CHECK(home.years.back().owed_today < home.years[1].owed_today);
 }
 
 TEST_CASE("one-off amounts and homes are paid at the age they happen, and running out is noticed") {
@@ -1350,7 +1354,7 @@ TEST_CASE("the rest of the bets and plan B are the same as changing the plan by 
     const auto fixed = [&](const std::string& item) {
         for (const app::Fix& fix : life.risks.fixes) {
             if (fix.item == item) {
-                return fix.alone;
+                return fix.with;
             }
         }
         FAIL("no such fix: " << item);
@@ -1398,6 +1402,39 @@ TEST_CASE("the rest of the bets and plan B are the same as changing the plan by 
     happens("30", {{"add:pay", "30000"}, {"until_age", "65"}}, setback(life, "side").alone);
     CHECK(folder.decision("Marry", "until_age", "43"));
     happens("43", {{"market_drop", "50"}}, setback(life, "divorce").alone);
+}
+
+TEST_CASE("parts of plan B build on each other and on the bets") {
+    const Folder folder = working_life();
+    REQUIRE(app::add_decision(folder.path, "Buy a home", "Home"));
+    CHECK(folder.decision("Home", "from_age", "36"));
+    CHECK(folder.decision("Home", "asset_price", "400000"));
+    CHECK(folder.decision("Home", "set:expense:Rent / owning", "12000"));
+    CHECK(folder.base("bad_home_cost", "50"));
+    CHECK(folder.base("wrong_home_cost", "1"));
+    CHECK(folder.base("plan_b_home_price", "800000"));
+    CHECK(folder.base("plan_b_home_wait", "4"));
+    CHECK(folder.base("plan_b_cheaper_home", "1"));
+    const auto fix = [](const app::Life& life, const std::string& item) {
+        const auto found = std::find_if(life.risks.fixes.begin(), life.risks.fixes.end(), [&](const app::Fix& known) { return known.item == item; });
+        REQUIRE(found != life.risks.fixes.end());
+        return *found;
+    };
+    const app::Life priced = folder.read();
+    CHECK(fix(priced, "plan_b_cheaper_home").without.earliest == priced.risks.together.earliest);
+    CHECK(fix(priced, "plan_b_cheaper_home").with.earliest == priced.risks.with_plan_b.earliest);
+    CHECK(folder.base("plan_b_wait_home", "1"));
+    const app::Life both = folder.read();
+    CHECK(fix(both, "plan_b_wait_home").with.earliest == both.risks.with_plan_b.earliest);
+    CHECK(fix(both, "plan_b_wait_home").without.earliest == priced.risks.with_plan_b.earliest);
+    CHECK(fix(both, "plan_b_early_home").without.earliest == both.risks.with_plan_b.earliest);
+
+    CHECK(folder.base("plan_b_cheaper_home", "0"));
+    CHECK(folder.base("wrong_home_cost", "0"));
+    CHECK(folder.base("plan_b_wait_home", "0"));
+    CHECK(folder.decision("Home", "asset_price", "800000"));
+    CHECK(folder.decision("Home", "set:expense:Rent / owning", "24000"));
+    is_same(folder.read(), priced.risks.with_plan_b);
 }
 
 TEST_CASE("a tick that cannot matter says which other one is the reason") {
@@ -1598,7 +1635,7 @@ TEST_CASE("skipping a home keeps the rent in the plan unless another is typed") 
     CHECK(folder.base("plan_b_skip_home", "1"));
     const app::Life usual = folder.read();
     CHECK(app::find_value(usual.base, "plan_b_rent")->value == 6'000'000);
-    CHECK(usual.risks.fixes.back().alone.earliest == usual.risks.with_plan_b.earliest);
+    CHECK(usual.risks.fixes.back().with.earliest == usual.risks.with_plan_b.earliest);
     CHECK(folder.base("plan_b_rent", "24000"));
     const app::Life cheap = folder.read();
 

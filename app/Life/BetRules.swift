@@ -59,5 +59,11 @@ extension Life {
 
     var homeAhead: Decision? { path.first { $0.ownsHome && start($0) > firstAge } }
 
+    func homePriceAhead(_ home: Decision) -> Int {
+        let price = home.value("asset_price") ?? 0
+        let costsMore = isOn("wrong_home_cost") ? Double(value("bad_home_cost") ?? 0) / 10_000 : 0
+        return Int((Double(price) * (1 + costsMore)).rounded())
+    }
+
     var hasPlanB: Bool { fixes.contains { isOn($0.item) && !$0.isMoot } }
 }

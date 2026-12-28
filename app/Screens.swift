@@ -329,7 +329,7 @@ struct AllocationPie: View {
                         RoundedRectangle(cornerRadius: 3)
                             .fill(color(slice.label))
                             .frame(width: 14, height: 14)
-                        Text(slice.label).frame(minWidth: 280, alignment: .leading)
+                        Text(slice.label).frame(minWidth: 280, maxWidth: .infinity, alignment: .leading)
                         Text(Format.percent(slice.value, of: total))
                             .fontWeight(.semibold)
                             .frame(width: 64, alignment: .trailing)
@@ -355,7 +355,6 @@ struct AllocationPie: View {
             }
             .font(.title3)
             .monospacedDigit()
-            Spacer(minLength: 0)
         }
     }
 }

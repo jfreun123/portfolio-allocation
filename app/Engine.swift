@@ -313,6 +313,7 @@ struct LifeYear: Decodable, Identifiable, Equatable {
     let costsToday: Int
     let priceLevel: Int
     let partnerToday: Int
+    let owedToday: Int
     var id: Int { age }
 
     init(from decoder: Decoder) throws {
@@ -331,6 +332,7 @@ struct LifeYear: Decodable, Identifiable, Equatable {
         costsToday = try values.decode(Int.self)
         priceLevel = try values.decode(Int.self)
         partnerToday = try values.decode(Int.self)
+        owedToday = try values.decode(Int.self)
     }
 }
 
@@ -493,7 +495,8 @@ protocol Tickable {
 
 struct Fix: Decodable, Tickable {
     let item: String
-    let alone: BetOutcome
+    let without: BetOutcome
+    let with: BetOutcome
     let isMoot: Bool
     let blockedBy: String
     let opposite: String

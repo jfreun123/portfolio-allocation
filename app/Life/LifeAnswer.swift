@@ -48,11 +48,19 @@ struct LifeAnswer: View {
             Text(life.headline ?? life.outlook)
                 .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(life.retiring.map { $0.earliest == nil } ?? isShort ? Palette.critical : .primary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let ages = life.usualAges {
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(height: 34, alignment: .leading)
+            if let age = life.mistake {
+                WarningLine(text: "The app works this plan out twice, and the two disagree from \(age). Don't rely on these numbers.").frame(height: 20)
+            } else if let ages = life.usualAges {
                 Text("One surprise, good or bad, usually makes that \(ages.lowerBound) to \(ages.upperBound).")
                     .font(.title3)
                     .help("Each thing under “What could change it”, one at a time. 3 out of 4 good ones and 3 out of 4 bad ones stay inside these ages. It's a rule of thumb, not odds, and a few big bets go well past it")
+                    .lineLimit(1)
+                    .frame(height: 20)
+            } else {
+                Color.clear.frame(height: 20)
             }
             HStack(spacing: 14) {
                 if life.retiring != nil { Text(life.outlook).foregroundStyle(isShort ? Palette.critical : .primary) }
@@ -63,9 +71,6 @@ struct LifeAnswer: View {
             }
             .lineLimit(1)
             TodaysMoneyBanner(life: life).padding(.top, 8)
-            if let age = life.mistake {
-                WarningLine(text: "The app works this plan out twice, and the two disagree from \(age). Don't rely on these numbers.")
-            }
         }
         .monospacedDigit()
         .frame(maxWidth: .infinity, alignment: .leading)

@@ -54,19 +54,23 @@ public:
 
 private:
     std::optional<std::size_t> opposite_of(std::size_t place) const {
-        for (const auto& [one, other] : opposites) {
-            if (items_[place] == one || items_[place] == other) {
-                const auto found = std::find(items_.begin(), items_.end(), items_[place] == one ? other : one);
-                return found == items_.end() ? std::nullopt : std::optional{static_cast<std::size_t>(found - items_.begin())};
-            }
-        }
-        return std::nullopt;
+        const auto found = std::find(items_.begin(), items_.end(), app::opposite_of(items_[place]));
+        return found == items_.end() ? std::nullopt : std::optional{static_cast<std::size_t>(found - items_.begin())};
     }
 
     const std::vector<std::string>& items_;
     const std::function<Trace(const Ticks&)>& trace_of_;
 };
 
+}
+
+std::string_view opposite_of(std::string_view item) {
+    for (const auto& [one, other] : opposites) {
+        if (item == one || item == other) {
+            return item == one ? other : one;
+        }
+    }
+    return {};
 }
 
 std::vector<Standing> find_standings(const std::vector<std::string>& items, Ticks ticks, const std::function<Trace(const Ticks&)>& trace_of) {

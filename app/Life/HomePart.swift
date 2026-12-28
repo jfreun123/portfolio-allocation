@@ -100,6 +100,9 @@ struct HomePart: View {
                     : "\(LifeText.short(Int(sums.upFront))) in today's money comes out of your savings.")
             )
             .foregroundStyle(.secondary)
+            .lineLimit(2, reservesSpace: true)
+            .minimumScaleFactor(0.8)
         }
+        .lineLimit(1)
     }
 }

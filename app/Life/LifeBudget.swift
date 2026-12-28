@@ -20,6 +20,8 @@ struct BudgetRow: Identifiable {
     var isBeforeTax = false
     var isPart = false
     var alwaysCompares = false
+    var base: Int?
+    var compared: Int?
     var entry: LifeValue?
     var owner: Owner?
 
@@ -37,13 +39,23 @@ struct Budget {
     let income: [BudgetRow]
     let costs: [BudgetRow]
     let isShared: Bool
+    var check = BudgetCheck.none
+    var base = 0
+
+    var perPerson: String {
+        isShared && check == .now && !costs.contains { LifeItem.kids.contains($0.id) && $0.now > 0 } ? BudgetCheck.each(stage.spent, base) : ""
+    }
 
     private static let mostHighlights = 6
     private static let bigChange = 120_000
 
-    var highlights: (income: [BudgetRow], costs: [BudgetRow], rest: [BudgetRow]) {
-        let weight = { (row: BudgetRow) in abs(old == nil ? row.now : row.change) }
-        let biggest = costs.filter { weight($0) >= Budget.bigChange }.sorted { weight($0) > weight($1) }.prefix(Budget.mostHighlights).map(\.id)
+    private func weight(_ row: BudgetRow) -> Int { abs(old == nil ? row.now : row.change) }
+
+    var biggest: [String] {
+        costs.filter { weight($0) >= Budget.bigChange }.sorted { weight($0) > weight($1) }.prefix(Budget.mostHighlights).map(\.id)
+    }
+
+    func highlights(_ biggest: [String]) -> (income: [BudgetRow], costs: [BudgetRow], rest: [BudgetRow]) {
         let rest = costs.filter { !biggest.contains($0.id) }
         return (old == nil ? income : income.filter(\.isChanged), rest.count < 2 ? costs : costs.filter { biggest.contains($0.id) }, rest.count < 2 ? [] : rest)
     }
@@ -61,15 +73,18 @@ extension Budget {
         let costs = life.expenses.map {
             let title = LifeItem.title($0.item)
             let inside = contents[title].map { "A month, when last filled in from YNAB:\n\n" + $0.replacingOccurrences(of: ", ", with: "\n") }
-            return BudgetRow(id: $0.item, title: title, now: $0.value, detail: inside ?? "", isRemovable: true, entry: $0, owner: .base)
+            return BudgetRow(id: $0.item, title: title, now: $0.value, detail: inside ?? "", isRemovable: true, base: contents[title] == nil ? 0 : $0.fallback, entry: $0, owner: .base)
         }
-        return Budget(stage: stage, old: nil, income: [job], costs: costs, isShared: false)
+        return Budget(
+            stage: stage, old: nil, income: [job], costs: costs, isShared: false, check: contents.isEmpty ? .none : .ynab,
+            base: costs.reduce(0) { $0 + ($1.base ?? 0) })
     }
 
     static func at(_ stage: Stage, after old: Stage?, in life: Life, dollars: Dollars = .today) -> Budget {
         let costs = items(stage, old, life).map { cost($0, stage, old, life) }.filter { $0.now != 0 || ($0.before ?? 0) != 0 }
         let budget = Budget(
-            stage: stage, old: old, income: income(stage, old), costs: explained(costs, stage, life), isShared: life.isMarried(at: stage.firstAge))
+            stage: stage, old: old, income: income(stage, old), costs: compared(explained(costs, stage, life), life), isShared: life.isMarried(at: stage.firstAge),
+            check: .now, base: life.spentNow)
         return dollars == .today ? budget : budget.priced(in: dollars, life)
     }
 
@@ -79,7 +94,7 @@ extension Budget {
             row.owner = nil
             return row
         }
-        return Budget(stage: stage, old: old, income: income.map(locked), costs: costs.map(locked), isShared: isShared)
+        return Budget(stage: stage, old: old, income: income.map(locked), costs: costs.map(locked), isShared: isShared, check: check, base: base)
     }
 
     private func priced(in dollars: Dollars, _ life: Life) -> Budget {
@@ -89,12 +104,28 @@ extension Budget {
             var row = row
             row.now = dollars.of(row.now, level)
             row.before = row.before.map { dollars.of($0, oldLevel) }
+            row.base = row.base.map { dollars.of($0, level) }
+            row.compared = row.compared.map { dollars.of($0, level) }
             row.owner = nil
             return row
         }
         return Budget(
             stage: stage.priced(in: dollars, level), old: old?.priced(in: dollars, oldLevel), income: income.map(price), costs: costs.map(price),
-            isShared: isShared)
+            isShared: isShared, check: check, base: dollars.of(base, level))
+    }
+
+    private static func compared(_ costs: [BudgetRow], _ life: Life) -> [BudgetRow] {
+        let mortgage = costs.first { $0.id == "mortgage" }?.now ?? 0
+        return costs.map { row in
+            var row = row
+            guard row.id != "mortgage", !row.isLater else { return row }
+            row.base = LifeItem.isExpense(row.id) ? life.value(row.id) ?? 0 : 0
+            if "set:" + row.id == LifeItem.rent, mortgage > 0 {
+                row.compared = row.now + mortgage
+                row.note = [row.note, "with the mortgage"].filter { !$0.isEmpty }.joined(separator: ", ")
+            }
+            return row
+        }
     }
 
     private static func explained(_ costs: [BudgetRow], _ stage: Stage, _ life: Life) -> [BudgetRow] {
@@ -115,8 +146,8 @@ extension Budget {
             .map { editable(cost($0, stage, old, life), decision, life) }
             .filter { $0.owner != nil || $0.now != 0 || ($0.before ?? 0) != 0 }
         return Budget(
-            stage: stage, old: old, income: income(stage, old, from: decision, in: life), costs: explained(costs, stage, life),
-            isShared: decision.isMarriage || life.isMarried(at: age))
+            stage: stage, old: old, income: income(stage, old, from: decision, in: life), costs: compared(explained(costs, stage, life), life),
+            isShared: decision.isMarriage || life.isMarried(at: age), check: .now, base: life.spentNow)
     }
 
     private static func isCost(_ effect: LifeValue, at age: Int) -> Bool {
@@ -320,6 +351,10 @@ extension Budget {
         default: return line.amount < 0 ? "Extra tax, filing together" : "Tax saved, filing together"
         }
     }
+}
+
+extension Life {
+    var spentNow: Int { expenses.reduce(0) { $0 + $1.value } }
 }
 
 extension Decision {

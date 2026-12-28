@@ -28,7 +28,7 @@ struct FlowsSummary: View {
     }
 
     private func sign(_ symbol: String) -> some View {
-        Text(symbol).font(.title3).foregroundStyle(.tertiary).padding(.horizontal, 18).padding(.top, 18)
+        Text(symbol).font(.title3).foregroundStyle(.tertiary).frame(maxWidth: .infinity).padding(.top, 18)
     }
 
     private func gap(_ fund: BenchmarkLine) -> String {
@@ -56,17 +56,16 @@ struct FlowsSummary: View {
                 tile("Price moves", Format.money(moved), tone: moved)
                 sign("=")
                 tile("Now", Format.money(end))
-                Spacer()
             }
 
             if isWholePortfolio {
                 Grid(alignment: .trailing, horizontalSpacing: 32, verticalSpacing: 7) {
                     GridRow {
-                        Text("Over the same dates").gridColumnAlignment(.leading)
-                        Text("How the investments did")
-                        Text("What your dollars earned")
-                        Text("Worth now")
-                        Text("").gridColumnAlignment(.leading)
+                        Text("Over the same dates").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
+                        Text("How the investments did").frame(maxWidth: .infinity, alignment: .trailing)
+                        Text("What your dollars earned").frame(maxWidth: .infinity, alignment: .trailing)
+                        Text("Worth now").frame(maxWidth: .infinity, alignment: .trailing)
+                        Text("").frame(maxWidth: .infinity, alignment: .leading).gridColumnAlignment(.leading)
                     }
                     .font(.caption)
                     .foregroundStyle(.secondary)

@@ -327,7 +327,7 @@ void Changes::buy_cheaper(Life& plan, int age) const {
 
 void Changes::reprice(Life& plan, std::size_t home, std::int64_t price) const {
     std::vector<LifeValue>& effects = plan.decisions[home].effects;
-    const auto before = static_cast<double>(effect(facts_.life.decisions[home], "asset_price"));
+    const auto before = static_cast<double>(planned(plan, home, "asset_price"));
     const LifeValue* fees = find_value(effects, set_rent);
     if (fees != nullptr && fees->is_typed && before > 0.0) {
         put_typed(effects, std::string{set_rent}, std::llround(static_cast<double>(fees->value) * static_cast<double>(price) / before));

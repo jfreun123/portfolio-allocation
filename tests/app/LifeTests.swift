@@ -187,16 +187,16 @@ final class Folder {
 
 @Test func tickedBetsAreToldAsOneStory() throws {
     let folder = try Folder()
-    try folder.set("base", "", "comp", "300000")
+    try folder.set("base", "", "comp", "240000")
     try folder.add("Change jobs", at: 34)
     try folder.set("decision", "Change jobs", "comp", "700000")
     try folder.set("base", "", "bad_lost_age", "32")
     try folder.set("base", "", "wrong_job_lost", "1")
-    #expect(try folder.life().workStory == "You earn $300K until 32, then $150K until 34, then $700K for good")
+    #expect(try folder.life().workStory.told == "You earn $240K until 32, then $120K until 34, then $700K for good")
     try folder.set("base", "", "wrong_job_never", "1")
     let life = try folder.life()
-    #expect(life.workStory == "You earn $300K until 32, then $150K for good")
-    #expect(life.familyStory == "You don't marry")
+    #expect(life.workStory.told == "You earn $240K until 32, then $120K for good")
+    #expect(life.familyStory.told == "You don't marry")
     #expect(life.tickedLabels == ["The $700K job never comes", "You lose your job at 32"])
     let ticked = try #require(life.asTicked.first)
     #expect(ticked.events[32] == "You lose your job")
@@ -282,7 +282,7 @@ final class Folder {
     let life = try folder.life()
     let index = try #require(life.stages.firstIndex { $0.firstAge == 34 })
     let budget = Budget.at(life.stages[index], after: life.stages[index - 1], in: life)
-    let shown = budget.highlights
+    let shown = budget.highlights(budget.biggest)
     #expect(shown.costs.count <= 6)
     #expect(shown.costs.allSatisfy { abs($0.change) >= 120_000 })
     #expect(shown.costs.count + shown.rest.count == budget.costs.count)
@@ -293,16 +293,16 @@ final class Folder {
 
 @Test func equalPayIsToldOnce() throws {
     let folder = try Folder()
-    try folder.set("base", "", "comp", "300000")
+    try folder.set("base", "", "comp", "240000")
     try folder.set("base", "", "bad_ai_age", "33")
-    try folder.set("base", "", "bad_ai_pay", "300000")
+    try folder.set("base", "", "bad_ai_pay", "240000")
     try folder.set("base", "", "wrong_job_replaced", "1")
-    #expect(try folder.life().workStory == "You earn $300K for good")
+    #expect(try folder.life().workStory.told == "You earn $240K for good")
 }
 
 @Test func theVerdictCountsWhatTheGoalSurvives() throws {
     let folder = try Folder()
-    try folder.set("base", "", "comp", "300000")
+    try folder.set("base", "", "comp", "240000")
     try folder.add("Retire / FI", at: 60)
     let life = try folder.life()
     let verdict = life.verdict
@@ -323,7 +323,7 @@ final class Folder {
 
 @Test func kidCostsLastUntilTheYoungestIsDone() throws {
     let folder = try Folder()
-    try folder.set("base", "", "comp", "300000")
+    try folder.set("base", "", "comp", "240000")
     try folder.add("Have kids", at: 32)
     let ages = { (item: String) throws -> ClosedRange<Int> in
         let life = try folder.life()
@@ -336,7 +336,7 @@ final class Folder {
     #expect(try ages("kids_college") == 50...59)
     try folder.set("decision", "Have kids", "kids_count", "1")
     #expect(try ages("kids_college") == 50...53)
-    #expect(try folder.life().familyStory.contains("Your kid comes at 32"))
+    #expect(try folder.life().familyStory.told.contains("Kid at 32"))
 }
 
 @Test func theHeadlineSaysWhenLeavingMoneyIsWhatHoldsYouBack() throws {
@@ -352,7 +352,7 @@ final class Folder {
 
 @Test func theSuggestedAgeWorksInThreeOutOfFourSetbacks() throws {
     let folder = try Folder()
-    try folder.set("base", "", "comp", "300000")
+    try folder.set("base", "", "comp", "240000")
     try folder.add("Retire / FI", at: 60)
     let life = try folder.life()
     let age = try #require(life.suggestedAge)
@@ -399,7 +399,7 @@ final class Folder {
 
 @Test func familyPaysForNoMoreThanTheHome() throws {
     let folder = try Folder()
-    try folder.set("base", "", "comp", "300000")
+    try folder.set("base", "", "comp", "240000")
     try folder.add("Buy a home", at: 40)
     try folder.set("decision", "Buy a home", "asset_price", "1000000")
     try folder.set("decision", "Buy a home", "asset_growth", "0")
@@ -410,5 +410,92 @@ final class Folder {
     let life = try folder.life()
     let cost = try #require(life.homePaidByFamily)
     #expect(cost > 0 && cost <= 100_000_000)
-    #expect(life.moneyStory.contains("Family pays for all"))
+    #expect(life.moneyStory.told.contains("Family pays for your"))
+}
+
+@Test func startingExpensesAreCheckedAgainstYnab() throws {
+    let beside = BudgetCheck.besideYnab
+    #expect(beside(120_000, 120_000) == "about YNAB")
+    #expect(beside(1_300_000, 1_200_000) == "about YNAB")
+    #expect(beside(48_000, 4_800) == "$36 more than YNAB")
+    #expect(beside(600_000, 1_200_000) == "$500 less than YNAB")
+    #expect(beside(60_000, 0) == "not in YNAB")
+    #expect(beside(0, 0).isEmpty)
+    let life = try Folder().life()
+    #expect(Budget.today(life).check == .none)
+    let budget = Budget.today(life, contents: ["Food": "Food $1,000"])
+    #expect(budget.check == .ynab)
+    #expect(budget.costs.first { $0.title == "Food" }?.base == life.entry("expense:Food")?.fallback)
+    #expect(budget.costs.first { $0.title == "Rent / owning" }?.base == 0)
+}
+
+@Test func laterBudgetsAreComparedWithNow() throws {
+    #expect(BudgetCheck.thanNow(150, 100) == "+50%")
+    #expect(BudgetCheck.thanNow(60, 100) == "−40%")
+    #expect(BudgetCheck.thanNow(100, 100) == "same")
+    #expect(BudgetCheck.thanNow(100, 0) == "new")
+    #expect(BudgetCheck.each(300, 100) == "+50% each, for two")
+    let folder = try Folder()
+    try folder.set("base", "", "raise", "3")
+    try folder.set("base", "", "creep", "1")
+    try folder.add("Get married", at: 40)
+    let life = try folder.life()
+    let index = try #require(life.stages.firstIndex { $0.firstAge == 40 })
+    let shares = [Dollars.today, .actual].map { dollars in
+        let budget = Budget.at(life.stages[index], after: life.stages[index - 1], in: life, dollars: dollars)
+        return BudgetCheck.thanNow(budget.stage.spent, budget.base)
+    }
+    #expect(shares[0] == shares[1])
+    #expect(shares[0] == BudgetCheck.thanNow(life.stages[index].spent, 3_600_000))
+}
+
+@Test func spendingRoomCountsWhatIsAlreadyTicked() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "comp", "90000")
+    try folder.add("Retire / FI", at: 60)
+    let plain = try #require(try folder.life().spendingRoom)
+    #expect(plain == (try folder.life().room))
+    try folder.set("base", "", "plan_b_spending", "40")
+    try folder.set("base", "", "plan_b_spend_less", "1")
+    let life = try folder.life()
+    #expect(try #require(life.room) > plain)
+    #expect(abs(try #require(life.spendingRoom) - plain) <= 1)
+}
+
+@Test func onlyTickedPartsOfTheStoryStandOut() throws {
+    let folder = try Folder()
+    try folder.set("base", "", "comp", "240000")
+    try folder.set("base", "", "right_growth_more", "1")
+    let life = try folder.life()
+    #expect(life.moneyStory.map(\.isChanged) == [true, false])
+    #expect(life.workStory.map(\.isChanged) == [false])
+}
+
+@Test func yearNotesSayWhyCostsLevelOff() throws {
+    let folder = try Folder()
+    try folder.add("Retire / FI", at: 59)
+    #expect(try folder.life().yearNotes[59]?.contains("creeping") == false)
+    try folder.set("base", "", "creep", "1")
+    let life = try folder.life()
+    #expect(life.yearNotes[59]?.contains("spending stops creeping up") == true)
+    #expect(life.yearNotes[65] == "Medicare replaces your health insurance")
+    #expect(life.events[65] == nil)
+}
+
+@Test func worthAddsUpAndSplitsTheHome() throws {
+    let folder = try Folder()
+    try folder.add("Buy a home", at: 35)
+    try folder.add("Retire / FI", at: 59)
+    let life = try folder.life()
+    let worth = try #require(life.worth(at: 59))
+    let year = try #require(life.steps.last?.years.first { $0.age == 59 })
+    #expect(worth.savings == year.netWorthToday)
+    #expect(worth.home > worth.owed && worth.owed > 0)
+    #expect(worth.total == year.netWorthToday + year.assetsToday)
+    #expect(life.worth(at: life.lastAge)?.owed == 0)
+    let near = worth.rounded
+    #expect(near.total == near.savings + near.home - near.owed && abs(near.total - worth.total) <= 1_500_000)
+    #expect(Worth.text(123_456_700) == "$1.23M")
+    #expect(Worth.text(-1_200_000) == "-$12K")
+    #expect(life.worth(at: life.lastAge + 1) == nil)
 }

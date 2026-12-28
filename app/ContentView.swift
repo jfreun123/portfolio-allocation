@@ -100,6 +100,21 @@ struct ContentView: View {
         )
     }
 
+    @ViewBuilder private var notice: some View {
+        if let text = store.notice {
+            HStack(alignment: .top) {
+                Text(text).textSelection(.enabled)
+                Spacer()
+                Button("Dismiss") { store.notice = nil }
+            }
+            .padding(12)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Color.secondary.opacity(0.35)))
+            .shadow(radius: 6)
+            .padding(16)
+        }
+    }
+
     var body: some View {
         NavigationSplitView {
             List(selection: $store.screen) {
@@ -114,15 +129,6 @@ struct ContentView: View {
             .navigationSplitViewColumnWidth(200)
         } detail: {
             VStack(spacing: 0) {
-                if let notice = store.notice {
-                    HStack(alignment: .top) {
-                        Text(notice).textSelection(.enabled)
-                        Spacer()
-                        Button("Dismiss") { store.notice = nil }
-                    }
-                    .padding(12)
-                    .background(.quaternary)
-                }
                 if let overview = store.overview {
                     SummaryHeader(overview: overview)
                     Divider()
@@ -165,6 +171,7 @@ struct ContentView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
+            .overlay(alignment: .bottom) { notice }
         }
         .toolbar {
             ToolbarItemGroup {

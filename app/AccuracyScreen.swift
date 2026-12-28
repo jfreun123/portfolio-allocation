@@ -37,8 +37,7 @@ struct AccuracyScreen: View {
                     )
                     .foregroundStyle(.secondary)
                 }
-                VStack(alignment: .leading, spacing: 14) {
-                    ForEach(overview.audit.checks) { check in
+                TwoColumns(items: overview.audit.checks) { check in
                         HStack(alignment: .firstTextBaseline, spacing: 12) {
                             Image(systemName: icon(check.verdict).name)
                                 .foregroundStyle(icon(check.verdict).color)
@@ -47,11 +46,10 @@ struct AccuracyScreen: View {
                                 .foregroundStyle(.secondary)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(check.name).fontWeight(.medium)
-                                Text(check.detail).foregroundStyle(.secondary).textSelection(.enabled)
+                                Text(check.detail).font(.body).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                             }
                         }
                         .font(.title3)
-                    }
                 }
 
                 Divider()
